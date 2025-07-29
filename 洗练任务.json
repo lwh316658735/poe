@@ -1,0 +1,25 @@
+{
+  "task_counter": 1,
+  "tasks": {
+    "1": {
+      "id": 1,
+      "name": "洗地图",
+      "loop_count": 1,
+      "interval": 1.0,
+      "status": "已停止",
+      "running": false,
+      "execution_steps": [
+        {
+          "step": 1,
+          "type": "mouse_move",
+          "params": {
+            "type": "coordinate",
+            "x": 200,
+            "y": 200
+          },
+          "description": "移动鼠标到坐标 (200, 200)"
+        }
+      ]
+    }
+  }
+}

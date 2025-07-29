@@ -11,13 +11,11 @@
       "execution_steps": [
         {
           "step": 1,
-          "type": "mouse_move",
+          "type": "get_item_info",
           "params": {
-            "type": "coordinate",
-            "x": 200,
-            "y": 200
+            "hotkey": "无"
           },
-          "description": "移动鼠标到坐标 (200, 200)"
+          "description": "获取物品信息"
         }
       ]
     }

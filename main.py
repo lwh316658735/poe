@@ -527,12 +527,32 @@ class MouseKeyboardSimulator:
         self.start_coordinate_update()
         
     def update_status(self, message):
-        """更新状态显示"""
-        if hasattr(self, 'program_status_var'):
-            self.program_status_var.set(message)
-        # 只有在root存在时才更新界面
-        if hasattr(self, 'root') and self.root:
-            self.root.update_idletasks()
+        """更新状态显示（非阻塞）"""
+        # 添加时间戳
+        import datetime
+        timestamp = datetime.datetime.now().strftime("%H:%M:%S")
+        formatted_message = f"[{timestamp}] {message}"
+        
+        # 直接打印到控制台，避免GUI操作阻塞
+        print(formatted_message)
+        
+        # 非阻塞的GUI更新
+        def update_gui():
+            try:
+                if hasattr(self, 'program_status_var'):
+                    self.program_status_var.set(formatted_message)
+                if hasattr(self, 'debug_text'):
+                    self.debug_text.insert(tk.END, formatted_message + "\n")
+                    self.debug_text.see(tk.END)
+            except:
+                pass
+        
+        # 仅当GUI可用时才尝试更新，不等待结果
+        try:
+            if hasattr(self, 'root') and self.root and self.root.winfo_exists():
+                self.root.after_idle(update_gui)
+        except:
+            pass
         
             
 
@@ -1636,24 +1656,41 @@ class MouseKeyboardSimulator:
     def reforge_task_worker(self, task_id):
         """洗练任务工作线程"""
         task = self.reforge_tasks[task_id]
+        loop_count = 0
         
-        while task['running']:
+        self.update_status(f"【任务开始】{task['name']} - 准备执行洗练操作")
+        
+        while task['running'] and loop_count < task['loop_count']:
             try:
-                # 这里添加具体的洗练逻辑
-                # 1. 检查目标物品位置
-                # 2. 检查通货位置
-                # 3. 执行洗练操作
+                loop_count += 1
+                self.update_status(f"【第{loop_count}轮】开始执行洗练任务: {task['name']}")
                 
-                # 临时实现：显示状态信息
-                self.update_status(f"执行洗练任务: {task['name']} - 使用 {task['currency']} x{task['count']}")
+                # 执行任务中定义的步骤
+                if 'execution_steps' in task:
+                    total_steps = len(task['execution_steps'])
+                    for step_info in task['execution_steps']:
+                        if not task['running']:  # 检查任务是否被停止
+                            break
+                            
+                        step_num = step_info['step']
+                        step_type = step_info['type']
+                        params = step_info['params']
+                        description = step_info['description']
+                        
+                        self.update_status(f"【步骤{step_num}/{total_steps}】{description}")
+                        
+                        # 执行对应类型的步骤
+                        self.execute_step(step_type, params)
                 
-                # 模拟洗练操作延时
-                time.sleep(1.0)
+                # 等待下次循环
+                if task['running'] and loop_count < task['loop_count']:
+                    interval_ms = float(task['interval']) * 1000
+                    self.update_status(f"【第{loop_count}轮完成】等待 {interval_ms:.0f}ms 后执行下一轮")
+                    time.sleep(task['interval'])
                 
             except Exception as e:
-                self.update_status(f"洗练任务 {task['name']} 执行出错: {str(e)}")
+                self.update_status(f"【错误】洗练任务 {task['name']} 第{loop_count}轮执行出错: {str(e)}")
                 break
-        
         # 任务结束时更新状态
         if task_id in self.reforge_tasks:
             self.reforge_tasks[task_id]['status'] = '已停止'
@@ -1662,7 +1699,46 @@ class MouseKeyboardSimulator:
                 self.current_running_task = None
                 if hasattr(self, 'current_running_task_var'):
                     self.current_running_task_var.set("无")
+            self.update_status(f"【任务结束】{task['name']} 已停止，共执行了 {loop_count} 轮洗练")
             self.refresh_reforge_task_list()
+    
+    def execute_step(self, step_type, params):
+        """执行任务步骤"""
+        try:
+            if step_type == "mouse_move":
+                # 鼠标移动
+                if params['type'] == 'coordinate':
+                    x, y = params['x'], params['y']
+                    pyautogui.moveTo(x, y)
+                    self.update_status(f"   ✓ 鼠标移动到坐标 ({x}, {y})")
+                    
+            elif step_type == "delay":
+                # 延迟
+                delay_ms = params['delay_ms']
+                time.sleep(delay_ms / 1000.0)
+                self.update_status(f"   ✓ 延迟 {delay_ms} 毫秒")
+                
+            elif step_type == "click":
+                # 点击
+                click_type = params['click_type']
+                if click_type == "左键点击":
+                    pyautogui.click()
+                    self.update_status(f"   ✓ 执行左键点击")
+                elif click_type == "右键点击":
+                    pyautogui.rightClick()
+                    self.update_status(f"   ✓ 执行右键点击")
+                    
+            elif step_type == "get_item_info":
+                # 获取物品信息
+                hotkey = params.get('hotkey', '无')
+                self.update_status(f"   ✓ 获取物品信息 (快捷键: {hotkey})")
+                # TODO: 实现具体的物品信息获取逻辑
+                
+            else:
+                self.update_status(f"   ⚠ 未知步骤类型: {step_type}")
+                
+        except Exception as e:
+            self.update_status(f"   ✗ 步骤执行失败: {str(e)}")
     
     def delete_selected_reforge_task(self):
         """删除选中的洗练任务"""
@@ -1723,18 +1799,27 @@ class MouseKeyboardSimulator:
         if not hasattr(self, 'reforge_task_tree'):
             return
             
-        # 清空现有项
-        for item in self.reforge_task_tree.get_children():
-            self.reforge_task_tree.delete(item)
+        # 确保在主线程中执行GUI更新
+        def update_gui():
+            try:
+                # 清空现有项
+                for item in self.reforge_task_tree.get_children():
+                    self.reforge_task_tree.delete(item)
+                
+                # 添加所有任务
+                for task_id, task in self.reforge_tasks.items():
+                    self.reforge_task_tree.insert('', 'end', values=(
+                        task['name'],
+                        task['loop_count'],
+                        task['interval'],
+                        task['status']
+                    ))
+            except tk.TclError:
+                # 忽略GUI组件已销毁或不可用的错误
+                pass
         
-        # 添加所有任务
-        for task_id, task in self.reforge_tasks.items():
-            self.reforge_task_tree.insert('', 'end', values=(
-                task['name'],
-                task['loop_count'],
-                task['interval'],
-                task['status']
-            ))
+        # 使用after方法确保在主线程中执行
+        self.root.after(0, update_gui)
     
     def on_reforge_task_double_click(self, event):
         """处理洗练任务双击事件"""

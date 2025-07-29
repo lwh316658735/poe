@@ -1729,10 +1729,42 @@ class MouseKeyboardSimulator:
                     self.update_status(f"   ✓ 执行右键点击")
                     
             elif step_type == "get_item_info":
-                # 获取物品信息
-                hotkey = params.get('hotkey', '无')
-                self.update_status(f"   ✓ 获取物品信息 (快捷键: {hotkey})")
-                # TODO: 实现具体的物品信息获取逻辑
+                # 获取物品信息：按住CTRL+ALT，按C，松开CTRL+ALT，读取剪切板
+                self.update_status(f"   → 执行获取物品信息操作...")
+                
+                # 按住 CTRL 和 ALT
+                pyautogui.keyDown('ctrl')
+                pyautogui.keyDown('alt')
+                
+                # 按 C 键
+                pyautogui.press('c')
+                
+                # 松开 CTRL 和 ALT
+                pyautogui.keyUp('alt')
+                pyautogui.keyUp('ctrl')
+                
+                # 等待 50 毫秒
+                time.sleep(0.05)
+                
+                # 读取剪切板内容
+                try:
+                    import pyperclip
+                    clipboard_data = pyperclip.paste()
+                    if clipboard_data:
+                        self.update_status(f"   ✓ 获取到物品信息:")
+                        # 将剪切板内容按行打印，避免过长
+                        lines = clipboard_data.split('\n')
+                        for i, line in enumerate(lines[:10]):  # 最多显示前10行
+                            if line.strip():
+                                self.update_status(f"     {line.strip()}")
+                        if len(lines) > 10:
+                            self.update_status(f"     ... (还有{len(lines)-10}行)")
+                    else:
+                        self.update_status(f"   ⚠ 剪切板为空，未获取到物品信息")
+                except ImportError:
+                    self.update_status(f"   ✗ 缺少pyperclip模块，无法读取剪切板")
+                except Exception as e:
+                    self.update_status(f"   ✗ 读取剪切板失败: {str(e)}")
                 
             else:
                 self.update_status(f"   ⚠ 未知步骤类型: {step_type}")

@@ -11,67 +11,12 @@
       "execution_steps": [
         {
           "step": 1,
-          "type": "delay",
-          "params": {
-            "delay_ms": 1000
-          },
-          "description": "延迟 1000 毫秒"
-        },
-        {
-          "step": 2,
-          "type": "mouse_move",
-          "params": {
-            "type": "coordinate",
-            "x": 100,
-            "y": 100
-          },
-          "description": "移动鼠标到坐标 (100, 100)"
-        },
-        {
-          "step": 3,
-          "type": "mouse_move",
-          "params": {
-            "type": "item",
-            "item_name": "点金石"
-          },
-          "description": "移动鼠标到物品 点金石"
-        },
-        {
-          "step": 4,
-          "type": "click",
-          "params": {
-            "click_type": "左键点击"
-          },
-          "description": "左键点击"
-        },
-        {
-          "step": 5,
-          "type": "click",
-          "params": {
-            "click_type": "右键点击"
-          },
-          "description": "右键点击"
-        },
-        {
-          "step": 6,
-          "type": "get_item_info",
-          "params": {
-            "hotkey": "无"
-          },
-          "description": "获取物品信息"
-        },
-        {
-          "step": 7,
           "type": "reforge_item",
           "params": {
-            "include_affixes": [
-              "生命 > 100.0"
-            ],
-            "exclude_affixes": [
-              "反射"
-            ]
+            "include_affixes": [],
+            "exclude_affixes": []
           },
-          "description": "洗物品 (包含:1 排除:1)"
+          "description": "洗物品 (包含:0 排除:0)"
         }
       ]
     }

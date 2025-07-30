@@ -558,8 +558,279 @@ class MouseKeyboardSimulator:
                 self.root.after_idle(update_gui)
         except:
             pass
+    
+    def parse_item_data(self, clipboard_data):
+        """解析物品数据，提取物品类别等信息"""
+        if not clipboard_data:
+            return None
         
+        try:
+            lines = clipboard_data.strip().split('\n')
+            item_info = {
+                'category': None,
+                'name': None,
+                'rarity': None,
+                'base_type': None,
+                'properties': [],
+                'requirements': {},
+                'affixes': []
+            }
             
+            # 解析物品基本信息
+            for i, line in enumerate(lines):
+                line = line.strip()
+                if not line:
+                    continue
+                
+                # 物品类别在第一行
+                if i == 0:
+                    item_info['category'] = line
+                    print(f"[物品解析] 发现物品类别: {line}")
+                    
+                    # 如果是地图类别，调用专门的地图解析函数
+                    if '地图' in line or 'Map' in line:
+                        print(f"[物品解析] 检测到地图类型，调用地图解析函数")
+                        map_data = self.parse_map_data(clipboard_data)
+                        if map_data:
+                            return map_data
+                    
+                    break
+            return item_info
+            
+        except Exception as e:
+            print(f"[物品解析] 解析失败: {str(e)}")
+            return None
+    
+    def parse_map_data(self, clipboard_data):
+        """解析地图数据，提取地图具体信息"""
+        if not clipboard_data:
+            return None
+        
+        try:
+            lines = clipboard_data.strip().split('\n')
+            map_info = {
+                'category': '地图',
+                'rarity': None,
+                'name': None,
+                'base_name': None,
+                'tier': None,
+                'item_level': None,
+                'monster_level': None,
+                'item_quantity': None,
+                'item_rarity': None,
+                'pack_size': None,
+                'quality': None,
+                'more_maps': None,
+                'more_scarabs': None,
+                'more_currency': None,
+                'identified': True,
+                'prefixes': [],
+                'suffixes': [],
+                'enchants': [],
+                'implicits': []
+            }
+            
+            print(f"[地图解析] 开始解析地图数据")
+            
+            in_prefix = False
+            in_suffix = False
+            current_affix = None
+            
+            for i, line in enumerate(lines):
+                line = line.strip()
+                if not line:
+                    continue
+                
+                # 处理分隔符 - 如果在解析词缀时遇到分隔符，结束当前词缀
+                if line == '--------':
+                    if current_affix and (in_prefix or in_suffix):
+                        if in_prefix:
+                            map_info['prefixes'].append(current_affix)
+                        else:
+                            map_info['suffixes'].append(current_affix)
+                        in_prefix = False
+                        in_suffix = False
+                        current_affix = None
+                    continue
+                
+                # 稀有度 (第二行)
+                if '稀 有 度:' in line or 'Rarity:' in line:
+                    map_info['rarity'] = line.split(':')[1].strip()
+                    print(f"[地图解析] 稀有度: {map_info['rarity']}")
+                
+                # # 地图名称 (稀有度后的第一行)
+                # elif map_info.get('rarity') and not map_info.get('name') and not ':' in line and not line.startswith('{'):
+                #     if map_info.get('name'):  # 如果已有名称，这可能是基底名称
+                #         map_info['base_name'] = line
+                #         print(f"[地图解析] 基底名称: {line}")
+                #     else:
+                #         map_info['name'] = line
+                #         print(f"[地图解析] 地图名称: {line}")
+                
+                # 地图阶级
+                elif '地图阶级:' in line or 'Map Tier:' in line:
+                    map_info['tier'] = int(line.split(':')[1].strip())
+                    print(f"[地图解析] 地图阶级: T{map_info['tier']}")
+                
+                # # 物品等级
+                # elif '物品等级:' in line or 'Item Level:' in line:
+                #     map_info['item_level'] = int(line.split(':')[1].strip())
+                #     print(f"[地图解析] 物品等级: {map_info['item_level']}")
+                
+                # # 怪物等级
+                # elif '怪物等级:' in line or 'Monster Level:' in line:
+                #     map_info['monster_level'] = int(line.split(':')[1].strip())
+                #     print(f"[地图解析] 怪物等级: {map_info['monster_level']}")
+                
+                # 物品数量
+                elif '物品数量:' in line or 'Item Quantity:' in line:
+                    quantity_text = line.split(':')[1].strip()
+                    if '+' in quantity_text and '%' in quantity_text:
+                        # 提取数字
+                        import re
+                        numbers = re.findall(r'\d+', quantity_text)
+                        if numbers:
+                            map_info['item_quantity'] = int(numbers[0])
+                            print(f"[地图解析] 物品数量: {map_info['item_quantity']}%")
+                
+                # 物品稀有度
+                elif '物品稀有度:' in line or 'Item Rarity:' in line:
+                    rarity_text = line.split(':')[1].strip()
+                    if '+' in rarity_text and '%' in rarity_text:
+                        # 提取数字
+                        import re
+                        numbers = re.findall(r'\d+', rarity_text)
+                        if numbers:
+                            map_info['item_rarity'] = int(numbers[0])
+                            print(f"[地图解析] 物品稀有度: {map_info['item_rarity']}%")
+                
+                # 怪物群大小
+                elif '怪物群大小:' in line or 'Monster Pack Size:' in line:
+                    pack_text = line.split(':')[1].strip()
+                    if '+' in pack_text and '%' in pack_text:
+                        # 提取数字
+                        import re
+                        numbers = re.findall(r'\d+', pack_text)
+                        if numbers:
+                            map_info['pack_size'] = int(numbers[0])
+                            print(f"[地图解析] 怪物群大小: {map_info['pack_size']}%")
+                
+                # 品质
+                elif '品质:' in line or 'Quality:' in line:
+                    quality_text = line.split(':')[1].strip()
+                    if '+' in quality_text and '%' in quality_text:
+                        # 提取数字
+                        import re
+                        numbers = re.findall(r'\d+', quality_text)
+                        if numbers:
+                            map_info['quality'] = int(numbers[0])
+                            print(f"[地图解析] 品质: {map_info['quality']}%")
+                
+                # 更多地图
+                elif '更多地图:' in line or 'More Maps:' in line:
+                    maps_text = line.split(':')[1].strip()
+                    if '+' in maps_text and '%' in maps_text:
+                        import re
+                        numbers = re.findall(r'\d+', maps_text)
+                        if numbers:
+                            map_info['more_maps'] = int(numbers[0])
+                            print(f"[地图解析] 更多地图: {map_info['more_maps']}%")
+                
+                # 更多圣甲虫
+                elif '更多圣甲虫:' in line or 'More Scarabs:' in line:
+                    scarabs_text = line.split(':')[1].strip()
+                    if '+' in scarabs_text and '%' in scarabs_text:
+                        import re
+                        numbers = re.findall(r'\d+', scarabs_text)
+                        if numbers:
+                            map_info['more_scarabs'] = int(numbers[0])
+                            print(f"[地图解析] 更多圣甲虫: {map_info['more_scarabs']}%")
+                
+                # 更多通货
+                elif '更多通货:' in line or 'More Currency:' in line:
+                    currency_text = line.split(':')[1].strip()
+                    if '+' in currency_text and '%' in currency_text:
+                        import re
+                        numbers = re.findall(r'\d+', currency_text)
+                        if numbers:
+                            map_info['more_currency'] = int(numbers[0])
+                            print(f"[地图解析] 更多通货: {map_info['more_currency']}%")
+                
+                # 未鉴定状态
+                elif line == '未鉴定' or line == 'Unidentified':
+                    map_info['identified'] = False
+                    print(f"[地图解析] 状态: 未鉴定")
+                
+                # 前缀属性
+                elif '{ 前缀属性' in line or '{ Prefix' in line:
+                    # 如果当前已有词缀，先保存它
+                    if current_affix:
+                        if in_prefix:
+                            map_info['prefixes'].append(current_affix)
+                            print(f"[地图解析] 前缀完成(遇到新前缀): {current_affix['name']}, 效果数: {len(current_affix['effects'])}")
+                        elif in_suffix:
+                            map_info['suffixes'].append(current_affix)
+                            print(f"[地图解析] 后缀完成(遇到新前缀): {current_affix['name']}, 效果数: {len(current_affix['effects'])}")
+                    
+                    in_prefix = True
+                    in_suffix = False
+                    # 提取前缀名称和等阶
+                    if '"' in line:
+                        prefix_name = line.split('"')[1]
+                        if '等阶：' in line:
+                            tier = line.split('等阶：')[1].split(')')[0]
+                            current_affix = {'name': prefix_name, 'tier': tier, 'effects': []}
+                        else:
+                            current_affix = {'name': prefix_name, 'effects': []}
+                        print(f"[地图解析] 前缀属性: {prefix_name}")
+                
+                # 后缀属性
+                elif '{ 后缀属性' in line or '{ Suffix' in line:
+                    # 如果当前已有词缀，先保存它
+                    if current_affix:
+                        if in_prefix:
+                            map_info['prefixes'].append(current_affix)
+                            print(f"[地图解析] 前缀完成(遇到后缀): {current_affix['name']}, 效果数: {len(current_affix['effects'])}")
+                        elif in_suffix:
+                            map_info['suffixes'].append(current_affix)
+                            print(f"[地图解析] 后缀完成(遇到新后缀): {current_affix['name']}, 效果数: {len(current_affix['effects'])}")
+                    
+                    in_prefix = False
+                    in_suffix = True
+                    # 提取后缀名称和等阶
+                    if '"' in line:
+                        suffix_name = line.split('"')[1]
+                        if '等阶：' in line:
+                            tier = line.split('等阶：')[1].split(')')[0]
+                            current_affix = {'name': suffix_name, 'tier': tier, 'effects': []}
+                        else:
+                            current_affix = {'name': suffix_name, 'effects': []}
+                        print(f"[地图解析] 后缀属性: {suffix_name}")        
+                # 词缀效果
+                elif (in_prefix or in_suffix) and current_affix and not line.startswith('{') and not line.startswith('（'):
+                    current_affix['effects'].append(line)
+                    print(f"[地图解析] {'前缀' if in_prefix else '后缀'}效果: {line}")
+                
+                # 基底属性效果
+                elif current_affix and current_affix.get('name') == '基底属性' and not line.startswith('{'):
+                    map_info['implicits'].append(line)
+            
+            # 处理最后一个词缀
+            if current_affix:
+                if in_prefix:
+                    map_info['prefixes'].append(current_affix)
+                elif in_suffix:
+                    map_info['suffixes'].append(current_affix)
+            
+            # 打印解析摘要
+            print(f"[地图解析] 解析完成")
+            print(f"[地图解析] 前缀: {len(map_info['prefixes'])}个, 后缀: {len(map_info['suffixes'])}个")
+            
+            return map_info
+            
+        except Exception as e:
+            print(f"[地图解析] 解析失败: {str(e)}")
+            return None
 
     def get_left_click_interval(self):
         """获取左键点击间隔(毫秒)"""
@@ -1755,15 +2026,14 @@ class MouseKeyboardSimulator:
                 try:
                     import pyperclip
                     clipboard_data = pyperclip.paste()
-                    if clipboard_data:
-                        self.update_status(f"   ✓ 获取到物品信息:")
+                    if clipboard_data:       
                         # 将剪切板内容按行打印，避免过长
                         lines = clipboard_data.split('\n')
-                        for i, line in enumerate(lines[:10]):  # 最多显示前10行
+                        for i, line in enumerate(lines):  # 最多显示前10行
                             if line.strip():
                                 self.update_status(f"     {line.strip()}")
-                        if len(lines) > 10:
-                            self.update_status(f"     ... (还有{len(lines)-10}行)")
+                        # 解析物品数据
+                        item_info = self.parse_item_data(clipboard_data)
                     else:
                         self.update_status(f"   ⚠ 剪切板为空，未获取到物品信息")
                 except ImportError:

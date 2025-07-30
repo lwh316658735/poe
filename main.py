@@ -2044,8 +2044,7 @@ class MouseKeyboardSimulator:
         ttk.Button(function_frame, text="鼠标移动", command=lambda: self.add_function("mouse_move")).grid(row=1, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="左键点击", command=lambda: self.add_function("left_click")).grid(row=2, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="右键点击", command=lambda: self.add_function("right_click")).grid(row=3, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="获取物品信息", command=lambda: self.add_function("get_item_info")).grid(row=4, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="洗物品", command=lambda: self.add_function("reforge_item")).grid(row=5, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="洗物品", command=lambda: self.add_function("reforge_item")).grid(row=4, column=0, pady=2, sticky=(tk.W, tk.E))
         
         function_frame.columnconfigure(0, weight=1)
         
@@ -2091,6 +2090,9 @@ class MouseKeyboardSimulator:
         
         self.exec_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
+        # 绑定双击编辑事件
+        self.exec_tree.bind('<Double-1>', self.edit_execution_step)
+        
         # 滚动条
         exec_scrollbar = ttk.Scrollbar(exec_frame, orient=tk.VERTICAL, command=self.exec_tree.yview)
         exec_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
@@ -2124,8 +2126,6 @@ class MouseKeyboardSimulator:
             self.add_click_function("左键点击")
         elif function_type == "right_click":
             self.add_click_function("右键点击")
-        elif function_type == "get_item_info":
-            self.add_get_item_info_function()
         elif function_type == "reforge_item":
             self.add_reforge_item_function()
     
@@ -2457,6 +2457,173 @@ class MouseKeyboardSimulator:
         ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
         ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
     
+    def edit_execution_step(self, event):
+        """编辑执行步骤"""
+        selection = self.exec_tree.selection()
+        if not selection:
+            return
+        
+        item = selection[0]
+        values = self.exec_tree.item(item)['values']
+        step_num = int(values[0])
+        step_type = values[1]
+        
+        # 找到对应的步骤数据
+        current_step = None
+        for step in self.execution_steps:
+            if step['step'] == step_num:
+                current_step = step
+                break
+        
+        if not current_step:
+            return
+        
+        # 只对洗物品类型支持编辑
+        if step_type != 'reforge_item':
+            messagebox.showinfo("提示", "只有洗物品功能支持编辑")
+            return
+        
+        # 创建编辑对话框（复用add_reforge_item_function的逻辑）
+        self.edit_reforge_item_step(current_step)
+    
+    def edit_reforge_item_step(self, step):
+        """编辑洗物品步骤"""
+        # 创建输入对话框
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title("编辑洗物品")
+        dialog.geometry("450x400")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 200
+        dialog.geometry(f"450x400+{x}+{y}")
+        
+        # 主框架
+        main_frame = ttk.Frame(dialog, padding="15")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 包含词缀设置
+        include_frame = ttk.LabelFrame(main_frame, text="包含词缀 (需要满足的条件)", padding="10")
+        include_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
+        
+        # 包含词缀输入区域
+        include_input_frame = ttk.Frame(include_frame)
+        include_input_frame.pack(fill=tk.X, pady=(0, 10))
+        
+        ttk.Label(include_input_frame, text="词缀名称:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
+        include_text_var = tk.StringVar()
+        ttk.Entry(include_input_frame, textvariable=include_text_var, width=15).grid(row=0, column=1, padx=(0, 10))
+        
+        ttk.Label(include_input_frame, text="操作符:").grid(row=0, column=2, sticky=tk.W, padx=(0, 5))
+        include_op_var = tk.StringVar(value=">")
+        ttk.Combobox(include_input_frame, textvariable=include_op_var, values=[">", ">=", "=", "!=", "<", "<="], width=5, state="readonly").grid(row=0, column=3, padx=(0, 10))
+        
+        ttk.Label(include_input_frame, text="数值:").grid(row=0, column=4, sticky=tk.W, padx=(0, 5))
+        include_value_var = tk.StringVar()
+        ttk.Entry(include_input_frame, textvariable=include_value_var, width=10).grid(row=0, column=5, padx=(0, 10))
+        
+        def add_include():
+            text = include_text_var.get().strip()
+            if not text:
+                messagebox.showerror("错误", "请输入词缀名称")
+                return
+            try:
+                value = float(include_value_var.get()) if include_value_var.get() else 0
+            except ValueError:
+                messagebox.showerror("错误", "请输入有效的数值")
+                return
+            
+            item_text = f"{text} {include_op_var.get()} {value}"
+            include_listbox.insert(tk.END, item_text)
+            include_text_var.set("")
+            include_value_var.set("")
+        
+        ttk.Button(include_input_frame, text="添加", command=add_include).grid(row=0, column=6, padx=(10, 0))
+        
+        # 包含词缀列表
+        include_listbox = tk.Listbox(include_frame, height=6)
+        include_listbox.pack(fill=tk.BOTH, expand=True, pady=(0, 5))
+        
+        # 加载现有包含词缀
+        for affix in step['params'].get('include_affixes', []):
+            include_listbox.insert(tk.END, affix)
+        
+        def delete_include():
+            selection = include_listbox.curselection()
+            if selection:
+                include_listbox.delete(selection[0])
+        
+        ttk.Button(include_frame, text="删除选中", command=delete_include).pack()
+        
+        # 排除词缀设置
+        exclude_frame = ttk.LabelFrame(main_frame, text="排除词缀 (不能包含的词缀)", padding="10")
+        exclude_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 排除词缀输入区域
+        exclude_input_frame = ttk.Frame(exclude_frame)
+        exclude_input_frame.pack(fill=tk.X, pady=(0, 10))
+        
+        ttk.Label(exclude_input_frame, text="词缀名称:").pack(side=tk.LEFT, padx=(0, 5))
+        exclude_text_var = tk.StringVar()
+        exclude_entry = ttk.Entry(exclude_input_frame, textvariable=exclude_text_var, width=25)
+        exclude_entry.pack(side=tk.LEFT, padx=(0, 10))
+        
+        def add_exclude():
+            text = exclude_text_var.get().strip()
+            if not text:
+                messagebox.showerror("错误", "请输入词缀名称")
+                return
+            exclude_listbox.insert(tk.END, text)
+            exclude_text_var.set("")
+        
+        ttk.Button(exclude_input_frame, text="添加", command=add_exclude).pack(side=tk.LEFT)
+        
+        # 排除词缀列表
+        exclude_listbox = tk.Listbox(exclude_frame, height=6)
+        exclude_listbox.pack(fill=tk.BOTH, expand=True, pady=(0, 5))
+        
+        # 加载现有排除词缀
+        for affix in step['params'].get('exclude_affixes', []):
+            exclude_listbox.insert(tk.END, affix)
+        
+        def delete_exclude():
+            selection = exclude_listbox.curselection()
+            if selection:
+                exclude_listbox.delete(selection[0])
+        
+        ttk.Button(exclude_frame, text="删除选中", command=delete_exclude).pack()
+        
+        # 底部按钮
+        button_frame = ttk.Frame(main_frame)
+        button_frame.pack(pady=(10, 0))
+        
+        def confirm():
+            # 收集包含词缀
+            include_affixes = []
+            for i in range(include_listbox.size()):
+                include_affixes.append(include_listbox.get(i))
+            
+            # 收集排除词缀
+            exclude_affixes = []
+            for i in range(exclude_listbox.size()):
+                exclude_affixes.append(exclude_listbox.get(i))
+            
+            # 更新步骤数据
+            step['params'] = {
+                'include_affixes': include_affixes,
+                'exclude_affixes': exclude_affixes
+            }
+            step['description'] = f'洗物品 (包含:{len(include_affixes)} 排除:{len(exclude_affixes)})'
+            
+            self.refresh_execution_list()
+            dialog.destroy()
+        
+        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+
     def refresh_execution_list(self):
         """刷新执行列表显示"""
         # 清空现有项

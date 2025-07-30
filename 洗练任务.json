@@ -4,19 +4,20 @@
     "1": {
       "id": 1,
       "name": "任务",
-      "loop_count": 3,
+      "loop_count": 1,
       "interval": 0.1,
       "status": "已停止",
       "running": false,
       "execution_steps": [
         {
           "step": 1,
-          "type": "keyboard",
+          "type": "mouse_move",
           "params": {
-            "action": "press",
-            "key": "a"
+            "type": "coordinate",
+            "x": 300,
+            "y": 300
           },
-          "description": "完整按键 A"
+          "description": "移动鼠标到坐标 (300, 300)"
         }
       ]
     }

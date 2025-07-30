@@ -2150,33 +2150,15 @@ class MouseKeyboardSimulator:
         loop_count = 0
         
         self.update_status(f"【任务开始】{task['name']} - 准备执行洗练操作")
-        stop_flag = False
         while task['running'] and loop_count < task['loop_count']:
             try:
-                if stop_flag:
-                    break
                 loop_count += 1
                 self.update_status(f"【第{loop_count}轮】开始执行洗练任务: {task['name']}")
                 
-                # 执行任务中定义的步骤
+                # 执行任务中定义的步骤（支持内部循环）
                 if 'execution_steps' in task:
-                    total_steps = len(task['execution_steps'])
-                    for step_info in task['execution_steps']:
-                        if not task['running']:  # 检查任务是否被停止
-                            break
-                            
-                        step_num = step_info['step']
-                        step_type = step_info['type']
-                        params = step_info['params']
-                        description = step_info['description']
-                        
-                        self.update_status(f"【步骤{step_num}/{total_steps}】{description}")
-                        
-                        # 执行对应类型的步骤
-                        stop_flag = self.execute_step(step_type, params)
-                        if stop_flag:
-                            self.update_status(f"   ✓ 洗物品步骤完成")
-                            break
+                    self.execute_steps_with_loops(task['execution_steps'], task)
+    
                 
                 # 等待下次循环
                 if task['running'] and loop_count < task['loop_count']:
@@ -2309,6 +2291,102 @@ class MouseKeyboardSimulator:
                 
         except Exception as e:
             self.update_status(f"   ✗ 步骤执行失败: {str(e)}")
+    
+    def execute_steps_with_loops(self, execution_steps, task):
+        """执行步骤序列，支持内部循环"""
+        total_steps = len(execution_steps)
+        step_index = 0
+        loop_stack = []  # 循环栈，用于处理嵌套循环
+        
+        while step_index < len(execution_steps):
+            if not task['running']:  # 检查任务是否被停止
+                break
+            
+            step_info = execution_steps[step_index]
+            step_num = step_info['step']
+            step_type = step_info['type']
+            params = step_info['params']
+            description = step_info['description']
+            
+            self.update_status(f"【步骤{step_num}/{total_steps}】{description}")
+            
+            if step_type == 'loop_start':
+                # 开始循环
+                loop_count = params.get('loop_count', 1)
+                interval = params.get('interval', 0.0)
+                
+                # 查找对应的loop_end
+                loop_end_index = self.find_matching_loop_end(execution_steps, step_index)
+                if loop_end_index == -1:
+                    self.update_status(f"   ⚠ 警告：未找到匹配的'停止循环'，跳过此循环")
+                    step_index += 1
+                    continue
+                
+                # 将循环信息推入栈
+                loop_info = {
+                    'start_index': step_index,
+                    'end_index': loop_end_index,
+                    'current_count': 0,
+                    'max_count': loop_count,
+                    'interval': interval,
+                    'is_infinite': loop_count == 0
+                }
+                loop_stack.append(loop_info)
+                
+                # 如果是无限循环或者还有次数，执行循环体
+                if loop_info['is_infinite'] or loop_info['current_count'] < loop_info['max_count']:
+                    loop_info['current_count'] += 1
+                    count_desc = f"第{loop_info['current_count']}次" if not loop_info['is_infinite'] else f"第{loop_info['current_count']}次(∞)"
+                    self.update_status(f"   → 开始循环 {count_desc}")
+                    step_index += 1  # 跳到循环体内第一个步骤
+                else:
+                    # 循环次数已满，跳过整个循环
+                    loop_stack.pop()
+                    step_index = loop_end_index + 1
+                    
+            elif step_type == 'loop_end':
+                # 停止循环
+                if not loop_stack:
+                    self.update_status(f"   ⚠ 警告：找到'停止循环'但没有对应的'开始循环'")
+                    step_index += 1
+                    continue
+                
+                loop_info = loop_stack[-1]
+                
+                # 检查是否需要继续循环
+                if loop_info['is_infinite'] or loop_info['current_count'] < loop_info['max_count']:
+                    # 等待循环间隔
+                    if loop_info['interval'] > 0:
+                        self.update_status(f"   → 循环间隔等待 {loop_info['interval']}秒...")
+                        time.sleep(loop_info['interval'])
+                    
+                    # 继续下一次循环
+                    loop_info['current_count'] += 1
+                    count_desc = f"第{loop_info['current_count']}次" if not loop_info['is_infinite'] else f"第{loop_info['current_count']}次(∞)"
+                    self.update_status(f"   → 开始循环 {count_desc}")
+                    step_index = loop_info['start_index'] + 1  # 跳回循环体开始
+                else:
+                    # 循环结束
+                    self.update_status(f"   ✓ 循环完成 (共{loop_info['current_count']}次)")
+                    loop_stack.pop()
+                    step_index += 1
+                    
+            else:
+                # 普通步骤，直接执行
+                self.execute_step(step_type, params)
+                step_index += 1
+    
+    def find_matching_loop_end(self, execution_steps, loop_start_index):
+        """查找与loop_start匹配的loop_end索引"""
+        nested_level = 0
+        for i in range(loop_start_index + 1, len(execution_steps)):
+            if execution_steps[i]['type'] == 'loop_start':
+                nested_level += 1
+            elif execution_steps[i]['type'] == 'loop_end':
+                if nested_level == 0:
+                    return i
+                nested_level -= 1
+        return -1  # 未找到匹配的loop_end
     
     def stop_current_task(self):
         """停止当前正在运行的任务"""
@@ -2595,7 +2673,9 @@ class MouseKeyboardSimulator:
         ttk.Button(function_frame, text="左键点击", command=lambda: self.add_function("left_click")).grid(row=2, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="右键点击", command=lambda: self.add_function("right_click")).grid(row=3, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="键盘操作", command=lambda: self.add_function("keyboard")).grid(row=4, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="洗物品", command=lambda: self.add_function("reforge_item")).grid(row=5, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="开始循环", command=lambda: self.add_function("loop_start")).grid(row=5, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="停止循环", command=lambda: self.add_function("loop_end")).grid(row=6, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="洗物品", command=lambda: self.add_function("reforge_item")).grid(row=7, column=0, pady=2, sticky=(tk.W, tk.E))
         
         function_frame.columnconfigure(0, weight=1)
         
@@ -2679,6 +2759,10 @@ class MouseKeyboardSimulator:
             self.add_click_function("右键点击")
         elif function_type == "keyboard":
             self.add_keyboard_function()
+        elif function_type == "loop_start":
+            self.add_loop_start_function()
+        elif function_type == "loop_end":
+            self.add_loop_end_function()
         elif function_type == "reforge_item":
             self.add_reforge_item_function()
     
@@ -2956,6 +3040,105 @@ class MouseKeyboardSimulator:
         ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
         ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
     
+    def add_loop_start_function(self):
+        """添加开始循环功能"""
+        # 创建输入对话框
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title("设置循环")
+        dialog.geometry("350x250")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 175
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 125
+        dialog.geometry(f"350x250+{x}+{y}")
+        
+        # 主框架
+        main_frame = ttk.Frame(dialog, padding="15")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 循环次数设置
+        ttk.Label(main_frame, text="循环次数:").pack(anchor=tk.W, pady=(0, 5))
+        loop_count_var = tk.StringVar(value="10")
+        count_frame = ttk.Frame(main_frame)
+        count_frame.pack(fill=tk.X, pady=(0, 15))
+        ttk.Entry(count_frame, textvariable=loop_count_var, width=15).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Label(count_frame, text="次 (0表示无限循环)").pack(side=tk.LEFT)
+        
+        # 循环间隔设置
+        ttk.Label(main_frame, text="循环间隔:").pack(anchor=tk.W, pady=(0, 5))
+        interval_var = tk.StringVar(value="1.0")
+        interval_frame = ttk.Frame(main_frame)
+        interval_frame.pack(fill=tk.X, pady=(0, 15))
+        ttk.Entry(interval_frame, textvariable=interval_var, width=15).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Label(interval_frame, text="秒 (每次循环结束后的等待时间)").pack(side=tk.LEFT)
+        
+        # 说明文字
+        info_label = ttk.Label(main_frame, text="注意：循环功能需要与'停止循环'配套使用，\n循环会执行两者之间的所有步骤。", 
+                              foreground="blue", font=("TkDefaultFont", 9))
+        info_label.pack(pady=(10, 15))
+        
+        # 按钮框架
+        button_frame = ttk.Frame(main_frame)
+        button_frame.pack(pady=(0, 0))
+        
+        def confirm():
+            try:
+                # 获取循环次数
+                loop_count = int(loop_count_var.get())
+                if loop_count < 0:
+                    loop_count = 0
+                elif loop_count > 10000:
+                    messagebox.showwarning("警告", "循环次数过大，已限制为10000")
+                    loop_count = 10000
+                
+                # 获取循环间隔
+                interval = float(interval_var.get())
+                if interval < 0:
+                    interval = 0.0
+                elif interval > 3600:
+                    messagebox.showwarning("警告", "循环间隔过大，已限制为3600秒")
+                    interval = 3600.0
+                
+                # 生成描述
+                count_desc = "无限次" if loop_count == 0 else f"{loop_count}次"
+                description = f"开始循环 ({count_desc}, 间隔:{interval}秒)"
+                
+                # 创建步骤
+                self.step_counter += 1
+                step = {
+                    'step': self.step_counter,
+                    'type': 'loop_start',
+                    'params': {
+                        'loop_count': loop_count,
+                        'interval': interval
+                    },
+                    'description': description
+                }
+                self.execution_steps.append(step)
+                self.refresh_execution_list()
+                dialog.destroy()
+                
+            except ValueError:
+                messagebox.showerror("错误", "请输入有效的数字")
+        
+        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+    
+    def add_loop_end_function(self):
+        """添加停止循环功能"""
+        self.step_counter += 1
+        step = {
+            'step': self.step_counter,
+            'type': 'loop_end',
+            'params': {},
+            'description': '停止循环'
+        }
+        self.execution_steps.append(step)
+        self.refresh_execution_list()
+    
     def add_get_item_info_function(self):
         """添加获取物品信息功能"""
         self.step_counter += 1
@@ -3165,6 +3348,8 @@ class MouseKeyboardSimulator:
             self.edit_reforge_item_step(current_step)
         elif step_type == 'keyboard':
             self.edit_keyboard_step(current_step)
+        elif step_type == 'loop_start':
+            self.edit_loop_start_step(current_step)
         else:
             messagebox.showinfo("提示", "该功能类型暂不支持编辑")
     
@@ -3429,6 +3614,88 @@ class MouseKeyboardSimulator:
         
         ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
         ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+    
+    def edit_loop_start_step(self, step):
+        """编辑开始循环步骤"""
+        # 创建输入对话框
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title("编辑循环")
+        dialog.geometry("350x250")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 175
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 125
+        dialog.geometry(f"350x250+{x}+{y}")
+        
+        # 主框架
+        main_frame = ttk.Frame(dialog, padding="15")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 循环次数设置
+        ttk.Label(main_frame, text="循环次数:").pack(anchor=tk.W, pady=(0, 5))
+        loop_count_var = tk.StringVar(value=str(step['params'].get('loop_count', 10)))
+        count_frame = ttk.Frame(main_frame)
+        count_frame.pack(fill=tk.X, pady=(0, 15))
+        ttk.Entry(count_frame, textvariable=loop_count_var, width=15).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Label(count_frame, text="次 (0表示无限循环)").pack(side=tk.LEFT)
+        
+        # 循环间隔设置
+        ttk.Label(main_frame, text="循环间隔:").pack(anchor=tk.W, pady=(0, 5))
+        interval_var = tk.StringVar(value=str(step['params'].get('interval', 1.0)))
+        interval_frame = ttk.Frame(main_frame)
+        interval_frame.pack(fill=tk.X, pady=(0, 15))
+        ttk.Entry(interval_frame, textvariable=interval_var, width=15).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Label(interval_frame, text="秒 (每次循环结束后的等待时间)").pack(side=tk.LEFT)
+        
+        # 说明文字
+        info_label = ttk.Label(main_frame, text="注意：循环功能需要与'停止循环'配套使用，\n循环会执行两者之间的所有步骤。", 
+                              foreground="blue", font=("TkDefaultFont", 9))
+        info_label.pack(pady=(10, 15))
+        
+        # 按钮框架
+        button_frame = ttk.Frame(main_frame)
+        button_frame.pack(pady=(0, 0))
+        
+        def confirm():
+            try:
+                # 获取循环次数
+                loop_count = int(loop_count_var.get())
+                if loop_count < 0:
+                    loop_count = 0
+                elif loop_count > 10000:
+                    messagebox.showwarning("警告", "循环次数过大，已限制为10000")
+                    loop_count = 10000
+                
+                # 获取循环间隔
+                interval = float(interval_var.get())
+                if interval < 0:
+                    interval = 0.0
+                elif interval > 3600:
+                    messagebox.showwarning("警告", "循环间隔过大，已限制为3600秒")
+                    interval = 3600.0
+                
+                # 生成描述
+                count_desc = "无限次" if loop_count == 0 else f"{loop_count}次"
+                description = f"开始循环 ({count_desc}, 间隔:{interval}秒)"
+                
+                # 更新步骤数据
+                step['params'] = {
+                    'loop_count': loop_count,
+                    'interval': interval
+                }
+                step['description'] = description
+                
+                self.refresh_execution_list()
+                dialog.destroy()
+                
+            except ValueError:
+                messagebox.showerror("错误", "请输入有效的数字")
+        
+        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
 
     def refresh_execution_list(self):
         """刷新执行列表显示"""
@@ -3452,6 +3719,13 @@ class MouseKeyboardSimulator:
                 action = step['params']['action']
                 key = step['params']['key']
                 params_str = f"{action}: {key.upper()}"
+            elif step['type'] == 'loop_start':
+                loop_count = step['params']['loop_count']
+                interval = step['params']['interval']
+                count_desc = "无限次" if loop_count == 0 else f"{loop_count}次"
+                params_str = f"{count_desc}, {interval}秒"
+            elif step['type'] == 'loop_end':
+                params_str = ""
             elif step['type'] == 'get_item_info':
                 params_str = step['params']['hotkey']
             elif step['type'] == 'reforge_item':

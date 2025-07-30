@@ -61,6 +61,12 @@ class MouseKeyboardSimulator:
         # 按键状态跟踪
         self.pressed_keys = set()  # 跟踪当前按下的按键
         
+        # 启动时加载定时任务
+        self.load_tasks()
+        
+        # 自动设置左键连点快捷键F1
+        self.set_left_hotkey()
+        
     def create_widgets(self):
         # 创建Tab控件
         self.notebook = ttk.Notebook(self.root)
@@ -1386,6 +1392,9 @@ class MouseKeyboardSimulator:
         # 更新任务列表显示
         self.refresh_task_list()
         
+        # 保存定时任务到文件
+        self.save_tasks()
+        
         # 清空输入框
         self.task_key_var.set("")
         self.task_hotkey_var.set("")
@@ -1466,6 +1475,9 @@ class MouseKeyboardSimulator:
             del self.tasks[task_id]
             self.update_status(f"任务 {task_id} 已删除")
             self.refresh_task_list()
+            
+            # 保存任务到文件
+            self.save_tasks()
     
     def clear_all_tasks(self):
         """清空所有任务"""
@@ -1490,6 +1502,9 @@ class MouseKeyboardSimulator:
             self.task_counter = 0
             self.update_status("所有任务已清空")
             self.refresh_task_list()
+            
+            # 保存任务到文件
+            self.save_tasks()
     
     def refresh_task_list(self):
         """刷新任务列表显示"""
@@ -1506,6 +1521,82 @@ class MouseKeyboardSimulator:
                 task['hotkey'],
                 task['status']
             ))
+    
+    def save_tasks(self):
+        """保存定时任务到文件"""
+        try:
+            # 准备要保存的数据
+            tasks_data = {
+                'task_counter': self.task_counter,
+                'tasks': {}
+            }
+            
+            # 转换任务数据为可序列化的格式
+            for task_id, task in self.tasks.items():
+                tasks_data['tasks'][str(task_id)] = {
+                    'id': task['id'],
+                    'key': task['key'],
+                    'interval': task['interval'],
+                    'hotkey': task['hotkey'],
+                    'status': '已停止',  # 保存时不保存运行状态
+                    'running': False
+                }
+            
+            # 写入文件
+            with open("定时任务.json", "w", encoding="utf-8") as f:
+                json.dump(tasks_data, f, ensure_ascii=False, indent=2)
+                
+        except Exception as e:
+            self.update_status(f"保存定时任务失败: {str(e)}")
+    
+    def load_tasks(self):
+        """从文件加载定时任务"""
+        try:
+            if not os.path.exists("定时任务.json"):
+                return
+                
+            with open("定时任务.json", "r", encoding="utf-8") as f:
+                tasks_data = json.load(f)
+            
+            # 清空现有任务
+            self.tasks.clear()
+            
+            # 恢复任务计数器
+            self.task_counter = tasks_data.get('task_counter', 0)
+            
+            # 加载任务数据
+            for task_id_str, task_data in tasks_data.get('tasks', {}).items():
+                task_id = int(task_id_str)
+                task = {
+                    'id': task_data['id'],
+                    'key': task_data['key'],
+                    'interval': task_data['interval'],
+                    'hotkey': task_data['hotkey'],
+                    'status': '已停止',  # 启动时所有任务都是停止状态
+                    'running': False,
+                    'thread': None,
+                    'hotkey_registered': False
+                }
+                
+                self.tasks[task_id] = task
+                
+                # 重新注册快捷键
+                try:
+                    keyboard.on_press_key(task['hotkey'], lambda e, tid=task_id: self.toggle_task(tid))
+                    task['hotkey_registered'] = True
+                except Exception as e:
+                    self.update_status(f"任务 {task_id} 快捷键注册失败: {str(e)}")
+            
+            # 刷新界面显示
+            self.refresh_task_list()
+            
+            # 更新状态
+            task_count = len(self.tasks)
+            if task_count > 0:
+                self.update_status(f"已加载 {task_count} 个定时任务")
+            
+        except Exception as e:
+            self.update_status(f"加载定时任务失败: {str(e)}")
     
     def start_hotkey_capture(self, target_var, target_entry):
         """开始捕获快捷键"""

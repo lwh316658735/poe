@@ -296,9 +296,9 @@ class MouseKeyboardSimulator:
         self.load_item_list()
     
     def create_currency_settings_tab(self):
-        """创建物品通货设置子Tab页"""
+        """创建位置设置子Tab页"""
         currency_frame = ttk.Frame(self.reforge_notebook, padding="10")
-        self.reforge_notebook.add(currency_frame, text="物品通货设置")
+        self.reforge_notebook.add(currency_frame, text="位置设置")
         
         # 物品坐标设置区域
         coord_frame = ttk.LabelFrame(currency_frame, text="物品坐标设置", padding="10")
@@ -3880,7 +3880,7 @@ class MouseKeyboardSimulator:
         # 创建输入对话框
         dialog = tk.Toplevel(self.edit_window)
         dialog.title("编辑鼠标移动")
-        dialog.geometry("450x350")
+        dialog.geometry("450x400")
         dialog.transient(self.edit_window)
         dialog.grab_set()
         
@@ -3888,7 +3888,7 @@ class MouseKeyboardSimulator:
         dialog.update_idletasks()
         x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
         y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 175
-        dialog.geometry(f"450x350+{x}+{y}")
+        dialog.geometry(f"450x400+{x}+{y}")
         
         # 主框架
         main_frame = ttk.Frame(dialog, padding="10")

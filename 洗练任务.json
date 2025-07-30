@@ -218,9 +218,11 @@
             "include_affixes": [
               "更多通货 >= 170"
             ],
-            "exclude_affixes": []
+            "exclude_affixes": [
+              "玩家身上的增益效果消"
+            ]
           },
-          "description": "洗物品 (包含:1 排除:0)"
+          "description": "洗物品 (包含:1 排除:1)"
         },
         {
           "step": 10,

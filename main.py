@@ -639,7 +639,7 @@ class MouseKeyboardSimulator:
                 'implicits': []
             }
             
-            print(f"[地图解析] 开始解析地图数据")
+            #print(f"[地图解析] 开始解析地图数据")
             
             in_prefix = False
             in_suffix = False
@@ -665,7 +665,7 @@ class MouseKeyboardSimulator:
                 # 稀有度 (第二行)
                 if '稀 有 度:' in line or 'Rarity:' in line:
                     map_info['rarity'] = line.split(':')[1].strip()
-                    print(f"[地图解析] 稀有度: {map_info['rarity']}")
+                    #print(f"[地图解析] 稀有度: {map_info['rarity']}")
                 
                 # # 地图名称 (稀有度后的第一行)
                 # elif map_info.get('rarity') and not map_info.get('name') and not ':' in line and not line.startswith('{'):
@@ -679,7 +679,7 @@ class MouseKeyboardSimulator:
                 # 地图阶级
                 elif '地图阶级:' in line or 'Map Tier:' in line:
                     map_info['tier'] = int(line.split(':')[1].strip())
-                    print(f"[地图解析] 地图阶级: T{map_info['tier']}")
+                    #print(f"[地图解析] 地图阶级: T{map_info['tier']}")
                 
                 # # 物品等级
                 # elif '物品等级:' in line or 'Item Level:' in line:
@@ -700,7 +700,7 @@ class MouseKeyboardSimulator:
                         numbers = re.findall(r'\d+', quantity_text)
                         if numbers:
                             map_info['item_quantity'] = int(numbers[0])
-                            print(f"[地图解析] 物品数量: {map_info['item_quantity']}%")
+                            #print(f"[地图解析] 物品数量: {map_info['item_quantity']}%")
                 
                 # 物品稀有度
                 elif '物品稀有度:' in line or 'Item Rarity:' in line:
@@ -711,7 +711,7 @@ class MouseKeyboardSimulator:
                         numbers = re.findall(r'\d+', rarity_text)
                         if numbers:
                             map_info['item_rarity'] = int(numbers[0])
-                            print(f"[地图解析] 物品稀有度: {map_info['item_rarity']}%")
+                            #print(f"[地图解析] 物品稀有度: {map_info['item_rarity']}%")
                 
                 # 怪物群大小
                 elif '怪物群大小:' in line or 'Monster Pack Size:' in line:
@@ -722,7 +722,7 @@ class MouseKeyboardSimulator:
                         numbers = re.findall(r'\d+', pack_text)
                         if numbers:
                             map_info['pack_size'] = int(numbers[0])
-                            print(f"[地图解析] 怪物群大小: {map_info['pack_size']}%")
+                            #print(f"[地图解析] 怪物群大小: {map_info['pack_size']}%")
                 
                 # 品质
                 elif '品质:' in line or 'Quality:' in line:
@@ -733,7 +733,7 @@ class MouseKeyboardSimulator:
                         numbers = re.findall(r'\d+', quality_text)
                         if numbers:
                             map_info['quality'] = int(numbers[0])
-                            print(f"[地图解析] 品质: {map_info['quality']}%")
+                            #print(f"[地图解析] 品质: {map_info['quality']}%")
                 
                 # 更多地图
                 elif '更多地图:' in line or 'More Maps:' in line:
@@ -743,7 +743,7 @@ class MouseKeyboardSimulator:
                         numbers = re.findall(r'\d+', maps_text)
                         if numbers:
                             map_info['more_maps'] = int(numbers[0])
-                            print(f"[地图解析] 更多地图: {map_info['more_maps']}%")
+                            #print(f"[地图解析] 更多地图: {map_info['more_maps']}%")
                 
                 # 更多圣甲虫
                 elif '更多圣甲虫:' in line or 'More Scarabs:' in line:
@@ -753,7 +753,7 @@ class MouseKeyboardSimulator:
                         numbers = re.findall(r'\d+', scarabs_text)
                         if numbers:
                             map_info['more_scarabs'] = int(numbers[0])
-                            print(f"[地图解析] 更多圣甲虫: {map_info['more_scarabs']}%")
+                            #print(f"[地图解析] 更多圣甲虫: {map_info['more_scarabs']}%")
                 
                 # 更多通货
                 elif '更多通货:' in line or 'More Currency:' in line:
@@ -763,12 +763,12 @@ class MouseKeyboardSimulator:
                         numbers = re.findall(r'\d+', currency_text)
                         if numbers:
                             map_info['more_currency'] = int(numbers[0])
-                            print(f"[地图解析] 更多通货: {map_info['more_currency']}%")
+                            #print(f"[地图解析] 更多通货: {map_info['more_currency']}%")
                 
                 # 未鉴定状态
                 elif line == '未鉴定' or line == 'Unidentified':
                     map_info['identified'] = False
-                    print(f"[地图解析] 状态: 未鉴定")
+                    #print(f"[地图解析] 状态: 未鉴定")
                 
                 # 前缀属性
                 elif '{ 前缀属性' in line or '{ Prefix' in line:
@@ -776,10 +776,10 @@ class MouseKeyboardSimulator:
                     if current_affix:
                         if in_prefix:
                             map_info['prefixes'].append(current_affix)
-                            print(f"[地图解析] 前缀完成(遇到新前缀): {current_affix['name']}, 效果数: {len(current_affix['effects'])}")
+                            #print(f"[地图解析] 前缀完成(遇到新前缀): {current_affix['name']}, 效果数: {len(current_affix['effects'])}")
                         elif in_suffix:
                             map_info['suffixes'].append(current_affix)
-                            print(f"[地图解析] 后缀完成(遇到新前缀): {current_affix['name']}, 效果数: {len(current_affix['effects'])}")
+                            #print(f"[地图解析] 后缀完成(遇到新前缀): {current_affix['name']}, 效果数: {len(current_affix['effects'])}")
                     
                     in_prefix = True
                     in_suffix = False
@@ -791,7 +791,7 @@ class MouseKeyboardSimulator:
                             current_affix = {'name': prefix_name, 'tier': tier, 'effects': []}
                         else:
                             current_affix = {'name': prefix_name, 'effects': []}
-                        print(f"[地图解析] 前缀属性: {prefix_name}")
+                        #print(f"[地图解析] 前缀属性: {prefix_name}")
                 
                 # 后缀属性
                 elif '{ 后缀属性' in line or '{ Suffix' in line:
@@ -799,10 +799,10 @@ class MouseKeyboardSimulator:
                     if current_affix:
                         if in_prefix:
                             map_info['prefixes'].append(current_affix)
-                            print(f"[地图解析] 前缀完成(遇到后缀): {current_affix['name']}, 效果数: {len(current_affix['effects'])}")
+                            #print(f"[地图解析] 前缀完成(遇到后缀): {current_affix['name']}, 效果数: {len(current_affix['effects'])}")
                         elif in_suffix:
                             map_info['suffixes'].append(current_affix)
-                            print(f"[地图解析] 后缀完成(遇到新后缀): {current_affix['name']}, 效果数: {len(current_affix['effects'])}")
+                            #print(f"[地图解析] 后缀完成(遇到新后缀): {current_affix['name']}, 效果数: {len(current_affix['effects'])}")
                     
                     in_prefix = False
                     in_suffix = True
@@ -814,11 +814,11 @@ class MouseKeyboardSimulator:
                             current_affix = {'name': suffix_name, 'tier': tier, 'effects': []}
                         else:
                             current_affix = {'name': suffix_name, 'effects': []}
-                        print(f"[地图解析] 后缀属性: {suffix_name}")        
+                        #print(f"[地图解析] 后缀属性: {suffix_name}")        
                 # 词缀效果
                 elif (in_prefix or in_suffix) and current_affix and not line.startswith('{') and not line.startswith('（'):
                     current_affix['effects'].append(line)
-                    print(f"[地图解析] {'前缀' if in_prefix else '后缀'}效果: {line}")
+                    #print(f"[地图解析] {'前缀' if in_prefix else '后缀'}效果: {line}")
                 
                 # 基底属性效果
                 elif current_affix and current_affix.get('name') == '基底属性' and not line.startswith('{'):
@@ -832,8 +832,8 @@ class MouseKeyboardSimulator:
                     map_info['suffixes'].append(current_affix)
             
             # 打印解析摘要
-            print(f"[地图解析] 解析完成")
-            print(f"[地图解析] 前缀: {len(map_info['prefixes'])}个, 后缀: {len(map_info['suffixes'])}个")
+            #print(f"[地图解析] 解析完成")
+            #print(f"[地图解析] 前缀: {len(map_info['prefixes'])}个, 后缀: {len(map_info['suffixes'])}个")
             
             return map_info
             
@@ -1638,6 +1638,29 @@ class MouseKeyboardSimulator:
         else:
             self.poe_coord_var.set("X: -, Y: - (未找到POE)")
     
+    def poe_to_screen_coordinates(self, poe_x, poe_y):
+        """将POE相对坐标转换为屏幕绝对坐标"""
+        if not self.poe_hwnd:
+            # 没有找到POE窗口，尝试查找
+            if not self.find_poe_window():
+                return None, None
+        
+        # 获取窗口客户区位置
+        client_rect = self.get_client_rect(self.poe_hwnd)
+        if not client_rect:
+            return None, None
+            
+        client_x, client_y, client_width, client_height = client_rect
+        
+        # 检查坐标是否在客户区范围内
+        if 0 <= poe_x <= client_width and 0 <= poe_y <= client_height:
+            screen_x = client_x + poe_x
+            screen_y = client_y + poe_y
+            return screen_x, screen_y
+        else:
+            # 坐标超出客户区范围，返回None表示无效
+            return None, None
+    
     def print_all_processes(self):
         """打印所有进程信息"""
         try:
@@ -2186,9 +2209,29 @@ class MouseKeyboardSimulator:
             if step_type == "mouse_move":
                 # 鼠标移动
                 if params['type'] == 'coordinate':
-                    x, y = params['x'], params['y']
-                    pyautogui.moveTo(x, y)
-                    self.update_status(f"   ✓ 鼠标移动到坐标 ({x}, {y})")
+                    poe_x, poe_y = params['x'], params['y']
+                    # 将POE坐标转换为屏幕坐标
+                    screen_x, screen_y = self.poe_to_screen_coordinates(poe_x, poe_y)
+                    
+                    if screen_x is not None and screen_y is not None:
+                        pyautogui.moveTo(screen_x, screen_y)
+                        self.update_status(f"   ✓ 鼠标移动到POE坐标 ({poe_x}, {poe_y}) -> 屏幕坐标 ({screen_x}, {screen_y})")
+                    else:
+                        self.update_status(f"   ⚠ 警告：POE坐标 ({poe_x}, {poe_y}) 无效或POE窗口未找到")
+                elif params['type'] == 'item':
+                    item_name = params['item_name']
+                    if hasattr(self, 'item_coordinates') and item_name in self.item_coordinates:
+                        poe_x, poe_y = self.item_coordinates[item_name]
+                        # 将POE坐标转换为屏幕坐标
+                        screen_x, screen_y = self.poe_to_screen_coordinates(poe_x, poe_y)
+                        
+                        if screen_x is not None and screen_y is not None:
+                            pyautogui.moveTo(screen_x, screen_y)
+                            self.update_status(f"   ✓ 鼠标移动到物品 {item_name} POE坐标 ({poe_x}, {poe_y}) -> 屏幕坐标 ({screen_x}, {screen_y})")
+                        else:
+                            self.update_status(f"   ⚠ 警告：物品 {item_name} POE坐标 ({poe_x}, {poe_y}) 无效或POE窗口未找到")
+                    else:
+                        self.update_status(f"   ⚠ 警告：物品 {item_name} 坐标未设置")
                     
             elif step_type == "delay":
                 # 延迟
@@ -2226,18 +2269,11 @@ class MouseKeyboardSimulator:
                     
             elif step_type == "reforge_item":
                 # 洗物品流程：循环检查物品直到符合条件
-                self.update_status(f"   → 开始洗物品流程...")
-                reforge_attempts = 0
-                max_attempts = params.get('max_attempts', 100)  # 最大尝试次数，防止无限循环
-                
-                while reforge_attempts < max_attempts:
-                    reforge_attempts += 1
-                    self.update_status(f"   → 第{reforge_attempts}次尝试...")
-                    
-                    # 获取物品信息：按住CTRL+ALT，按C，松开CTRL+ALT，读取剪切板
-                    # 按住 CTRL 和 ALT
-                    pyautogui.keyDown('ctrl')
-                    pyautogui.keyDown('alt')
+                self.update_status(f"   → 开始洗物品流程...")        
+                # 获取物品信息：按住CTRL+ALT，按C，松开CTRL+ALT，读取剪切板
+                # 按住 CTRL 和 ALT
+                pyautogui.keyDown('ctrl')
+                pyautogui.keyDown('alt')
                 
                 # 按 C 键
                 pyautogui.press('c')
@@ -2839,11 +2875,15 @@ class MouseKeyboardSimulator:
         move_type_var = tk.StringVar(value="coordinate")
         
         # 坐标输入框架
-        coord_frame = ttk.LabelFrame(main_frame, text="指定坐标", padding="10")
+        coord_frame = ttk.LabelFrame(main_frame, text="指定POE坐标", padding="10")
         coord_frame.pack(fill=tk.X, pady=5)
         
-        coord_radio = ttk.Radiobutton(coord_frame, text="使用指定坐标", variable=move_type_var, value="coordinate")
+        coord_radio = ttk.Radiobutton(coord_frame, text="使用指定POE坐标", variable=move_type_var, value="coordinate")
         coord_radio.pack(anchor=tk.W)
+        
+        # 添加说明文字
+        note_label = ttk.Label(coord_frame, text="注意：使用POE客户区相对坐标(0,0为客户区左上角)", foreground="gray")
+        note_label.pack(anchor=tk.W, pady=(2, 5))
         
         coord_input_frame = ttk.Frame(coord_frame)
         coord_input_frame.pack(fill=tk.X, pady=(5, 0))
@@ -2910,7 +2950,7 @@ class MouseKeyboardSimulator:
                     x = int(x_var.get())
                     y = int(y_var.get())
                     params = {'type': 'coordinate', 'x': x, 'y': y}
-                    desc = f"移动鼠标到坐标 ({x}, {y})"
+                    desc = f"移动鼠标到POE坐标 ({x}, {y})"
                 else:
                     item_name = item_var.get()
                     if not item_name:
@@ -3350,6 +3390,8 @@ class MouseKeyboardSimulator:
             self.edit_keyboard_step(current_step)
         elif step_type == 'loop_start':
             self.edit_loop_start_step(current_step)
+        elif step_type == 'mouse_move':
+            self.edit_mouse_move_step(current_step)
         else:
             messagebox.showinfo("提示", "该功能类型暂不支持编辑")
     
@@ -3696,6 +3738,123 @@ class MouseKeyboardSimulator:
         
         ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
         ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+
+    def edit_mouse_move_step(self, step):
+        """编辑鼠标移动步骤"""
+        # 创建输入对话框
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title("编辑鼠标移动")
+        dialog.geometry("450x350")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 175
+        dialog.geometry(f"450x350+{x}+{y}")
+        
+        # 主框架
+        main_frame = ttk.Frame(dialog, padding="10")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 获取当前参数
+        current_params = step['params']
+        current_type = current_params.get('type', 'coordinate')
+        
+        # 选择移动方式
+        ttk.Label(main_frame, text="移动方式:").pack(pady=(0, 10))
+        move_type_var = tk.StringVar(value=current_type)
+        
+        # 坐标输入框架
+        coord_frame = ttk.LabelFrame(main_frame, text="指定POE坐标", padding="10")
+        coord_frame.pack(fill=tk.X, pady=5)
+        
+        coord_radio = ttk.Radiobutton(coord_frame, text="使用指定POE坐标", variable=move_type_var, value="coordinate")
+        coord_radio.pack(anchor=tk.W)
+        
+        # 添加说明文字
+        note_label = ttk.Label(coord_frame, text="注意：使用POE客户区相对坐标(0,0为客户区左上角)", foreground="gray")
+        note_label.pack(anchor=tk.W, pady=(2, 5))
+        
+        coord_input_frame = ttk.Frame(coord_frame)
+        coord_input_frame.pack(fill=tk.X, pady=(5, 0))
+        ttk.Label(coord_input_frame, text="X坐标:").grid(row=0, column=0, padx=(0, 5))
+        x_var = tk.StringVar(value=str(current_params.get('x', 0)))
+        x_entry = ttk.Entry(coord_input_frame, textvariable=x_var, width=10)
+        x_entry.grid(row=0, column=1, padx=(0, 15))
+        ttk.Label(coord_input_frame, text="Y坐标:").grid(row=0, column=2, padx=(0, 5))
+        y_var = tk.StringVar(value=str(current_params.get('y', 0)))
+        y_entry = ttk.Entry(coord_input_frame, textvariable=y_var, width=10)
+        y_entry.grid(row=0, column=3)
+        
+        # 物品选择框架
+        item_frame = ttk.LabelFrame(main_frame, text="物品位置", padding="10")
+        item_frame.pack(fill=tk.X, pady=5)
+        
+        item_radio = ttk.Radiobutton(item_frame, text="使用物品位置", variable=move_type_var, value="item")
+        item_radio.pack(anchor=tk.W)
+        
+        item_select_frame = ttk.Frame(item_frame)
+        item_select_frame.pack(fill=tk.X, pady=(5, 0))
+        ttk.Label(item_select_frame, text="选择物品:").pack(anchor=tk.W)
+        item_var = tk.StringVar(value=current_params.get('item_name', ''))
+        item_combo = ttk.Combobox(item_select_frame, textvariable=item_var, state="readonly", width=25)
+        if hasattr(self, 'item_coordinates'):
+            item_combo['values'] = list(self.item_coordinates.keys())
+        item_combo.pack(fill=tk.X, pady=(5, 0))
+        
+        # 按钮框架
+        button_frame = ttk.Frame(main_frame)
+        button_frame.pack(pady=(20, 0))
+        
+        def update_visibility():
+            """根据选择的方式更新界面显示"""
+            if move_type_var.get() == "coordinate":
+                for widget in coord_input_frame.winfo_children():
+                    widget.configure(state='normal')
+                for widget in item_select_frame.winfo_children():
+                    if isinstance(widget, ttk.Combobox):
+                        widget.configure(state='disabled')
+            else:
+                for widget in coord_input_frame.winfo_children():
+                    if isinstance(widget, ttk.Entry):
+                        widget.configure(state='disabled')
+                for widget in item_select_frame.winfo_children():
+                    if isinstance(widget, ttk.Combobox):
+                        widget.configure(state='readonly')
+        
+        # 绑定变量变化事件
+        move_type_var.trace('w', lambda *args: update_visibility())
+        
+        # 初始化界面显示
+        update_visibility()
+        
+        def confirm():
+            try:
+                if move_type_var.get() == "coordinate":
+                    x = int(x_var.get())
+                    y = int(y_var.get())
+                    params = {'type': 'coordinate', 'x': x, 'y': y}
+                    desc = f"移动鼠标到POE坐标 ({x}, {y})"
+                else:
+                    item_name = item_var.get()
+                    if not item_name:
+                        messagebox.showerror("错误", "请选择一个物品")
+                        return
+                    params = {'type': 'item', 'item_name': item_name}
+                    desc = f"移动鼠标到物品 {item_name}"
+                
+                # 更新步骤
+                step['params'] = params
+                step['description'] = desc
+                self.refresh_execution_list()
+                dialog.destroy()
+            except ValueError:
+                messagebox.showerror("错误", "请输入有效的坐标")
+        
+        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=5)
+        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT, padx=5)
 
     def refresh_execution_list(self):
         """刷新执行列表显示"""

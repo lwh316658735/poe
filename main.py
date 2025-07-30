@@ -542,7 +542,7 @@ class MouseKeyboardSimulator:
         formatted_message = f"[{timestamp}] {message}"
         
         # 直接打印到控制台，避免GUI操作阻塞
-        print(formatted_message)
+       # print(formatted_message)
         
         # 非阻塞的GUI更新
         def update_gui():
@@ -863,11 +863,17 @@ class MouseKeyboardSimulator:
             "exclude_results": [],
             "meet_include_criteria": True,
             "meet_exclude_criteria": True,
+            "more_maps": True,
+            "more_scarabs": True,
+            "more_currency": True,
             "overall_match": True
         }
         
         # 检查包含词缀条件
         for include_condition in include_affixes:
+            if map_data.get('category') == "地图":
+                if "更多地图" in include_condition or "更多圣甲虫" in include_condition or "更多通货" in include_condition:
+                    continue
             include_result = self.check_affix_condition(map_data, include_condition, "include")
             result["include_results"].append(include_result)
             if not include_result["matched"]:
@@ -876,20 +882,134 @@ class MouseKeyboardSimulator:
         # 检查排除词缀条件
         for exclude_condition in exclude_affixes:
             exclude_result = self.check_affix_condition(map_data, exclude_condition, "exclude")
+            if map_data.get('category') == "地图":
+                if "更多地图" in exclude_condition or "更多圣甲虫" in exclude_condition or "更多通货" in exclude_condition:
+                    continue
             result["exclude_results"].append(exclude_result)
             if exclude_result["matched"]:  # 如果找到了排除的词缀，说明不符合条件
                 result["meet_exclude_criteria"] = False
         
-        #对比基础信息
-        if category is "地图":
+        if map_data.get('category') == "地图":
             moreMaps = map_data.get('more_maps', 0)
             moreScarabs = map_data.get('more_scarabs', 0)
             moreCurrency = map_data.get('more_currency', 0)
-        
-
-
+            if moreMaps is not None:
+                moreMaps = int(moreMaps)
+            else:
+                moreMaps = 0
+            if moreScarabs is not None:
+                moreScarabs = int(moreScarabs)
+            else:
+                moreScarabs = 0
+            if moreCurrency is not None:
+                moreCurrency = int(moreCurrency)
+            else:
+                moreCurrency = 0
+            for item in include_affixes:
+                values = item.split(" ")
+                name = values[0]
+                operator = values[1]
+                if operator == "":
+                    break
+                value = int(values[2])
+                if value <= 0:
+                    break
+            
+                if name == "更多地图":
+                    if operator == ">":
+                        if moreMaps > value:
+                            result["more_maps"] = True
+                        else:
+                            result["more_maps"] = False
+                    elif operator == "<":
+                        if moreMaps < value:
+                            result["more_maps"] = True
+                        else:
+                            result["more_maps"] = False
+                    elif operator == "=":
+                        if moreMaps == value:
+                            result["more_maps"] = True
+                        else:
+                            result["more_maps"] = False
+                    elif operator == "!=":
+                        if moreMaps != value:
+                            result["more_maps"] = True
+                        else:
+                            result["more_maps"] = False
+                    elif operator == ">=":
+                        if moreMaps >= value:
+                            result["more_maps"] = True
+                        else:
+                            result["more_maps"] = False
+                    elif operator == "<=":
+                        if moreMaps <= value:
+                            result["more_maps"] = True
+                        else:
+                            result["more_maps"] = False
+                elif name == "更多圣甲虫":
+                    if operator == ">":
+                        if moreScarabs > value:
+                            result["more_scarabs"] = True
+                        else:
+                            result["more_scarabs"] = False
+                    elif operator == "<":
+                        if moreScarabs < value:
+                            result["more_scarabs"] = True
+                        else:
+                            result["more_scarabs"] = False
+                    elif operator == "=":
+                        if moreScarabs == value:
+                            result["more_scarabs"] = True
+                        else:
+                            result["more_scarabs"] = False
+                    elif operator == "!=":
+                        if moreScarabs != value:
+                            result["more_scarabs"] = True
+                        else:
+                            result["more_scarabs"] = False
+                    elif operator == ">=":
+                        if moreScarabs >= value:
+                            result["more_scarabs"] = True
+                        else:
+                            result["more_scarabs"] = False
+                    elif operator == "<=":
+                        if moreScarabs <= value:
+                            result["more_scarabs"] = True
+                        else:
+                            result["more_scarabs"] = False
+                elif name == "更多通货":
+                    if operator == ">":
+                        if moreCurrency > value:
+                            result["more_currency"] = True
+                        else:
+                            result["more_currency"] = False
+                    elif operator == "<":
+                        if moreCurrency < value:
+                            result["more_currency"] = True
+                        else:
+                            result["more_currency"] = False
+                    elif operator == "=":
+                        if moreCurrency == value:
+                            result["more_currency"] = True
+                        else:
+                            result["more_currency"] = False
+                    elif operator == "!=":
+                        if moreCurrency != value:
+                            result["more_currency"] = True
+                        else:
+                            result["more_currency"] = False
+                    elif operator == ">=":
+                        if moreCurrency >= value:
+                            result["more_currency"] = True
+                        else:
+                            result["more_currency"] = False
+                    elif operator == "<=":
+                        if moreCurrency <= value:
+                            result["more_currency"] = True
+                        else:
+                            result["more_currency"] = False
         # 总体匹配结果
-        result["overall_match"] = result["meet_include_criteria"] and result["meet_exclude_criteria"]
+        result["overall_match"] = result["meet_include_criteria"] and result["meet_exclude_criteria"] and result["more_maps"] and result["more_scarabs"] and result["more_currency"]
         
         return result
     

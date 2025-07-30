@@ -106,12 +106,11 @@
           "type": "reforge_item",
           "params": {
             "include_affixes": [
-              "时空锁链"
+              "更多通货 >= 140"
             ],
-            "exclude_affixes": [],
-            "max_attempts": 100
+            "exclude_affixes": []
           },
-          "description": "洗物品 (包含:1 排除:0 最大:100次)"
+          "description": "洗物品 (包含:1 排除:0)"
         },
         {
           "step": 13,

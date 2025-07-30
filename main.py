@@ -845,7 +845,7 @@ class MouseKeyboardSimulator:
             return None
 
     def compare_with_reforge_criteria(self, map_data, include_affixes, exclude_affixes):
-        """对比地图解析结果与洗物品的包含/排除词缀条件"""
+        """对比解析结果与洗物品的包含/排除词缀条件"""
         if not map_data:
             return {"status": "no_map_data", "message": "没有地图数据"}
         
@@ -880,6 +880,14 @@ class MouseKeyboardSimulator:
             if exclude_result["matched"]:  # 如果找到了排除的词缀，说明不符合条件
                 result["meet_exclude_criteria"] = False
         
+        #对比基础信息
+        if category is "地图":
+            moreMaps = map_data.get('more_maps', 0)
+            moreScarabs = map_data.get('more_scarabs', 0)
+            moreCurrency = map_data.get('more_currency', 0)
+        
+
+
         # 总体匹配结果
         result["overall_match"] = result["meet_include_criteria"] and result["meet_exclude_criteria"]
         
@@ -3244,7 +3252,7 @@ class MouseKeyboardSimulator:
         # 创建输入对话框
         dialog = tk.Toplevel(self.edit_window)
         dialog.title("设置洗物品")
-        dialog.geometry("450x400")
+        dialog.geometry("600x700")
         dialog.transient(self.edit_window)
         dialog.grab_set()
         
@@ -3252,7 +3260,7 @@ class MouseKeyboardSimulator:
         dialog.update_idletasks()
         x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
         y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 200
-        dialog.geometry(f"450x400+{x}+{y}")
+        dialog.geometry(f"600x700+{x}+{y}")
         
         # 主框架
         main_frame = ttk.Frame(dialog, padding="15")
@@ -3353,18 +3361,8 @@ class MouseKeyboardSimulator:
         
         ttk.Button(exclude_frame, text="删除选中", command=delete_exclude).pack()
         
-        # 洗练设置
-        settings_frame = ttk.LabelFrame(main_frame, text="洗练设置", padding="10")
-        settings_frame.pack(fill=tk.X, pady=(0, 10))
-        
-        # 最大尝试次数
-        attempts_frame = ttk.Frame(settings_frame)
-        attempts_frame.pack(fill=tk.X)
-        ttk.Label(attempts_frame, text="最大尝试次数:").pack(side=tk.LEFT, padx=(0, 5))
-        max_attempts_var = tk.StringVar(value="100")
-        ttk.Entry(attempts_frame, textvariable=max_attempts_var, width=10).pack(side=tk.LEFT, padx=(0, 10))
-        ttk.Label(attempts_frame, text="(防止无限循环，0表示无限制)").pack(side=tk.LEFT)
-        
+     
+
         # 底部按钮
         button_frame = ttk.Frame(main_frame)
         button_frame.pack(pady=(10, 0))
@@ -3380,16 +3378,7 @@ class MouseKeyboardSimulator:
             for i in range(exclude_listbox.size()):
                 exclude_affixes.append(exclude_listbox.get(i))
             
-            # 获取最大尝试次数
-            try:
-                max_attempts = int(max_attempts_var.get())
-                if max_attempts < 0:
-                    max_attempts = 100
-                elif max_attempts > 10000:
-                    messagebox.showwarning("警告", "最大尝试次数过大，已限制为10000")
-                    max_attempts = 10000
-            except ValueError:
-                max_attempts = 100
+
             
             # 创建步骤
             self.step_counter += 1
@@ -3399,9 +3388,9 @@ class MouseKeyboardSimulator:
                 'params': {
                     'include_affixes': include_affixes,
                     'exclude_affixes': exclude_affixes,
-                    'max_attempts': max_attempts
+
                 },
-                'description': f'洗物品 (包含:{len(include_affixes)} 排除:{len(exclude_affixes)} 最大:{max_attempts}次)'
+                'description': f'洗物品 (包含:{len(include_affixes)} 排除:{len(exclude_affixes)})'
             }
             self.execution_steps.append(step)
             self.refresh_execution_list()
@@ -3564,19 +3553,7 @@ class MouseKeyboardSimulator:
                 exclude_listbox.delete(selection[0])
         
         ttk.Button(exclude_frame, text="删除选中", command=delete_exclude).pack()
-        
-        # 洗练设置
-        settings_frame = ttk.LabelFrame(main_frame, text="洗练设置", padding="10")
-        settings_frame.pack(fill=tk.X, pady=(10, 10))
-        
-        # 最大尝试次数
-        attempts_frame = ttk.Frame(settings_frame)
-        attempts_frame.pack(fill=tk.X)
-        ttk.Label(attempts_frame, text="最大尝试次数:").pack(side=tk.LEFT, padx=(0, 5))
-        max_attempts_var = tk.StringVar(value=str(step['params'].get('max_attempts', 100)))
-        ttk.Entry(attempts_frame, textvariable=max_attempts_var, width=10).pack(side=tk.LEFT, padx=(0, 10))
-        ttk.Label(attempts_frame, text="(防止无限循环，0表示无限制)").pack(side=tk.LEFT)
-        
+
         # 底部按钮
         button_frame = ttk.Frame(main_frame)
         button_frame.pack(pady=(10, 0))
@@ -3590,26 +3567,14 @@ class MouseKeyboardSimulator:
             # 收集排除词缀
             exclude_affixes = []
             for i in range(exclude_listbox.size()):
-                exclude_affixes.append(exclude_listbox.get(i))
-            
-            # 获取最大尝试次数
-            try:
-                max_attempts = int(max_attempts_var.get())
-                if max_attempts < 0:
-                    max_attempts = 100
-                elif max_attempts > 10000:
-                    messagebox.showwarning("警告", "最大尝试次数过大，已限制为10000")
-                    max_attempts = 10000
-            except ValueError:
-                max_attempts = 100
-            
+                exclude_affixes.append(exclude_listbox.get(i))          
             # 更新步骤数据
             step['params'] = {
                 'include_affixes': include_affixes,
                 'exclude_affixes': exclude_affixes,
-                'max_attempts': max_attempts
+
             }
-            step['description'] = f'洗物品 (包含:{len(include_affixes)} 排除:{len(exclude_affixes)} 最大:{max_attempts}次)'
+            step['description'] = f'洗物品 (包含:{len(include_affixes)} 排除:{len(exclude_affixes)})'
             
             self.refresh_execution_list()
             dialog.destroy()

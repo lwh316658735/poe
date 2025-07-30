@@ -907,13 +907,15 @@ class MouseKeyboardSimulator:
                 moreCurrency = 0
             for item in include_affixes:
                 values = item.split(" ")
+                if len(values) < 3:
+                    continue
                 name = values[0]
                 operator = values[1]
                 if operator == "":
-                    break
+                    continue
                 value = int(values[2])
                 if value <= 0:
-                    break
+                    continue
             
                 if name == "更多地图":
                     if operator == ">":
@@ -2022,20 +2024,20 @@ class MouseKeyboardSimulator:
         try:
             default_items = [
                 "物品框 0,0",
-                "蜕变石 0,0",
+                "混沌石 0,0",             
                 "改造石 0,0",
                 "剥离石 0,0",
                 "机会石 0,0",
                 "崇高石 0,0",
                 "富豪石 0,0",
                 "点金石 0,0",
-                "混沌石 0,0",
                 "祝福石 0,0",
                 "增幅石 0,0",
                 "神圣石 0,0",
                 "远古石 0,0",
                 "重铸石 0,0",
-                "瓦尔宝珠 0,0"
+                "瓦尔宝珠 0,0",
+                "蜕变石 0,0"
             ]
             
             with open("物品.txt", "w", encoding="utf-8") as f:
@@ -2574,7 +2576,8 @@ class MouseKeyboardSimulator:
                         step_index = loop_info['end_index'] + 1
                     else:
                         # 没有循环，正常继续
-                        step_index += 1
+                        task['running'] = False
+                        break
                 else:
                     step_index += 1
         
@@ -2995,7 +2998,7 @@ class MouseKeyboardSimulator:
         
         # 输入框
         ttk.Label(dialog, text="延迟时间(毫秒):").pack(pady=10)
-        delay_var = tk.StringVar(value="1000")
+        delay_var = tk.StringVar(value="100")
         delay_entry = ttk.Entry(dialog, textvariable=delay_var, width=15)
         delay_entry.pack(pady=5)
         delay_entry.focus()
@@ -3032,7 +3035,7 @@ class MouseKeyboardSimulator:
         # 创建输入对话框
         dialog = tk.Toplevel(self.edit_window)
         dialog.title("设置鼠标移动")
-        dialog.geometry("450x350")
+        dialog.geometry("450x400")
         dialog.transient(self.edit_window)
         dialog.grab_set()
         
@@ -3040,7 +3043,7 @@ class MouseKeyboardSimulator:
         dialog.update_idletasks()
         x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
         y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 175
-        dialog.geometry(f"450x350+{x}+{y}")
+        dialog.geometry(f"450x400+{x}+{y}")
         
         # 主框架
         main_frame = ttk.Frame(dialog, padding="10")

@@ -1,9 +1,53 @@
 {
-  "task_counter": 1,
+  "task_counter": 3,
   "tasks": {
     "1": {
       "id": 1,
       "name": "洗地图",
+      "loop_count": 1,
+      "interval": 1.0,
+      "status": "已停止",
+      "running": false,
+      "execution_steps": [
+        {
+          "step": 1,
+          "type": "get_item_info",
+          "params": {
+            "hotkey": "无"
+          },
+          "description": "获取物品信息"
+        }
+      ]
+    },
+    "2": {
+      "id": 2,
+      "name": "2",
+      "loop_count": 1,
+      "interval": 1.0,
+      "status": "已停止",
+      "running": false,
+      "execution_steps": [
+        {
+          "step": 1,
+          "type": "get_item_info",
+          "params": {
+            "hotkey": "无"
+          },
+          "description": "获取物品信息"
+        },
+        {
+          "step": 2,
+          "type": "delay",
+          "params": {
+            "delay_ms": 2000
+          },
+          "description": "延迟 2000 毫秒"
+        }
+      ]
+    },
+    "3": {
+      "id": 3,
+      "name": "3",
       "loop_count": 1,
       "interval": 1.0,
       "status": "已停止",

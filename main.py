@@ -55,6 +55,9 @@ class MouseKeyboardSimulator:
         self.coord_hotkey_registered = False
         self.current_coord_hotkey = ""
         
+        # 洗练任务选中状态跟踪
+        self.selected_reforge_task_id = None
+        
     def create_widgets(self):
         # 创建Tab控件
         self.notebook = ttk.Notebook(self.root)
@@ -418,6 +421,8 @@ class MouseKeyboardSimulator:
         
         # 绑定双击事件
         self.reforge_task_tree.bind('<Double-1>', self.on_reforge_task_double_click)
+        # 绑定选择变化事件
+        self.reforge_task_tree.bind('<<TreeviewSelect>>', self.on_reforge_task_select)
         
         # 滚动条
         reforge_scrollbar = ttk.Scrollbar(task_list_frame, orient=tk.VERTICAL, command=self.reforge_task_tree.yview)
@@ -1827,31 +1832,63 @@ class MouseKeyboardSimulator:
             self.refresh_reforge_task_list()
     
     def refresh_reforge_task_list(self):
-        """刷新洗练任务列表显示"""
+        """刷新洗练任务列表显示（保持选中状态）"""
         if not hasattr(self, 'reforge_task_tree'):
             return
             
         # 确保在主线程中执行GUI更新
         def update_gui():
             try:
+                # 使用保存的选中任务ID
+                selected_task_id = self.selected_reforge_task_id
+                
                 # 清空现有项
                 for item in self.reforge_task_tree.get_children():
                     self.reforge_task_tree.delete(item)
                 
-                # 添加所有任务
-                for task_id, task in self.reforge_tasks.items():
-                    self.reforge_task_tree.insert('', 'end', values=(
+                # 添加所有任务并记录项目ID
+                item_to_select = None
+                for index, (task_id, task) in enumerate(self.reforge_tasks.items()):
+                    item_id = self.reforge_task_tree.insert('', 'end', values=(
                         task['name'],
                         task['loop_count'],
                         task['interval'],
                         task['status']
                     ))
+                    
+                    # 如果这是之前选中的任务，记录新的item_id
+                    if selected_task_id and task_id == selected_task_id:
+                        item_to_select = item_id
+                
+                # 恢复选中状态
+                if item_to_select:
+                    self.reforge_task_tree.selection_set(item_to_select)
+                    self.reforge_task_tree.focus(item_to_select)
+                    
             except tk.TclError:
                 # 忽略GUI组件已销毁或不可用的错误
                 pass
         
         # 使用after方法确保在主线程中执行
         self.root.after(0, update_gui)
+    
+    def on_reforge_task_select(self, event):
+        """处理洗练任务选择变化事件"""
+        try:
+            selection = self.reforge_task_tree.selection()
+            if selection:
+                # 获取选中项在树中的索引
+                selected_index = self.reforge_task_tree.index(selection[0])
+                # 根据索引找到对应的任务ID
+                task_ids = list(self.reforge_tasks.keys())
+                if 0 <= selected_index < len(task_ids):
+                    self.selected_reforge_task_id = task_ids[selected_index]
+                else:
+                    self.selected_reforge_task_id = None
+            else:
+                self.selected_reforge_task_id = None
+        except (IndexError, tk.TclError, ValueError):
+            self.selected_reforge_task_id = None
     
     def on_reforge_task_double_click(self, event):
         """处理洗练任务双击事件"""

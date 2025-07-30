@@ -174,9 +174,9 @@
           "step": 4,
           "type": "delay",
           "params": {
-            "delay_ms": 50
+            "delay_ms": 100
           },
-          "description": "延迟 50 毫秒"
+          "description": "延迟 100 毫秒"
         },
         {
           "step": 5,
@@ -193,7 +193,7 @@
           "params": {
             "delay_ms": 100
           },
-          "description": "延迟 50 毫秒"
+          "description": "延迟 100 毫秒"
         },
         {
           "step": 7,
@@ -209,7 +209,7 @@
           "params": {
             "delay_ms": 100
           },
-          "description": "延迟 50 毫秒"
+          "description": "延迟 100 毫秒"
         },
         {
           "step": 9,
@@ -230,7 +230,7 @@
           "params": {
             "delay_ms": 100
           },
-          "description": "延迟 50 毫秒"
+          "description": "延迟 100 毫秒"
         },
         {
           "step": 11,

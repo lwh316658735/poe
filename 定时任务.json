@@ -1,13 +1,4 @@
 {
-  "task_counter": 1,
-  "tasks": {
-    "1": {
-      "id": 1,
-      "key": "1",
-      "interval": 1000,
-      "hotkey": "f3",
-      "status": "已停止",
-      "running": false
-    }
-  }
+  "task_counter": 0,
+  "tasks": {}
 }

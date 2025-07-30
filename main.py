@@ -15,8 +15,8 @@ class MouseKeyboardSimulator:
     def __init__(self, root):
         self.root = root
         self.root.title("流放之路工具")
-        self.root.geometry("800x600")
-        self.root.minsize(800, 600)
+        self.root.geometry("800x700")
+        self.root.minsize(800, 700)
         # 设置界面风格
         style = ttk.Style()
         style.theme_use('clam')
@@ -60,6 +60,10 @@ class MouseKeyboardSimulator:
         
         # 按键状态跟踪
         self.pressed_keys = set()  # 跟踪当前按下的按键
+        
+        # 定时任务控制快捷键
+        self.task_control_hotkey_registered = False
+        self.current_task_control_hotkey = ""
         
         # 启动时加载定时任务
         self.load_tasks()
@@ -155,13 +159,10 @@ class MouseKeyboardSimulator:
         self.task_interval_entry = ttk.Entry(create_frame, textvariable=self.task_interval_var, width=10)
         self.task_interval_entry.grid(row=0, column=3, padx=(0, 10))
         
-        ttk.Label(create_frame, text="启停快捷键:").grid(row=0, column=4, sticky=tk.W, padx=(0, 5))
-        self.task_hotkey_var = tk.StringVar()
-        self.task_hotkey_entry = ttk.Entry(create_frame, textvariable=self.task_hotkey_var, width=10)
-        self.task_hotkey_entry.grid(row=0, column=5, padx=(0, 10))
-        self.task_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.task_hotkey_var, self.task_hotkey_entry))
-        self.task_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
-        self.task_hotkey_entry.bind('<KeyPress>', lambda e: "break")  # 阻止正常键盘输入
+        ttk.Label(create_frame, text="默认激活:").grid(row=0, column=4, sticky=tk.W, padx=(0, 5))
+        self.task_active_var = tk.BooleanVar(value=True)
+        self.task_active_check = ttk.Checkbutton(create_frame, variable=self.task_active_var)
+        self.task_active_check.grid(row=0, column=5, padx=(0, 10))
         
         ttk.Button(create_frame, text="添加任务", command=self.add_task).grid(row=0, column=6, padx=5)
         
@@ -170,23 +171,26 @@ class MouseKeyboardSimulator:
         list_frame.grid(row=1, column=0, columnspan=4, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 5))
         
         # 创建Treeview显示任务列表
-        columns = ('ID', '按键', '间隔', '快捷键', '状态')
+        columns = ('ID', '按键', '间隔', '激活', '状态')
         self.task_tree = ttk.Treeview(list_frame, columns=columns, show='headings', height=6)
         
         # 设置列标题和宽度
         self.task_tree.heading('ID', text='ID')
         self.task_tree.heading('按键', text='按键')
         self.task_tree.heading('间隔', text='间隔(ms)')
-        self.task_tree.heading('快捷键', text='快捷键')
+        self.task_tree.heading('激活', text='激活')
         self.task_tree.heading('状态', text='状态')
         
         self.task_tree.column('ID', width=50)
         self.task_tree.column('按键', width=80)
         self.task_tree.column('间隔', width=80)
-        self.task_tree.column('快捷键', width=80)
+        self.task_tree.column('激活', width=60)
         self.task_tree.column('状态', width=80)
         
         self.task_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        
+        # 绑定双击事件
+        self.task_tree.bind('<Double-1>', self.toggle_task_active_state)
         
         # 滚动条
         task_scrollbar = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.task_tree.yview)
@@ -199,6 +203,25 @@ class MouseKeyboardSimulator:
         
         ttk.Button(button_frame, text="删除选中", command=self.delete_selected_task).grid(row=0, column=0, padx=5)
         ttk.Button(button_frame, text="清空所有", command=self.clear_all_tasks).grid(row=0, column=1, padx=5)
+        
+        # 快捷键控制区域
+        hotkey_control_frame = ttk.LabelFrame(task_frame, text="快捷键控制", padding="10")
+        hotkey_control_frame.grid(row=3, column=0, columnspan=4, sticky=(tk.W, tk.E), pady=(10, 0))
+        
+        ttk.Label(hotkey_control_frame, text="启动/停止快捷键:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
+        self.task_control_hotkey_var = tk.StringVar()
+        self.task_control_hotkey_entry = ttk.Entry(hotkey_control_frame, textvariable=self.task_control_hotkey_var, width=15)
+        self.task_control_hotkey_entry.grid(row=0, column=1, padx=(0, 10))
+        self.task_control_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.task_control_hotkey_var, self.task_control_hotkey_entry))
+        self.task_control_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
+        self.task_control_hotkey_entry.bind('<KeyPress>', lambda e: "break")
+        
+        ttk.Button(hotkey_control_frame, text="设置快捷键", command=self.set_task_control_hotkey).grid(row=0, column=2, padx=5)
+        
+        # 快捷键状态显示
+        ttk.Label(hotkey_control_frame, text="状态:").grid(row=0, column=3, sticky=tk.W, padx=(10, 5))
+        self.task_control_hotkey_status_var = tk.StringVar(value="未设置")
+        ttk.Label(hotkey_control_frame, textvariable=self.task_control_hotkey_status_var, foreground="blue").grid(row=0, column=4, padx=(0, 10))
         
         
         # 配置网格权重
@@ -1337,14 +1360,10 @@ class MouseKeyboardSimulator:
         """添加新的定时任务"""
         key = self.task_key_var.get().strip()
         interval_str = self.task_interval_var.get().strip()
-        hotkey = self.task_hotkey_var.get().strip()
+        active = self.task_active_var.get()
         
         if not key:
             messagebox.showerror("错误", "请输入要按的键")
-            return
-        
-        if not hotkey:
-            messagebox.showerror("错误", "请输入启停快捷键")
             return
             
         try:
@@ -1356,12 +1375,6 @@ class MouseKeyboardSimulator:
             messagebox.showerror("错误", "请输入有效的间隔时间")
             return
         
-        # 检查快捷键是否已被使用
-        for task_id, task in self.tasks.items():
-            if task['hotkey'] == hotkey:
-                messagebox.showerror("错误", f"快捷键 {hotkey} 已被任务 {task_id} 使用")
-                return
-        
         # 创建新任务
         self.task_counter += 1
         task_id = self.task_counter
@@ -1370,24 +1383,14 @@ class MouseKeyboardSimulator:
             'id': task_id,
             'key': key,
             'interval': interval,
-            'hotkey': hotkey,
+            'active': active,
             'status': '已停止',
             'thread': None,
-            'running': False,
-            'hotkey_registered': False
+            'running': False
         }
         
         self.tasks[task_id] = task
-        
-        # 注册快捷键
-        try:
-            keyboard.on_press_key(hotkey, lambda e, tid=task_id: self.toggle_task(tid))
-            task['hotkey_registered'] = True
-            self.update_status(f"任务 {task_id} 添加成功，快捷键: {hotkey}")
-        except Exception as e:
-            messagebox.showerror("错误", f"快捷键注册失败: {str(e)}")
-            del self.tasks[task_id]
-            return
+        self.update_status(f"任务 {task_id} 添加成功")
         
         # 更新任务列表显示
         self.refresh_task_list()
@@ -1397,55 +1400,7 @@ class MouseKeyboardSimulator:
         
         # 清空输入框
         self.task_key_var.set("")
-        self.task_hotkey_var.set("")
-    
-    def toggle_task(self, task_id):
-        """切换任务运行状态"""
-        if task_id not in self.tasks:
-            return
-            
-        task = self.tasks[task_id]
-        
-        if task['running']:
-            # 停止任务
-            task['running'] = False
-            task['status'] = '已停止'
-            self.update_status(f"任务 {task_id} 已停止")
-        else:
-            # 启动任务
-            task['running'] = True
-            task['status'] = '运行中'
-            task['thread'] = threading.Thread(target=self.task_worker, args=(task_id,), daemon=True)
-            task['thread'].start()
-            self.update_status(f"任务 {task_id} 已启动")
-        
-        self.refresh_task_list()
-    
-    def task_worker(self, task_id):
-        """任务工作线程"""
-        task = self.tasks[task_id]
-        interval = task['interval'] / 1000.0  # 转换为秒
-        key = task['key']
-        
-        while task['running']:
-            try:
-                # 执行按键
-                if '+' in key:
-                    # 处理组合键
-                    pyautogui.hotkey(*key.split('+'))
-                else:
-                    # 处理单个按键
-                    pyautogui.press(key)
-                
-                time.sleep(interval)
-            except Exception as e:
-                self.update_status(f"任务 {task_id} 执行出错: {str(e)}")
-                break
-        
-        # 任务结束时更新状态
-        if task_id in self.tasks:
-            self.tasks[task_id]['status'] = '已停止'
-            self.refresh_task_list()
+        self.task_active_var.set(True)
     
     def delete_selected_task(self):
         """删除选中的任务"""
@@ -1463,13 +1418,6 @@ class MouseKeyboardSimulator:
             # 停止任务
             if task['running']:
                 task['running'] = False
-            
-            # 取消快捷键注册
-            if task['hotkey_registered']:
-                try:
-                    keyboard.unhook_key(task['hotkey'])
-                except:
-                    pass
             
             # 删除任务
             del self.tasks[task_id]
@@ -1490,13 +1438,6 @@ class MouseKeyboardSimulator:
             for task_id, task in self.tasks.items():
                 if task['running']:
                     task['running'] = False
-                
-                # 取消快捷键注册
-                if task['hotkey_registered']:
-                    try:
-                        keyboard.unhook_key(task['hotkey'])
-                    except:
-                        pass
             
             self.tasks.clear()
             self.task_counter = 0
@@ -1506,6 +1447,87 @@ class MouseKeyboardSimulator:
             # 保存任务到文件
             self.save_tasks()
     
+    def start_all_active_tasks(self):
+        """启动所有激活的任务"""
+        active_tasks = [task for task in self.tasks.values() if task.get('active', True) and not task['running']]
+        
+        if not active_tasks:
+            messagebox.showinfo("提示", "没有可启动的激活任务")
+            return
+        
+        started_count = 0
+        for task in active_tasks:
+            self.start_task(task['id'])
+            started_count += 1
+        
+        self.update_status(f"已启动 {started_count} 个激活任务")
+    
+    def stop_all_tasks(self):
+        """停止所有运行中的任务"""
+        running_tasks = [task for task in self.tasks.values() if task['running']]
+        
+        if not running_tasks:
+            messagebox.showinfo("提示", "没有正在运行的任务")
+            return
+        
+        stopped_count = 0
+        for task in running_tasks:
+            self.stop_task(task['id'])
+            stopped_count += 1
+        
+        self.update_status(f"已停止 {stopped_count} 个任务")
+    
+    def start_task(self, task_id):
+        """启动指定任务"""
+        if task_id not in self.tasks:
+            return
+        
+        task = self.tasks[task_id]
+        if task['running']:
+            return
+        
+        task['running'] = True
+        task['status'] = '运行中'
+        
+        # 创建并启动线程
+        thread = threading.Thread(target=self.task_worker, args=(task_id,))
+        thread.daemon = True
+        task['thread'] = thread
+        thread.start()
+        
+        self.refresh_task_list()
+    
+    def stop_task(self, task_id):
+        """停止指定任务"""
+        if task_id not in self.tasks:
+            return
+        
+        task = self.tasks[task_id]
+        if not task['running']:
+            return
+        
+        task['running'] = False
+        task['status'] = '已停止'
+        
+        self.refresh_task_list()
+    
+    def task_worker(self, task_id):
+        """任务工作线程"""
+        task = self.tasks[task_id]
+        key = task['key']
+        interval = task['interval'] / 1000.0  # 转换为秒
+        
+        try:
+            while task['running']:
+                pyautogui.press(key)
+                time.sleep(interval)
+        except Exception as e:
+            self.update_status(f"任务 {task_id} 执行出错: {str(e)}")
+        finally:
+            task['running'] = False
+            task['status'] = '已停止'
+            self.refresh_task_list()
+    
     def refresh_task_list(self):
         """刷新任务列表显示"""
         # 清空现有项
@@ -1514,13 +1536,83 @@ class MouseKeyboardSimulator:
         
         # 添加所有任务
         for task_id, task in self.tasks.items():
+            active_text = "是" if task.get('active', True) else "否"
             self.task_tree.insert('', 'end', values=(
                 task_id,
                 task['key'],
                 task['interval'],
-                task['hotkey'],
+                active_text,
                 task['status']
             ))
+    
+    def toggle_task_active_state(self, event):
+        """双击切换任务激活状态"""
+        selection = self.task_tree.selection()
+        if not selection:
+            return
+        
+        item = selection[0]
+        task_id = int(self.task_tree.item(item)['values'][0])
+        
+        if task_id in self.tasks:
+            task = self.tasks[task_id]
+            # 切换激活状态
+            task['active'] = not task.get('active', True)
+            active_text = "已激活" if task['active'] else "已禁用"
+            self.update_status(f"任务 {task_id} {active_text}")
+            
+            # 刷新显示
+            self.refresh_task_list()
+            
+            # 保存到文件
+            self.save_tasks()
+    
+    def set_task_control_hotkey(self):
+        """设置定时任务控制快捷键"""
+        new_hotkey = self.task_control_hotkey_var.get().lower().strip()
+        
+        # 如果已有快捷键注册，先取消
+        if self.task_control_hotkey_registered:
+            try:
+                keyboard.unhook_key(self.current_task_control_hotkey)
+                self.task_control_hotkey_registered = False
+            except:
+                pass
+        
+        # 如果快捷键为空，只取消绑定
+        if not new_hotkey:
+            self.task_control_hotkey_status_var.set("已取消")
+            self.update_status("定时任务控制快捷键已取消")
+            return
+        
+        try:
+            # 注册新的快捷键
+            keyboard.on_press_key(new_hotkey, self.on_task_control_hotkey_pressed)
+            
+            self.current_task_control_hotkey = new_hotkey
+            self.task_control_hotkey_registered = True
+            self.task_control_hotkey_status_var.set(f"已设置: {new_hotkey.upper()}")
+            self.update_status(f"定时任务控制快捷键 {new_hotkey.upper()} 设置成功")
+            
+        except Exception as e:
+            messagebox.showerror("错误", f"定时任务控制快捷键设置失败: {str(e)}")
+            self.task_control_hotkey_status_var.set("设置失败")
+    
+    def on_task_control_hotkey_pressed(self, e):
+        """处理定时任务控制快捷键按下事件"""
+        try:
+            # 检查当前是否有任务在运行
+            running_tasks = [task for task in self.tasks.values() if task['running']]
+            
+            if running_tasks:
+                # 有任务在运行，停止所有任务
+                self.stop_all_tasks()
+            else:
+                # 没有任务在运行，启动所有激活的任务
+                self.start_all_active_tasks()
+                
+        except Exception as e:
+            self.update_status(f"定时任务控制快捷键执行失败: {str(e)}")
     
     def save_tasks(self):
         """保存定时任务到文件"""
@@ -1537,7 +1629,7 @@ class MouseKeyboardSimulator:
                     'id': task['id'],
                     'key': task['key'],
                     'interval': task['interval'],
-                    'hotkey': task['hotkey'],
+                    'active': task.get('active', True),
                     'status': '已停止',  # 保存时不保存运行状态
                     'running': False
                 }
@@ -1571,21 +1663,13 @@ class MouseKeyboardSimulator:
                     'id': task_data['id'],
                     'key': task_data['key'],
                     'interval': task_data['interval'],
-                    'hotkey': task_data['hotkey'],
+                    'active': task_data.get('active', True),
                     'status': '已停止',  # 启动时所有任务都是停止状态
                     'running': False,
-                    'thread': None,
-                    'hotkey_registered': False
+                    'thread': None
                 }
                 
                 self.tasks[task_id] = task
-                
-                # 重新注册快捷键
-                try:
-                    keyboard.on_press_key(task['hotkey'], lambda e, tid=task_id: self.toggle_task(tid))
-                    task['hotkey_registered'] = True
-                except Exception as e:
-                    self.update_status(f"任务 {task_id} 快捷键注册失败: {str(e)}")
             
             # 刷新界面显示
             self.refresh_task_list()
@@ -3043,8 +3127,9 @@ class MouseKeyboardSimulator:
         ttk.Button(button_frame, text="清空列表", command=self.clear_function_list).grid(row=0, column=1, padx=5)
         ttk.Button(button_frame, text="上移", command=self.move_function_up).grid(row=0, column=2, padx=5)
         ttk.Button(button_frame, text="下移", command=self.move_function_down).grid(row=0, column=3, padx=5)
-        ttk.Button(button_frame, text="保存任务", command=self.save_current_task).grid(row=0, column=4, padx=20)
-        ttk.Button(button_frame, text="关闭", command=self.edit_window.destroy).grid(row=0, column=5, padx=5)
+        ttk.Button(button_frame, text="批量修改延迟", command=self.batch_edit_delays).grid(row=0, column=4, padx=5)
+        ttk.Button(button_frame, text="保存任务", command=self.save_current_task).grid(row=0, column=5, padx=20)
+        ttk.Button(button_frame, text="关闭", command=self.edit_window.destroy).grid(row=0, column=6, padx=5)
         
         # 初始化执行步骤列表
         self.execution_steps = self.current_edit_task.get('execution_steps', []).copy()
@@ -3643,6 +3728,8 @@ class MouseKeyboardSimulator:
             self.edit_loop_start_step(current_step)
         elif step_type == 'mouse_move':
             self.edit_mouse_move_step(current_step)
+        elif step_type == 'delay':
+            self.edit_delay_step(current_step)
         else:
             messagebox.showinfo("提示", "该功能类型暂不支持编辑")
     
@@ -4083,6 +4170,220 @@ class MouseKeyboardSimulator:
         ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=5)
         ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT, padx=5)
 
+    def edit_delay_step(self, step):
+        """编辑延迟步骤"""
+        # 创建输入对话框
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title("编辑延迟")
+        dialog.geometry("350x200")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 175
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 100
+        dialog.geometry(f"350x200+{x}+{y}")
+        
+        # 主框架
+        main_frame = ttk.Frame(dialog, padding="20")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 获取当前延迟时间
+        current_delay = step['params'].get('delay_ms', 1000)
+        
+        # 延迟时间输入
+        ttk.Label(main_frame, text="延迟时间(毫秒):").pack(pady=(0, 10))
+        delay_var = tk.StringVar(value=str(current_delay))
+        delay_entry = ttk.Entry(main_frame, textvariable=delay_var, width=20, font=("Arial", 12))
+        delay_entry.pack(pady=(0, 20))
+        delay_entry.focus()
+        delay_entry.select_range(0, tk.END)
+        
+        # 按钮框架
+        button_frame = ttk.Frame(main_frame)
+        button_frame.pack(pady=(10, 0))
+        
+        def confirm():
+            try:
+                delay_ms = int(delay_var.get())
+                if delay_ms < 1:
+                    messagebox.showerror("错误", "延迟时间必须大于0毫秒")
+                    return
+                
+                # 更新步骤参数
+                step['params']['delay_ms'] = delay_ms
+                step['description'] = f"延迟 {delay_ms} 毫秒"
+                
+                # 刷新执行列表
+                self.refresh_execution_list()
+                dialog.destroy()
+                
+            except ValueError:
+                messagebox.showerror("错误", "请输入有效的数字")
+        
+        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+
+    def batch_edit_delays(self):
+        """批量修改所有延迟参数"""
+        # 找到所有delay步骤
+        delay_steps = [step for step in self.execution_steps if step['type'] == 'delay']
+        
+        if not delay_steps:
+            messagebox.showinfo("提示", "当前执行列表中没有延迟步骤")
+            return
+        
+        # 创建批量编辑对话框
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title("批量修改延迟")
+        dialog.geometry("400x700")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 150
+        dialog.geometry(f"400x700+{x}+{y}")
+        
+        # 主框架
+        main_frame = ttk.Frame(dialog, padding="20")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 信息显示
+        info_text = f"找到 {len(delay_steps)} 个延迟步骤"
+        ttk.Label(main_frame, text=info_text, font=("Arial", 10, "bold")).pack(pady=(0, 15))
+        
+        # 操作选择
+        operation_frame = ttk.LabelFrame(main_frame, text="操作类型", padding="10")
+        operation_frame.pack(fill=tk.X, pady=(0, 15))
+        
+        operation_var = tk.StringVar(value="set")
+        ttk.Radiobutton(operation_frame, text="设置为指定值", variable=operation_var, value="set").pack(anchor=tk.W)
+        ttk.Radiobutton(operation_frame, text="增加指定值", variable=operation_var, value="add").pack(anchor=tk.W)
+        ttk.Radiobutton(operation_frame, text="乘以指定倍数", variable=operation_var, value="multiply").pack(anchor=tk.W)
+        
+        # 数值输入
+        value_frame = ttk.Frame(main_frame)
+        value_frame.pack(fill=tk.X, pady=(0, 15))
+        
+        ttk.Label(value_frame, text="数值:").pack(side=tk.LEFT, padx=(0, 10))
+        value_var = tk.StringVar(value="100")
+        value_entry = ttk.Entry(value_frame, textvariable=value_var, width=15)
+        value_entry.pack(side=tk.LEFT, padx=(0, 10))
+        value_entry.focus()
+        
+        # 根据操作类型显示不同的单位
+        unit_label = ttk.Label(value_frame, text="毫秒")
+        unit_label.pack(side=tk.LEFT)
+        
+        def update_unit_label():
+            operation = operation_var.get()
+            if operation == "set":
+                unit_label.config(text="毫秒")
+            elif operation == "add":
+                unit_label.config(text="毫秒")
+            elif operation == "multiply":
+                unit_label.config(text="倍")
+        
+        # 绑定操作类型变化事件
+        operation_var.trace('w', lambda *args: update_unit_label())
+        
+        # 预览区域
+        preview_frame = ttk.LabelFrame(main_frame, text="修改预览", padding="10")
+        preview_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 15))
+        
+        # 创建预览列表
+        preview_tree = ttk.Treeview(preview_frame, columns=('step', 'current', 'new'), show='headings', height=6)
+        preview_tree.heading('step', text='步骤')
+        preview_tree.heading('current', text='当前延迟')
+        preview_tree.heading('new', text='新延迟')
+        
+        preview_tree.column('step', width=60)
+        preview_tree.column('current', width=80)
+        preview_tree.column('new', width=80)
+        
+        preview_tree.pack(fill=tk.BOTH, expand=True)
+        
+        def update_preview():
+            # 清空预览
+            for item in preview_tree.get_children():
+                preview_tree.delete(item)
+            
+            try:
+                operation = operation_var.get()
+                value = float(value_var.get())
+                
+                for step in delay_steps:
+                    current_delay = step['params']['delay_ms']
+                    
+                    if operation == "set":
+                        new_delay = int(value)
+                    elif operation == "add":
+                        new_delay = current_delay + int(value)
+                    elif operation == "multiply":
+                        new_delay = int(current_delay * value)
+                    
+                    # 确保新延迟不小于1
+                    new_delay = max(1, new_delay)
+                    
+                    preview_tree.insert('', 'end', values=(
+                        f"步骤{step['step']}",
+                        f"{current_delay}ms",
+                        f"{new_delay}ms"
+                    ))
+            except ValueError:
+                pass
+        
+        # 绑定数值变化事件
+        value_var.trace('w', lambda *args: update_preview())
+        operation_var.trace('w', lambda *args: update_preview())
+        
+        # 初始化预览
+        update_preview()
+        
+        # 按钮框架
+        button_frame = ttk.Frame(main_frame)
+        button_frame.pack(pady=(10, 0))
+        
+        def confirm():
+            try:
+                operation = operation_var.get()
+                value = float(value_var.get())
+                
+                modified_count = 0
+                for step in delay_steps:
+                    current_delay = step['params']['delay_ms']
+                    
+                    if operation == "set":
+                        new_delay = int(value)
+                    elif operation == "add":
+                        new_delay = current_delay + int(value)
+                    elif operation == "multiply":
+                        new_delay = int(current_delay * value)
+                    
+                    # 确保新延迟不小于1
+                    new_delay = max(1, new_delay)
+                    
+                    # 更新步骤
+                    step['params']['delay_ms'] = new_delay
+                    step['description'] = f"延迟 {new_delay} 毫秒"
+                    modified_count += 1
+                
+                # 刷新执行列表
+                self.refresh_execution_list()
+                
+                # 显示成功信息
+                messagebox.showinfo("成功", f"已修改 {modified_count} 个延迟步骤")
+                dialog.destroy()
+                
+            except ValueError:
+                messagebox.showerror("错误", "请输入有效的数值")
+        
+        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+
     def refresh_execution_list(self):
         """刷新执行列表显示"""
         # 清空现有项
@@ -4449,6 +4750,13 @@ def main():
         if hasattr(app, 'debug_hotkey_registered') and app.debug_hotkey_registered:
             try:
                 keyboard.unhook_key(app.current_debug_hotkey)
+            except:
+                pass
+        
+        # 清理定时任务控制快捷键
+        if hasattr(app, 'task_control_hotkey_registered') and app.task_control_hotkey_registered:
+            try:
+                keyboard.unhook_key(app.current_task_control_hotkey)
             except:
                 pass
         

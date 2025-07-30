@@ -2327,6 +2327,8 @@ class MouseKeyboardSimulator:
                 
         except Exception as e:
             self.update_status(f"   ✗ 步骤执行失败: {str(e)}")
+        
+        return False  # 默认返回False，表示正常执行
     
     def execute_steps_with_loops(self, execution_steps, task):
         """执行步骤序列，支持内部循环"""
@@ -2336,8 +2338,7 @@ class MouseKeyboardSimulator:
         
         while step_index < len(execution_steps):
             if not task['running']:  # 检查任务是否被停止
-                break
-            
+                break         
             step_info = execution_steps[step_index]
             step_num = step_info['step']
             step_type = step_info['type']
@@ -2409,8 +2410,20 @@ class MouseKeyboardSimulator:
                     
             else:
                 # 普通步骤，直接执行
-                self.execute_step(step_type, params)
-                step_index += 1
+                result = self.execute_step(step_type, params)
+                if result is True:
+                    # 如果execute_step返回True，跳出当前循环
+                    if loop_stack:
+                        # 有活动循环，跳出当前循环
+                        loop_info = loop_stack[-1]
+                        self.update_status(f"   ✓ 条件满足，跳出循环")
+                        loop_stack.pop()
+                        step_index = loop_info['end_index'] + 1
+                    else:
+                        # 没有循环，正常继续
+                        step_index += 1
+                else:
+                    step_index += 1
     
     def find_matching_loop_end(self, execution_steps, loop_start_index):
         """查找与loop_start匹配的loop_end索引"""

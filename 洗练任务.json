@@ -4,21 +4,19 @@
     "1": {
       "id": 1,
       "name": "任务",
-      "loop_count": 999,
+      "loop_count": 3,
       "interval": 0.1,
       "status": "已停止",
       "running": false,
       "execution_steps": [
         {
           "step": 1,
-          "type": "reforge_item",
+          "type": "keyboard",
           "params": {
-            "include_affixes": [
-              "区域内有淹没法球"
-            ],
-            "exclude_affixes": []
+            "action": "press",
+            "key": "a"
           },
-          "description": "洗物品 (包含:1 排除:0)"
+          "description": "完整按键 A"
         }
       ]
     }

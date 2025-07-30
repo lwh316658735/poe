@@ -2224,14 +2224,38 @@ class MouseKeyboardSimulator:
                     pyautogui.rightClick()
                     self.update_status(f"   ✓ 执行右键点击")
                     
+            elif step_type == "keyboard":
+                # 键盘操作
+                action = params['action']
+                key = params['key']
+                
+                if action == "press":
+                    # 完整按键（按下+松开）
+                    pyautogui.press(key)
+                    self.update_status(f"   ✓ 按键 {key.upper()}")
+                elif action == "keydown":
+                    # 按下并保持
+                    pyautogui.keyDown(key)
+                    self.update_status(f"   ✓ 按下 {key.upper()}")
+                elif action == "keyup":
+                    # 松开按键
+                    pyautogui.keyUp(key)
+                    self.update_status(f"   ✓ 松开 {key.upper()}")
+                    
             elif step_type == "reforge_item":
                 # 洗物品流程：循环检查物品直到符合条件
-                self.update_status(f"   → 开始洗物品流程...")        
+                self.update_status(f"   → 开始洗物品流程...")
+                reforge_attempts = 0
+                max_attempts = params.get('max_attempts', 100)  # 最大尝试次数，防止无限循环
+                
+                while reforge_attempts < max_attempts:
+                    reforge_attempts += 1
+                    self.update_status(f"   → 第{reforge_attempts}次尝试...")
                     
                     # 获取物品信息：按住CTRL+ALT，按C，松开CTRL+ALT，读取剪切板
                     # 按住 CTRL 和 ALT
-                pyautogui.keyDown('ctrl')
-                pyautogui.keyDown('alt')
+                    pyautogui.keyDown('ctrl')
+                    pyautogui.keyDown('alt')
                 
                 # 按 C 键
                 pyautogui.press('c')
@@ -2570,7 +2594,8 @@ class MouseKeyboardSimulator:
         ttk.Button(function_frame, text="鼠标移动", command=lambda: self.add_function("mouse_move")).grid(row=1, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="左键点击", command=lambda: self.add_function("left_click")).grid(row=2, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="右键点击", command=lambda: self.add_function("right_click")).grid(row=3, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="洗物品", command=lambda: self.add_function("reforge_item")).grid(row=4, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="键盘操作", command=lambda: self.add_function("keyboard")).grid(row=4, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="洗物品", command=lambda: self.add_function("reforge_item")).grid(row=5, column=0, pady=2, sticky=(tk.W, tk.E))
         
         function_frame.columnconfigure(0, weight=1)
         
@@ -2652,6 +2677,8 @@ class MouseKeyboardSimulator:
             self.add_click_function("左键点击")
         elif function_type == "right_click":
             self.add_click_function("右键点击")
+        elif function_type == "keyboard":
+            self.add_keyboard_function()
         elif function_type == "reforge_item":
             self.add_reforge_item_function()
     
@@ -2835,6 +2862,99 @@ class MouseKeyboardSimulator:
         }
         self.execution_steps.append(step)
         self.refresh_execution_list()
+    
+    def add_keyboard_function(self):
+        """添加键盘操作功能"""
+        # 创建输入对话框
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title("设置键盘操作")
+        dialog.geometry("400x300")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 150
+        dialog.geometry(f"400x300+{x}+{y}")
+        
+        # 主框架
+        main_frame = ttk.Frame(dialog, padding="15")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 操作类型选择
+        ttk.Label(main_frame, text="操作类型:").pack(anchor=tk.W, pady=(0, 5))
+        action_type_var = tk.StringVar(value="press")
+        
+        # 单选按钮
+        actions_frame = ttk.Frame(main_frame)
+        actions_frame.pack(fill=tk.X, pady=(0, 15))
+        ttk.Radiobutton(actions_frame, text="完整按键 (按下+松开)", variable=action_type_var, value="press").pack(anchor=tk.W)
+        ttk.Radiobutton(actions_frame, text="按下并保持", variable=action_type_var, value="keydown").pack(anchor=tk.W)
+        ttk.Radiobutton(actions_frame, text="松开按键", variable=action_type_var, value="keyup").pack(anchor=tk.W)
+        
+        # 按键选择
+        ttk.Label(main_frame, text="选择按键:").pack(anchor=tk.W, pady=(0, 5))
+        key_var = tk.StringVar()
+        key_combo = ttk.Combobox(main_frame, textvariable=key_var, width=30)
+        
+        # 常用按键列表
+        common_keys = [
+            'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 
+            'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
+            '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
+            'space', 'enter', 'tab', 'shift', 'ctrl', 'alt', 'esc',
+            'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'f10', 'f11', 'f12',
+            'up', 'down', 'left', 'right', 'home', 'end', 'pageup', 'pagedown',
+            'insert', 'delete', 'backspace'
+        ]
+        key_combo['values'] = common_keys
+        key_combo.pack(fill=tk.X, pady=(0, 15))
+        
+        # 自定义按键输入
+        ttk.Label(main_frame, text="或输入自定义按键:").pack(anchor=tk.W, pady=(0, 5))
+        custom_key_var = tk.StringVar()
+        ttk.Entry(main_frame, textvariable=custom_key_var, width=30).pack(fill=tk.X, pady=(0, 15))
+        
+        # 按钮框架
+        button_frame = ttk.Frame(main_frame)
+        button_frame.pack(pady=(10, 0))
+        
+        def confirm():
+            # 获取按键
+            key = key_var.get().strip() or custom_key_var.get().strip()
+            if not key:
+                messagebox.showerror("错误", "请选择或输入按键")
+                return
+            
+            # 获取操作类型
+            action_type = action_type_var.get()
+            
+            # 生成描述
+            action_desc = {
+                "press": "完整按键",
+                "keydown": "按下",
+                "keyup": "松开"
+            }
+            description = f"{action_desc[action_type]} {key.upper()}"
+            
+            # 创建步骤
+            self.step_counter += 1
+            step = {
+                'step': self.step_counter,
+                'type': 'keyboard',
+                'params': {
+                    'action': action_type,
+                    'key': key.lower()
+                },
+                'description': description
+            }
+            self.execution_steps.append(step)
+            self.refresh_execution_list()
+            dialog.destroy()
+        
+        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
     
     def add_get_item_info_function(self):
         """添加获取物品信息功能"""
@@ -3040,13 +3160,13 @@ class MouseKeyboardSimulator:
         if not current_step:
             return
         
-        # 只对洗物品类型支持编辑
-        if step_type != 'reforge_item':
-            messagebox.showinfo("提示", "只有洗物品功能支持编辑")
-            return
-        
-        # 创建编辑对话框（复用add_reforge_item_function的逻辑）
-        self.edit_reforge_item_step(current_step)
+        # 根据步骤类型进行编辑
+        if step_type == 'reforge_item':
+            self.edit_reforge_item_step(current_step)
+        elif step_type == 'keyboard':
+            self.edit_keyboard_step(current_step)
+        else:
+            messagebox.showinfo("提示", "该功能类型暂不支持编辑")
     
     def edit_reforge_item_step(self, step):
         """编辑洗物品步骤"""
@@ -3221,6 +3341,94 @@ class MouseKeyboardSimulator:
         
         ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
         ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+    
+    def edit_keyboard_step(self, step):
+        """编辑键盘操作步骤"""
+        # 创建输入对话框
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title("编辑键盘操作")
+        dialog.geometry("400x300")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 150
+        dialog.geometry(f"400x300+{x}+{y}")
+        
+        # 主框架
+        main_frame = ttk.Frame(dialog, padding="15")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 操作类型选择
+        ttk.Label(main_frame, text="操作类型:").pack(anchor=tk.W, pady=(0, 5))
+        action_type_var = tk.StringVar(value=step['params'].get('action', 'press'))
+        
+        # 单选按钮
+        actions_frame = ttk.Frame(main_frame)
+        actions_frame.pack(fill=tk.X, pady=(0, 15))
+        ttk.Radiobutton(actions_frame, text="完整按键 (按下+松开)", variable=action_type_var, value="press").pack(anchor=tk.W)
+        ttk.Radiobutton(actions_frame, text="按下并保持", variable=action_type_var, value="keydown").pack(anchor=tk.W)
+        ttk.Radiobutton(actions_frame, text="松开按键", variable=action_type_var, value="keyup").pack(anchor=tk.W)
+        
+        # 按键选择
+        ttk.Label(main_frame, text="选择按键:").pack(anchor=tk.W, pady=(0, 5))
+        key_var = tk.StringVar(value=step['params'].get('key', ''))
+        key_combo = ttk.Combobox(main_frame, textvariable=key_var, width=30)
+        
+        # 常用按键列表
+        common_keys = [
+            'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 
+            'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
+            '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
+            'space', 'enter', 'tab', 'shift', 'ctrl', 'alt', 'esc',
+            'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'f10', 'f11', 'f12',
+            'up', 'down', 'left', 'right', 'home', 'end', 'pageup', 'pagedown',
+            'insert', 'delete', 'backspace'
+        ]
+        key_combo['values'] = common_keys
+        key_combo.pack(fill=tk.X, pady=(0, 15))
+        
+        # 自定义按键输入
+        ttk.Label(main_frame, text="或输入自定义按键:").pack(anchor=tk.W, pady=(0, 5))
+        custom_key_var = tk.StringVar()
+        ttk.Entry(main_frame, textvariable=custom_key_var, width=30).pack(fill=tk.X, pady=(0, 15))
+        
+        # 按钮框架
+        button_frame = ttk.Frame(main_frame)
+        button_frame.pack(pady=(10, 0))
+        
+        def confirm():
+            # 获取按键
+            key = key_var.get().strip() or custom_key_var.get().strip()
+            if not key:
+                messagebox.showerror("错误", "请选择或输入按键")
+                return
+            
+            # 获取操作类型
+            action_type = action_type_var.get()
+            
+            # 生成描述
+            action_desc = {
+                "press": "完整按键",
+                "keydown": "按下",
+                "keyup": "松开"
+            }
+            description = f"{action_desc[action_type]} {key.upper()}"
+            
+            # 更新步骤数据
+            step['params'] = {
+                'action': action_type,
+                'key': key.lower()
+            }
+            step['description'] = description
+            
+            self.refresh_execution_list()
+            dialog.destroy()
+        
+        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
 
     def refresh_execution_list(self):
         """刷新执行列表显示"""
@@ -3240,6 +3448,10 @@ class MouseKeyboardSimulator:
                     params_str = step['params']['item_name']
             elif step['type'] == 'click':
                 params_str = step['params']['click_type']
+            elif step['type'] == 'keyboard':
+                action = step['params']['action']
+                key = step['params']['key']
+                params_str = f"{action}: {key.upper()}"
             elif step['type'] == 'get_item_info':
                 params_str = step['params']['hotkey']
             elif step['type'] == 'reforge_item':

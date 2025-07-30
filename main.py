@@ -559,8 +559,8 @@ class MouseKeyboardSimulator:
         except:
             pass
     
-    def parse_item_data(self, clipboard_data):
-        """解析物品数据，提取物品类别等信息"""
+    def parse_item_data(self, clipboard_data, reforge_criteria=None):
+        """解析物品数据，提取物品类别等信息，可选择与洗物品条件对比"""
         if not clipboard_data:
             return None
         
@@ -591,6 +591,15 @@ class MouseKeyboardSimulator:
                     if '地图' in line or 'Map' in line:
                         print(f"[物品解析] 检测到地图类型，调用地图解析函数")
                         map_data = self.parse_map_data(clipboard_data)
+                        if map_data and reforge_criteria:
+                            # 进行词缀对比
+                            include_affixes = reforge_criteria.get('include_affixes', [])
+                            exclude_affixes = reforge_criteria.get('exclude_affixes', [])
+                            comparison_result = self.compare_with_reforge_criteria(map_data, include_affixes, exclude_affixes)              
+                            # 打印对比结果
+                            self.print_comparison_result(comparison_result)                 
+                            map_data['comparison_result'] = comparison_result
+
                         if map_data:
                             return map_data
                     
@@ -831,6 +840,212 @@ class MouseKeyboardSimulator:
         except Exception as e:
             print(f"[地图解析] 解析失败: {str(e)}")
             return None
+
+    def compare_with_reforge_criteria(self, map_data, include_affixes, exclude_affixes):
+        """对比地图解析结果与洗物品的包含/排除词缀条件"""
+        if not map_data:
+            return {"status": "no_map_data", "message": "没有地图数据"}
+        
+        # 收集所有词缀名称（前缀+后缀）
+        all_affixes = []
+        for prefix in map_data.get('prefixes', []):
+            all_affixes.append(prefix['name'])
+        for suffix in map_data.get('suffixes', []):
+            all_affixes.append(suffix['name'])
+        
+        result = {
+            "status": "success",
+            "map_affixes": all_affixes,
+            "include_results": [],
+            "exclude_results": [],
+            "meet_include_criteria": True,
+            "meet_exclude_criteria": True,
+            "overall_match": True
+        }
+        
+        # 检查包含词缀条件
+        for include_condition in include_affixes:
+            include_result = self.check_affix_condition(map_data, include_condition, "include")
+            result["include_results"].append(include_result)
+            if not include_result["matched"]:
+                result["meet_include_criteria"] = False
+        
+        # 检查排除词缀条件
+        for exclude_condition in exclude_affixes:
+            exclude_result = self.check_affix_condition(map_data, exclude_condition, "exclude")
+            result["exclude_results"].append(exclude_result)
+            if exclude_result["matched"]:  # 如果找到了排除的词缀，说明不符合条件
+                result["meet_exclude_criteria"] = False
+        
+        # 总体匹配结果
+        result["overall_match"] = result["meet_include_criteria"] and result["meet_exclude_criteria"]
+        
+        return result
+    
+    def check_affix_condition(self, map_data, condition, condition_type):
+        """检查单个词缀条件"""
+        # 解析条件字符串
+        parts = condition.strip().split()
+        if len(parts) == 1:
+            # 只有词缀名称
+            affix_name = parts[0]
+            operator = None
+            target_value = None
+        elif len(parts) == 2:
+            # 词缀名称 + 操作符
+            affix_name = parts[0]
+            operator = parts[1]
+            target_value = None
+        elif len(parts) >= 3:
+            # 词缀名称 + 操作符 + 数值
+            affix_name = parts[0]
+            operator = parts[1]
+            try:
+                target_value = float(parts[2])
+            except ValueError:
+                target_value = None
+        else:
+            return {"matched": False, "message": f"无效的条件格式: {condition}"}
+        
+        # 在地图词缀中查找匹配的词缀（检查词缀名称和效果）
+        matched_affix = None
+        all_affixes = map_data.get('prefixes', []) + map_data.get('suffixes', [])
+        match_type = None  # 记录匹配类型：'name' 或 'effect'
+        matched_effect = None  # 记录匹配的效果
+        
+        for affix in all_affixes:
+            # 首先检查词缀名称匹配
+            if affix_name in affix['name'] or affix['name'] in affix_name:
+                matched_affix = affix
+                match_type = 'name'
+                break
+            
+            # 如果词缀名称不匹配，检查词缀效果
+            for effect in affix.get('effects', []):
+                if affix_name in effect or effect in affix_name:
+                    matched_affix = affix
+                    match_type = 'effect'
+                    matched_effect = effect
+                    break
+            
+            if matched_affix:
+                break
+        
+        if not matched_affix:
+            return {
+                "matched": False,
+                "condition": condition,
+                "message": f"未找到词缀: {affix_name}",
+                "affix_name": affix_name
+            }
+        
+        # 如果只是检查词缀存在性
+        if not operator or not target_value:
+            if match_type == 'name':
+                message = f"找到词缀: {matched_affix['name']}"
+            else:
+                message = f"在词缀 {matched_affix['name']} 的效果中找到: {matched_effect}"
+            
+            return {
+                "matched": True,
+                "condition": condition,
+                "message": message,
+                "affix_name": affix_name,
+                "found_affix": matched_affix['name'],
+                "match_type": match_type,
+                "matched_effect": matched_effect
+            }
+        
+        # 如果需要检查数值条件，从词缀效果中提取数值
+        affix_values = []
+        for effect in matched_affix.get('effects', []):
+            # 使用正则表达式提取数值
+            import re
+            numbers = re.findall(r'[\+\-]?\d+(?:\.\d+)?', effect)
+            for num_str in numbers:
+                try:
+                    affix_values.append(float(num_str))
+                except ValueError:
+                    continue
+        
+        if not affix_values:
+            return {
+                "matched": False,
+                "condition": condition,
+                "message": f"词缀 {matched_affix['name']} 中未找到数值",
+                "affix_name": affix_name,
+                "found_affix": matched_affix['name']
+            }
+        
+        # 检查数值条件（使用第一个找到的数值）
+        affix_value = affix_values[0]
+        condition_met = False
+        
+        if operator == ">":
+            condition_met = affix_value > target_value
+        elif operator == ">=":
+            condition_met = affix_value >= target_value
+        elif operator == "=":
+            condition_met = abs(affix_value - target_value) < 0.01  # 浮点数比较
+        elif operator == "!=":
+            condition_met = abs(affix_value - target_value) >= 0.01
+        elif operator == "<":
+            condition_met = affix_value < target_value
+        elif operator == "<=":
+            condition_met = affix_value <= target_value
+        
+        # 构建消息，包含匹配类型信息
+        if match_type == 'name':
+            base_message = f"词缀 {matched_affix['name']}"
+        else:
+            base_message = f"词缀 {matched_affix['name']} (效果: {matched_effect})"
+        
+        return {
+            "matched": condition_met,
+            "condition": condition,
+            "message": f"{base_message}: {affix_value} {operator} {target_value} = {condition_met}",
+            "affix_name": affix_name,
+            "found_affix": matched_affix['name'],
+            "affix_value": affix_value,
+            "target_value": target_value,
+            "operator": operator,
+            "match_type": match_type,
+            "matched_effect": matched_effect
+        }
+
+    def print_comparison_result(self, comparison_result):
+        """打印词缀对比结果"""
+        if not comparison_result:
+            return
+        
+        print(f"\n[词缀对比] ==================== 词缀对比结果 ====================")
+        print(f"[词缀对比] 词缀: {', '.join(comparison_result.get('map_affixes', []))}")
+        
+        # 包含词缀检查结果
+        print(f"[词缀对比] 包含词缀检查:")
+        include_results = comparison_result.get('include_results', [])
+        if not include_results:
+            print(f"[词缀对比]   无包含词缀条件")
+        else:
+            for result in include_results:
+                status = "✓" if result['matched'] else "✗"
+                print(f"[词缀对比]   {status} {result['message']}")
+        
+        # 排除词缀检查结果
+        print(f"[词缀对比] 排除词缀检查:")
+        exclude_results = comparison_result.get('exclude_results', [])
+        if not exclude_results:
+            print(f"[词缀对比]   无排除词缀条件")
+        else:
+            for result in exclude_results:
+                status = "✓" if not result['matched'] else "✗"  # 排除词缀没有匹配才是好的
+                print(f"[词缀对比]   {status} {result['message']}")
+        
+        # 总体结果
+        overall_status = "符合条件" if comparison_result.get('overall_match', False) else "不符合条件"
+        print(f"[词缀对比] 总体结果: {overall_status}")
+        print(f"[词缀对比] ================================================\n")
+
 
     def get_left_click_interval(self):
         """获取左键点击间隔(毫秒)"""
@@ -1935,9 +2150,11 @@ class MouseKeyboardSimulator:
         loop_count = 0
         
         self.update_status(f"【任务开始】{task['name']} - 准备执行洗练操作")
-        
+        stop_flag = False
         while task['running'] and loop_count < task['loop_count']:
             try:
+                if stop_flag:
+                    break
                 loop_count += 1
                 self.update_status(f"【第{loop_count}轮】开始执行洗练任务: {task['name']}")
                 
@@ -1956,7 +2173,10 @@ class MouseKeyboardSimulator:
                         self.update_status(f"【步骤{step_num}/{total_steps}】{description}")
                         
                         # 执行对应类型的步骤
-                        self.execute_step(step_type, params)
+                        stop_flag = self.execute_step(step_type, params)
+                        if stop_flag:
+                            self.update_status(f"   ✓ 洗物品步骤完成")
+                            break
                 
                 # 等待下次循环
                 if task['running'] and loop_count < task['loop_count']:
@@ -2005,10 +2225,11 @@ class MouseKeyboardSimulator:
                     self.update_status(f"   ✓ 执行右键点击")
                     
             elif step_type == "reforge_item":
-                # 获取物品信息：按住CTRL+ALT，按C，松开CTRL+ALT，读取剪切板
-                self.update_status(f"   → 执行获取物品信息操作...")
-                
-                # 按住 CTRL 和 ALT
+                # 洗物品流程：循环检查物品直到符合条件
+                self.update_status(f"   → 开始洗物品流程...")        
+                    
+                    # 获取物品信息：按住CTRL+ALT，按C，松开CTRL+ALT，读取剪切板
+                    # 按住 CTRL 和 ALT
                 pyautogui.keyDown('ctrl')
                 pyautogui.keyDown('alt')
                 
@@ -2027,25 +2248,60 @@ class MouseKeyboardSimulator:
                     import pyperclip
                     clipboard_data = pyperclip.paste()
                     if clipboard_data:       
-                        # 将剪切板内容按行打印，避免过长
-                        lines = clipboard_data.split('\n')
-                        for i, line in enumerate(lines):  # 最多显示前10行
-                            if line.strip():
-                                self.update_status(f"     {line.strip()}")
-                        # 解析物品数据
-                        item_info = self.parse_item_data(clipboard_data)
+                        # 解析物品数据，传入洗物品的词缀条件进行对比
+                        reforge_criteria = {
+                            'include_affixes': params.get('include_affixes', []),
+                            'exclude_affixes': params.get('exclude_affixes', [])
+                        }
+                        item_info = self.parse_item_data(clipboard_data, reforge_criteria)
+                        
+                        # 检查对比结果
+                        if item_info and 'comparison_result' in item_info:
+                            comparison_result = item_info['comparison_result']
+                            if comparison_result.get('overall_match', False):
+                                include_count = len(comparison_result.get('include_results', []))
+                                exclude_count = len(comparison_result.get('exclude_results', []))
+                                self.update_status(f"   ✓ 地图符合洗练条件！(包含:{include_count}个 排除:{exclude_count}个)")
+                                return True  # 符合条件，完成当前步骤
+                            else:
+                                include_met = comparison_result.get('meet_include_criteria', True)
+                                exclude_met = comparison_result.get('meet_exclude_criteria', True)
+                                status_msg = f"包含条件:{'✓' if include_met else '✗'} 排除条件:{'✓' if exclude_met else '✗'}"
+                                self.update_status(f"   → 地图不符合条件 ({status_msg})")
+
+                        else:
+                            self.update_status(f"   ⚠ 未获得有效的物品解析结果")
+
                     else:
                         self.update_status(f"   ⚠ 剪切板为空，未获取到物品信息")
+                            
                 except ImportError:
                     self.update_status(f"   ✗ 缺少pyperclip模块，无法读取剪切板")
                 except Exception as e:
                     self.update_status(f"   ✗ 读取剪切板失败: {str(e)}")
-                
+                         
             else:
                 self.update_status(f"   ⚠ 未知步骤类型: {step_type}")
                 
         except Exception as e:
             self.update_status(f"   ✗ 步骤执行失败: {str(e)}")
+    
+    def stop_current_task(self):
+        """停止当前正在运行的任务"""
+        if self.current_running_task and self.current_running_task in self.reforge_tasks:
+            task = self.reforge_tasks[self.current_running_task]
+            task['running'] = False
+            task['status'] = '已停止'
+            self.current_running_task = None
+            
+            # 更新UI状态
+            if hasattr(self, 'current_running_task_var'):
+                self.current_running_task_var.set("无")
+            
+            # 刷新任务列表显示
+            self.refresh_reforge_task_list()
+            
+            self.update_status(f"任务已停止")
     
     def delete_selected_reforge_task(self):
         """删除选中的洗练任务"""
@@ -2624,8 +2880,8 @@ class MouseKeyboardSimulator:
         ttk.Entry(include_input_frame, textvariable=include_text_var, width=15).grid(row=0, column=1, padx=(0, 10))
         
         ttk.Label(include_input_frame, text="操作符:").grid(row=0, column=2, sticky=tk.W, padx=(0, 5))
-        include_op_var = tk.StringVar(value=">")
-        ttk.Combobox(include_input_frame, textvariable=include_op_var, values=[">", ">=", "=", "!=", "<", "<="], width=5, state="readonly").grid(row=0, column=3, padx=(0, 10))
+        include_op_var = tk.StringVar(value="")
+        ttk.Combobox(include_input_frame, textvariable=include_op_var, values=["", ">", ">=", "=", "!=", "<", "<="], width=5).grid(row=0, column=3, padx=(0, 10))
         
         ttk.Label(include_input_frame, text="数值:").grid(row=0, column=4, sticky=tk.W, padx=(0, 5))
         include_value_var = tk.StringVar()
@@ -2636,13 +2892,25 @@ class MouseKeyboardSimulator:
             if not text:
                 messagebox.showerror("错误", "请输入词缀名称")
                 return
-            try:
-                value = float(include_value_var.get()) if include_value_var.get() else 0
-            except ValueError:
-                messagebox.showerror("错误", "请输入有效的数值")
-                return
             
-            item_text = f"{text} {include_op_var.get()} {value}"
+            # 操作符和数值可以为空
+            operator = include_op_var.get().strip()
+            value_str = include_value_var.get().strip()
+            
+            # 构建显示文本
+            if operator and value_str:
+                # 验证数值格式
+                try:
+                    float(value_str)
+                except ValueError:
+                    messagebox.showerror("错误", "请输入有效的数值")
+                    return
+                item_text = f"{text} {operator} {value_str}"
+            elif operator and not value_str:
+                item_text = f"{text} {operator}"
+            else:
+                item_text = text
+            
             include_listbox.insert(tk.END, item_text)
             include_text_var.set("")
             include_value_var.set("")
@@ -2694,6 +2962,18 @@ class MouseKeyboardSimulator:
         
         ttk.Button(exclude_frame, text="删除选中", command=delete_exclude).pack()
         
+        # 洗练设置
+        settings_frame = ttk.LabelFrame(main_frame, text="洗练设置", padding="10")
+        settings_frame.pack(fill=tk.X, pady=(0, 10))
+        
+        # 最大尝试次数
+        attempts_frame = ttk.Frame(settings_frame)
+        attempts_frame.pack(fill=tk.X)
+        ttk.Label(attempts_frame, text="最大尝试次数:").pack(side=tk.LEFT, padx=(0, 5))
+        max_attempts_var = tk.StringVar(value="100")
+        ttk.Entry(attempts_frame, textvariable=max_attempts_var, width=10).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Label(attempts_frame, text="(防止无限循环，0表示无限制)").pack(side=tk.LEFT)
+        
         # 底部按钮
         button_frame = ttk.Frame(main_frame)
         button_frame.pack(pady=(10, 0))
@@ -2709,6 +2989,17 @@ class MouseKeyboardSimulator:
             for i in range(exclude_listbox.size()):
                 exclude_affixes.append(exclude_listbox.get(i))
             
+            # 获取最大尝试次数
+            try:
+                max_attempts = int(max_attempts_var.get())
+                if max_attempts < 0:
+                    max_attempts = 100
+                elif max_attempts > 10000:
+                    messagebox.showwarning("警告", "最大尝试次数过大，已限制为10000")
+                    max_attempts = 10000
+            except ValueError:
+                max_attempts = 100
+            
             # 创建步骤
             self.step_counter += 1
             step = {
@@ -2716,9 +3007,10 @@ class MouseKeyboardSimulator:
                 'type': 'reforge_item',
                 'params': {
                     'include_affixes': include_affixes,
-                    'exclude_affixes': exclude_affixes
+                    'exclude_affixes': exclude_affixes,
+                    'max_attempts': max_attempts
                 },
-                'description': f'洗物品 (包含:{len(include_affixes)} 排除:{len(exclude_affixes)})'
+                'description': f'洗物品 (包含:{len(include_affixes)} 排除:{len(exclude_affixes)} 最大:{max_attempts}次)'
             }
             self.execution_steps.append(step)
             self.refresh_execution_list()
@@ -2761,7 +3053,7 @@ class MouseKeyboardSimulator:
         # 创建输入对话框
         dialog = tk.Toplevel(self.edit_window)
         dialog.title("编辑洗物品")
-        dialog.geometry("450x400")
+        dialog.geometry("600x700")
         dialog.transient(self.edit_window)
         dialog.grab_set()
         
@@ -2769,7 +3061,7 @@ class MouseKeyboardSimulator:
         dialog.update_idletasks()
         x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
         y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 200
-        dialog.geometry(f"450x400+{x}+{y}")
+        dialog.geometry(f"600x700+{x}+{y}")
         
         # 主框架
         main_frame = ttk.Frame(dialog, padding="15")
@@ -2788,8 +3080,8 @@ class MouseKeyboardSimulator:
         ttk.Entry(include_input_frame, textvariable=include_text_var, width=15).grid(row=0, column=1, padx=(0, 10))
         
         ttk.Label(include_input_frame, text="操作符:").grid(row=0, column=2, sticky=tk.W, padx=(0, 5))
-        include_op_var = tk.StringVar(value=">")
-        ttk.Combobox(include_input_frame, textvariable=include_op_var, values=[">", ">=", "=", "!=", "<", "<="], width=5, state="readonly").grid(row=0, column=3, padx=(0, 10))
+        include_op_var = tk.StringVar(value="")
+        ttk.Combobox(include_input_frame, textvariable=include_op_var, values=["", ">", ">=", "=", "!=", "<", "<="], width=5).grid(row=0, column=3, padx=(0, 10))
         
         ttk.Label(include_input_frame, text="数值:").grid(row=0, column=4, sticky=tk.W, padx=(0, 5))
         include_value_var = tk.StringVar()
@@ -2800,13 +3092,25 @@ class MouseKeyboardSimulator:
             if not text:
                 messagebox.showerror("错误", "请输入词缀名称")
                 return
-            try:
-                value = float(include_value_var.get()) if include_value_var.get() else 0
-            except ValueError:
-                messagebox.showerror("错误", "请输入有效的数值")
-                return
             
-            item_text = f"{text} {include_op_var.get()} {value}"
+            # 操作符和数值可以为空
+            operator = include_op_var.get().strip()
+            value_str = include_value_var.get().strip()
+            
+            # 构建显示文本
+            if operator and value_str:
+                # 验证数值格式
+                try:
+                    float(value_str)
+                except ValueError:
+                    messagebox.showerror("错误", "请输入有效的数值")
+                    return
+                item_text = f"{text} {operator} {value_str}"
+            elif operator and not value_str:
+                item_text = f"{text} {operator}"
+            else:
+                item_text = text
+            
             include_listbox.insert(tk.END, item_text)
             include_text_var.set("")
             include_value_var.set("")
@@ -2838,7 +3142,7 @@ class MouseKeyboardSimulator:
         
         ttk.Label(exclude_input_frame, text="词缀名称:").pack(side=tk.LEFT, padx=(0, 5))
         exclude_text_var = tk.StringVar()
-        exclude_entry = ttk.Entry(exclude_input_frame, textvariable=exclude_text_var, width=25)
+        exclude_entry = ttk.Entry(exclude_input_frame, textvariable=exclude_text_var, width=50)
         exclude_entry.pack(side=tk.LEFT, padx=(0, 10))
         
         def add_exclude():
@@ -2866,6 +3170,18 @@ class MouseKeyboardSimulator:
         
         ttk.Button(exclude_frame, text="删除选中", command=delete_exclude).pack()
         
+        # 洗练设置
+        settings_frame = ttk.LabelFrame(main_frame, text="洗练设置", padding="10")
+        settings_frame.pack(fill=tk.X, pady=(10, 10))
+        
+        # 最大尝试次数
+        attempts_frame = ttk.Frame(settings_frame)
+        attempts_frame.pack(fill=tk.X)
+        ttk.Label(attempts_frame, text="最大尝试次数:").pack(side=tk.LEFT, padx=(0, 5))
+        max_attempts_var = tk.StringVar(value=str(step['params'].get('max_attempts', 100)))
+        ttk.Entry(attempts_frame, textvariable=max_attempts_var, width=10).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Label(attempts_frame, text="(防止无限循环，0表示无限制)").pack(side=tk.LEFT)
+        
         # 底部按钮
         button_frame = ttk.Frame(main_frame)
         button_frame.pack(pady=(10, 0))
@@ -2881,12 +3197,24 @@ class MouseKeyboardSimulator:
             for i in range(exclude_listbox.size()):
                 exclude_affixes.append(exclude_listbox.get(i))
             
+            # 获取最大尝试次数
+            try:
+                max_attempts = int(max_attempts_var.get())
+                if max_attempts < 0:
+                    max_attempts = 100
+                elif max_attempts > 10000:
+                    messagebox.showwarning("警告", "最大尝试次数过大，已限制为10000")
+                    max_attempts = 10000
+            except ValueError:
+                max_attempts = 100
+            
             # 更新步骤数据
             step['params'] = {
                 'include_affixes': include_affixes,
-                'exclude_affixes': exclude_affixes
+                'exclude_affixes': exclude_affixes,
+                'max_attempts': max_attempts
             }
-            step['description'] = f'洗物品 (包含:{len(include_affixes)} 排除:{len(exclude_affixes)})'
+            step['description'] = f'洗物品 (包含:{len(include_affixes)} 排除:{len(exclude_affixes)} 最大:{max_attempts}次)'
             
             self.refresh_execution_list()
             dialog.destroy()

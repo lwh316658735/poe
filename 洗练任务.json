@@ -4,8 +4,8 @@
     "1": {
       "id": 1,
       "name": "任务",
-      "loop_count": 1,
-      "interval": 1.0,
+      "loop_count": 999,
+      "interval": 0.1,
       "status": "已停止",
       "running": false,
       "execution_steps": [
@@ -13,10 +13,12 @@
           "step": 1,
           "type": "reforge_item",
           "params": {
-            "include_affixes": [],
+            "include_affixes": [
+              "区域内有淹没法球"
+            ],
             "exclude_affixes": []
           },
-          "description": "洗物品 (包含:0 排除:0)"
+          "description": "洗物品 (包含:1 排除:0)"
         }
       ]
     }

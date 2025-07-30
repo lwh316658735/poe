@@ -58,6 +58,9 @@ class MouseKeyboardSimulator:
         # 洗练任务选中状态跟踪
         self.selected_reforge_task_id = None
         
+        # 按键状态跟踪
+        self.pressed_keys = set()  # 跟踪当前按下的按键
+        
     def create_widgets(self):
         # 创建Tab控件
         self.notebook = ttk.Notebook(self.root)
@@ -2147,7 +2150,13 @@ class MouseKeyboardSimulator:
             self.current_running_task = None
             if hasattr(self, 'current_running_task_var'):
                 self.current_running_task_var.set("无")
-            self.update_status(f"洗练任务 {task['name']} 已停止")
+            
+            # 停止任务时释放所有按下的按键
+            if self.pressed_keys:
+                self.update_status("洗练任务已停止，正在释放按下的按键...")
+                self.release_all_pressed_keys()
+            else:
+                self.update_status(f"洗练任务 {task['name']} 已停止")
         else:
             # 检查是否有其他任务正在运行
             if self.current_running_task is not None:
@@ -2261,10 +2270,12 @@ class MouseKeyboardSimulator:
                 elif action == "keydown":
                     # 按下并保持
                     pyautogui.keyDown(key)
+                    self.pressed_keys.add(key.lower())  # 记录按下的按键
                     self.update_status(f"   ✓ 按下 {key.upper()}")
                 elif action == "keyup":
                     # 松开按键
                     pyautogui.keyUp(key)
+                    self.pressed_keys.discard(key.lower())  # 移除松开的按键
                     self.update_status(f"   ✓ 松开 {key.upper()}")
                     
             elif step_type == "reforge_item":
@@ -2329,6 +2340,20 @@ class MouseKeyboardSimulator:
             self.update_status(f"   ✗ 步骤执行失败: {str(e)}")
         
         return False  # 默认返回False，表示正常执行
+    
+    def release_all_pressed_keys(self):
+        """释放所有当前按下的按键"""
+        if self.pressed_keys:
+            self.update_status(f"   → 正在释放按下的按键: {', '.join(key.upper() for key in self.pressed_keys)}")
+            for key in list(self.pressed_keys):  # 使用list()复制，避免在迭代时修改set
+                try:
+                    pyautogui.keyUp(key)
+                    self.update_status(f"   ✓ 自动松开 {key.upper()}")
+                except Exception as e:
+                    self.update_status(f"   ⚠ 松开 {key.upper()} 失败: {str(e)}")
+            self.pressed_keys.clear()
+        else:
+            self.update_status(f"   ✓ 没有需要释放的按键")
     
     def execute_steps_with_loops(self, execution_steps, task):
         """执行步骤序列，支持内部循环"""
@@ -2424,6 +2449,11 @@ class MouseKeyboardSimulator:
                         step_index += 1
                 else:
                     step_index += 1
+        
+        # 任务执行结束，释放所有按下的按键
+        if self.pressed_keys:
+            self.update_status("任务执行完成，正在释放按下的按键...")
+            self.release_all_pressed_keys()
     
     def find_matching_loop_end(self, execution_steps, loop_start_index):
         """查找与loop_start匹配的loop_end索引"""
@@ -2452,7 +2482,12 @@ class MouseKeyboardSimulator:
             # 刷新任务列表显示
             self.refresh_reforge_task_list()
             
-            self.update_status(f"任务已停止")
+            # 停止任务时释放所有按下的按键
+            if self.pressed_keys:
+                self.update_status("任务已停止，正在释放按下的按键...")
+                self.release_all_pressed_keys()
+            else:
+                self.update_status(f"任务已停止")
     
     def delete_selected_reforge_task(self):
         """删除选中的洗练任务"""
@@ -4205,6 +4240,17 @@ def main():
             for task_id, task in app.reforge_tasks.items():
                 if task['running']:
                     task['running'] = False
+        
+        # 释放所有按下的按键
+        if hasattr(app, 'pressed_keys') and app.pressed_keys:
+            print("程序退出，正在释放按下的按键...")
+            for key in list(app.pressed_keys):
+                try:
+                    pyautogui.keyUp(key)
+                    print(f"释放按键: {key.upper()}")
+                except:
+                    pass
+            app.pressed_keys.clear()
         
         # 清理物品坐标快捷键
         if app.coord_hotkey_registered:

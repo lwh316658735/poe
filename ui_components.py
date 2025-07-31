@@ -27,6 +27,10 @@ class UIComponents:
     
     def create_main_widgets(self):
         """创建主要界面组件"""
+        # 配置根窗口的网格权重，确保界面能正确填充
+        self.root.columnconfigure(0, weight=1)
+        self.root.rowconfigure(0, weight=1)
+        
         # 创建Tab控件
         self.notebook = ttk.Notebook(self.root)
         self.notebook.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=5, pady=5)
@@ -341,22 +345,27 @@ class UIComponents:
         self.coord_hotkey_status_var = tk.StringVar(value="未设置")
         ttk.Label(coord_frame, textvariable=self.coord_hotkey_status_var, foreground="blue").grid(row=1, column=4, columnspan=2, sticky=tk.W, pady=(5, 0))
         
-        # 物品列表显示区域
-        list_frame = ttk.LabelFrame(currency_frame, text="物品坐标列表", padding="10")
+        # 物品列表显示区域 - 增强填充效果
+        list_frame = ttk.LabelFrame(currency_frame, text="📋 物品坐标列表", padding="12")
         list_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
         
-        # 创建Treeview显示物品列表
+        # 配置列表框架的网格权重，使其能够填充空间
+        list_frame.columnconfigure(0, weight=1)
+        list_frame.rowconfigure(0, weight=1)
+        
+        # 创建Treeview显示物品列表 - 增加高度和美化
         columns = ('物品名称', 'X坐标', 'Y坐标')
-        self.item_tree = ttk.Treeview(list_frame, columns=columns, show='headings', height=8)
+        self.item_tree = ttk.Treeview(list_frame, columns=columns, show='headings', height=15)
         
-        # 设置列标题和宽度
-        self.item_tree.heading('物品名称', text='物品名称')
-        self.item_tree.heading('X坐标', text='X坐标')
-        self.item_tree.heading('Y坐标', text='Y坐标')
+        # 设置美化的列标题和更好的宽度分配
+        self.item_tree.heading('物品名称', text='📦 物品名称', anchor='w')
+        self.item_tree.heading('X坐标', text='📍 X坐标', anchor='center')
+        self.item_tree.heading('Y坐标', text='📍 Y坐标', anchor='center')
         
-        self.item_tree.column('物品名称', width=200)
-        self.item_tree.column('X坐标', width=100)
-        self.item_tree.column('Y坐标', width=100)
+        # 优化列宽度分配，让物品名称列更宽，坐标列适中
+        self.item_tree.column('物品名称', width=280, minwidth=200)
+        self.item_tree.column('X坐标', width=120, minwidth=80, anchor='center')
+        self.item_tree.column('Y坐标', width=120, minwidth=80, anchor='center')
         
         self.item_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         

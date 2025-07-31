@@ -211,10 +211,10 @@ class TaskEditor:
         self.exec_tree.heading('参数', text='参数')
         self.exec_tree.heading('描述', text='描述')
         
-        self.exec_tree.column('步骤', width=60)
-        self.exec_tree.column('功能', width=100)
-        self.exec_tree.column('参数', width=200)
-        self.exec_tree.column('描述', width=300)
+        self.exec_tree.column('步骤', width=60, minwidth=60)
+        self.exec_tree.column('功能', width=120, minwidth=100)
+        self.exec_tree.column('参数', width=180, minwidth=150)
+        self.exec_tree.column('描述', width=280, minwidth=200)
         
         self.exec_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
@@ -684,99 +684,112 @@ class TaskEditor:
     def edit_reforge_item_step(self, step_index):
         """编辑洗物品步骤"""
         step = self.execution_steps[step_index]
+        current_params = step['params']
         
-        # 创建编辑对话框
+        # 使用统一的洗物品对话框
+        result = self.create_reforge_dialog(current_params)
+        
+        if result:
+            # 更新步骤
+            self.execution_steps[step_index]['params'] = result['params']
+            self.execution_steps[step_index]['description'] = result['description']
+            self.refresh_execution_list()
+            return True
+        
+        return False
+    
+    def create_reforge_dialog(self, current_params=None):
+        """创建统一的洗物品对话框，支持添加和编辑"""
+        is_edit_mode = current_params is not None
+        title = "编辑洗物品设置" if is_edit_mode else "洗物品设置"
+        
         dialog = tk.Toplevel(self.edit_window)
-        dialog.title("编辑洗物品")
-        dialog.geometry("460x310")
+        dialog.title(title)
+        dialog.geometry("600x450")
         dialog.transient(self.edit_window)
         dialog.grab_set()
+        dialog.resizable(True, True)
         
         # 居中显示
         dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 230
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 155
-        dialog.geometry(f"460x310+{x}+{y}")
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 300
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 225
+        dialog.geometry(f"600x450+{x}+{y}")
         
+        # 主框架 - 使用padding
         main_frame = ttk.Frame(dialog, padding="20")
         main_frame.pack(fill=tk.BOTH, expand=True)
         
-        # 包含词缀
-        ttk.Label(main_frame, text="包含词缀 (一行一个，格式: 词缀名 操作符 数值):").grid(row=0, column=0, sticky=tk.W, pady=(0, 5))
-        include_text = tk.Text(main_frame, height=6, width=60)
-        include_text.grid(row=1, column=0, pady=(0, 10), sticky=(tk.W, tk.E))
+        # 配置主框架的网格权重
+        main_frame.grid_columnconfigure(0, weight=1)
+        main_frame.grid_rowconfigure(1, weight=1)
+        main_frame.grid_rowconfigure(3, weight=1)
         
-        # 填入现有的包含词缀
-        existing_include = step['params'].get('include_affixes', [])
-        if existing_include:
-            include_text.insert(tk.END, '\n'.join(existing_include))
+        # 标题 - 简洁设计
+        title_label = ttk.Label(main_frame, text="洗物品设置", font=("Microsoft YaHei", 12, "bold"))
+        title_label.grid(row=0, column=0, pady=(0, 20))
         
-        # 排除词缀
-        ttk.Label(main_frame, text="排除词缀 (一行一个):").grid(row=2, column=0, sticky=tk.W, pady=(0, 5))
-        exclude_text = tk.Text(main_frame, height=6, width=60)
-        exclude_text.grid(row=3, column=0, pady=(0, 10), sticky=(tk.W, tk.E))
+        # 包含词缀框架
+        include_frame = ttk.LabelFrame(main_frame, text="包含词缀 (一行一个，格式: 词缀名 操作符 数值)", padding="10")
+        include_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
+        include_frame.grid_columnconfigure(0, weight=1)
+        include_frame.grid_rowconfigure(0, weight=1)
+        
+        # 包含词缀文本框 - 禁用自动换行，使用水平滚动
+        include_text_frame = ttk.Frame(include_frame)
+        include_text_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        include_text_frame.grid_columnconfigure(0, weight=1)
+        include_text_frame.grid_rowconfigure(0, weight=1)
+        
+        include_text = tk.Text(include_text_frame, height=6, width=60, font=("Consolas", 10), 
+                             wrap=tk.NONE)  # 禁用自动换行
+        
+        # 添加垂直和水平滚动条
+        include_v_scrollbar = ttk.Scrollbar(include_text_frame, orient=tk.VERTICAL, command=include_text.yview)
+        include_h_scrollbar = ttk.Scrollbar(include_text_frame, orient=tk.HORIZONTAL, command=include_text.xview)
+        include_text.configure(yscrollcommand=include_v_scrollbar.set, xscrollcommand=include_h_scrollbar.set)
+        
+        include_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        include_v_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        include_h_scrollbar.grid(row=1, column=0, sticky=(tk.W, tk.E))
+        
+        # 填入现有的包含词缀或默认值
+        if is_edit_mode:
+            existing_include = current_params.get('include_affixes', [])
+            if existing_include:
+                include_text.insert(tk.END, '\n'.join(existing_include))
+        else:
+            include_text.insert(tk.END, "更多通货 >= 170")
+        
+        # 排除词缀框架
+        exclude_frame = ttk.LabelFrame(main_frame, text="排除词缀 (一行一个)", padding="10")
+        exclude_frame.grid(row=3, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 20))
+        exclude_frame.grid_columnconfigure(0, weight=1)
+        exclude_frame.grid_rowconfigure(0, weight=1)
+        
+        # 排除词缀文本框 - 禁用自动换行，使用水平滚动
+        exclude_text_frame = ttk.Frame(exclude_frame)
+        exclude_text_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        exclude_text_frame.grid_columnconfigure(0, weight=1)
+        exclude_text_frame.grid_rowconfigure(0, weight=1)
+        
+        exclude_text = tk.Text(exclude_text_frame, height=6, width=60, font=("Consolas", 10), 
+                             wrap=tk.NONE)  # 禁用自动换行
+        
+        # 添加垂直和水平滚动条
+        exclude_v_scrollbar = ttk.Scrollbar(exclude_text_frame, orient=tk.VERTICAL, command=exclude_text.yview)
+        exclude_h_scrollbar = ttk.Scrollbar(exclude_text_frame, orient=tk.HORIZONTAL, command=exclude_text.xview)
+        exclude_text.configure(yscrollcommand=exclude_v_scrollbar.set, xscrollcommand=exclude_h_scrollbar.set)
+        
+        exclude_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        exclude_v_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        exclude_h_scrollbar.grid(row=1, column=0, sticky=(tk.W, tk.E))
         
         # 填入现有的排除词缀
-        existing_exclude = step['params'].get('exclude_affixes', [])
-        if existing_exclude:
-            exclude_text.insert(tk.END, '\n'.join(existing_exclude))
-        
-        result = [False]
-        
-        def confirm():
-            include_lines = include_text.get("1.0", tk.END).strip().split('\n')
-            exclude_lines = exclude_text.get("1.0", tk.END).strip().split('\n')
-            
-            include_affixes = [line.strip() for line in include_lines if line.strip()]
-            exclude_affixes = [line.strip() for line in exclude_lines if line.strip()]
-            
-            # 更新步骤
-            self.execution_steps[step_index]['params'] = {
-                'include_affixes': include_affixes,
-                'exclude_affixes': exclude_affixes
-            }
-            self.execution_steps[step_index]['description'] = f"洗物品 (包含:{len(include_affixes)} 排除:{len(exclude_affixes)})"
-            
-            self.refresh_execution_list()
-            result[0] = True
-            dialog.destroy()
-        
-        button_frame = ttk.Frame(main_frame)
-        button_frame.grid(row=4, column=0, pady=(10, 0))
-        
-        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
-        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
-        
-        dialog.wait_window()
-        return result[0]
-    
-    def create_reforge_dialog(self):
-        """创建洗物品对话框"""
-        dialog = tk.Toplevel(self.edit_window)
-        dialog.title("洗物品设置")
-        dialog.geometry("620x420")
-        dialog.transient(self.edit_window)
-        dialog.grab_set()
-        
-        # 居中显示
-        dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 310
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 210
-        dialog.geometry(f"620x420+{x}+{y}")
-        
-        main_frame = ttk.Frame(dialog, padding="20")
-        main_frame.pack(fill=tk.BOTH, expand=True)
-        
-        # 包含词缀
-        ttk.Label(main_frame, text="包含词缀 (一行一个，格式: 词缀名 操作符 数值):").grid(row=0, column=0, sticky=tk.W, pady=(0, 5))
-        include_text = tk.Text(main_frame, height=6, width=60)
-        include_text.grid(row=1, column=0, pady=(0, 10), sticky=(tk.W, tk.E))
-        include_text.insert(tk.END, "更多通货 >= 170")
-        
-        # 排除词缀
-        ttk.Label(main_frame, text="排除词缀 (一行一个):").grid(row=2, column=0, sticky=tk.W, pady=(0, 5))
-        exclude_text = tk.Text(main_frame, height=6, width=60)
-        exclude_text.grid(row=3, column=0, pady=(0, 10), sticky=(tk.W, tk.E))
+        if is_edit_mode:
+            existing_exclude = current_params.get('exclude_affixes', [])
+            if existing_exclude:
+                exclude_text.insert(tk.END, '\n'.join(existing_exclude))
         
         result = [None]
         
@@ -787,25 +800,59 @@ class TaskEditor:
             include_affixes = [line.strip() for line in include_lines if line.strip()]
             exclude_affixes = [line.strip() for line in exclude_lines if line.strip()]
             
-            result[0] = {
-                'step': self.step_counter,
-                'type': 'reforge_item',
-                'params': {
-                    'include_affixes': include_affixes,
-                    'exclude_affixes': exclude_affixes
-                },
-                'description': f'洗物品 (包含:{len(include_affixes)} 排除:{len(exclude_affixes)})'
-            }
+            if is_edit_mode:
+                result[0] = {
+                    'params': {
+                        'include_affixes': include_affixes,
+                        'exclude_affixes': exclude_affixes
+                    },
+                    'description': f'洗物品 (包含:{len(include_affixes)} 排除:{len(exclude_affixes)})'
+                }
+            else:
+                result[0] = {
+                    'step': self.step_counter,
+                    'type': 'reforge_item',
+                    'params': {
+                        'include_affixes': include_affixes,
+                        'exclude_affixes': exclude_affixes
+                    },
+                    'description': f'洗物品 (包含:{len(include_affixes)} 排除:{len(exclude_affixes)})'
+                }
             dialog.destroy()
         
+        # 按钮框架 - 居中显示
         button_frame = ttk.Frame(main_frame)
-        button_frame.grid(row=4, column=0, pady=(10, 0))
+        button_frame.grid(row=5, column=0, pady=(10, 0))
         
-        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
-        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+        confirm_btn = ttk.Button(button_frame, text="确定 (Ctrl+Enter)", command=confirm, width=15)
+        cancel_btn = ttk.Button(button_frame, text="取消 (Esc)", command=dialog.destroy, width=15)
+        
+        confirm_btn.pack(side=tk.LEFT, padx=(0, 10))
+        cancel_btn.pack(side=tk.LEFT)
+        
+        # 绑定快捷键 - 使用Ctrl+Enter确定，避免与文本换行冲突
+        dialog.bind('<Control-Return>', lambda e: confirm())
+        dialog.bind('<Escape>', lambda e: dialog.destroy())
+        
+        # 阻止Text组件的Enter键事件传播到dialog
+        def on_text_return(event):
+            # 允许在Text组件中正常换行，阻止事件传播
+            return None
+        
+        include_text.bind('<Return>', on_text_return)
+        exclude_text.bind('<Return>', on_text_return)
+        
+        # 设置焦点到第一个文本框
+        include_text.focus()
         
         dialog.wait_window()
         return result[0]
+    
+    def truncate_text(self, text, max_length=30):
+        """截断过长的文本并添加省略号"""
+        if len(text) <= max_length:
+            return text
+        return text[:max_length-3] + "..."
     
     def refresh_execution_list(self):
         """刷新执行列表显示"""
@@ -822,7 +869,8 @@ class TaskEditor:
                 if step['params']['type'] == 'coordinate':
                     params_str = f"({step['params']['x']}, {step['params']['y']})"
                 else:
-                    params_str = step['params']['item_name']
+                    item_name = step['params']['item_name']
+                    params_str = self.truncate_text(item_name, 15)
             elif step['type'] == 'click':
                 params_str = step['params']['click_type']
             elif step['type'] == 'keyboard':
@@ -841,11 +889,14 @@ class TaskEditor:
                 exclude_count = len(step['params'].get('exclude_affixes', []))
                 params_str = f"包含:{include_count} 排除:{exclude_count}"
             
+            # 截断描述文本以防止换行
+            description = self.truncate_text(step['description'], 40)
+            
             self.exec_tree.insert('', 'end', values=(
                 step['step'],
                 step['type'],
                 params_str,
-                step['description']
+                description
             ))
     
     def edit_execution_step(self, event):

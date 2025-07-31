@@ -641,10 +641,21 @@ class TaskManager:
                     clipboard_data = pyperclip.paste()
                     if clipboard_data:       
                         # 解析物品数据，传入洗物品的词缀条件进行对比
-                        reforge_criteria = {
-                            'include_affixes': params.get('include_affixes', []),
-                            'exclude_affixes': params.get('exclude_affixes', [])
-                        }
+                        include_affixes = params.get('include_affixes', [])
+                        
+                        # 检查是否为新的IncludeAffixesParams格式
+                        if isinstance(include_affixes, dict) and ('and_affixes' in include_affixes or 'or_affixes' in include_affixes):
+                            # 新格式：已经是IncludeAffixesParams结构
+                            reforge_criteria = {
+                                'include_affixes': include_affixes,
+                                'exclude_affixes': params.get('exclude_affixes', [])
+                            }
+                        else:
+                            # 旧格式：保持原有逻辑
+                            reforge_criteria = {
+                                'include_affixes': include_affixes,
+                                'exclude_affixes': params.get('exclude_affixes', [])
+                            }
                         item_info = self.data_parser.parse_item_data(clipboard_data, reforge_criteria)
                         
                         # 检查对比结果

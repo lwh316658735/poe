@@ -27,6 +27,48 @@ class TaskEditor:
         self.current_edit_task: Optional[Union[ReforgeTask, dict]] = None
         self.execution_steps: List[Union[ExecutionStep, dict]] = []
         self.step_counter: int = 0
+    
+    def get_step_info(self, step):
+        """获取步骤信息，兼容ExecutionStep对象和字典格式"""
+        if hasattr(step, 'type'):
+            # ExecutionStep对象
+            return {
+                'step': step.step,
+                'type': step.type,
+                'params': step.params,
+                'description': step.description
+            }
+        else:
+            # 字典格式
+            return {
+                'step': step.get('step', 0),
+                'type': step.get('type', ''),
+                'params': step.get('params', {}),
+                'description': step.get('description', '')
+            }
+    
+    def update_step_info(self, step, step_num=None, step_type=None, params=None, description=None):
+        """更新步骤信息，兼容ExecutionStep对象和字典格式"""
+        if hasattr(step, 'type'):
+            # ExecutionStep对象
+            if step_num is not None:
+                step.step = step_num
+            if step_type is not None:
+                step.type = step_type
+            if params is not None:
+                step.params = params
+            if description is not None:
+                step.description = description
+        else:
+            # 字典格式
+            if step_num is not None:
+                step['step'] = step_num
+            if step_type is not None:
+                step['type'] = step_type
+            if params is not None:
+                step['params'] = params
+            if description is not None:
+                step['description'] = description
         
     def open_task_create_window(self):
         """打开任务创建窗口"""
@@ -375,7 +417,8 @@ class TaskEditor:
         
         self.execution_steps.append(step)
         self.refresh_execution_list()
-        self.update_status(f"已添加功能: {step['description']}")
+        step_info = self.get_step_info(step)
+        self.update_status(f"已添加功能: {step_info['description']}")
     
     def create_mouse_move_dialog(self, current_params=None):
         """创建统一的鼠标移动对话框"""
@@ -989,15 +1032,17 @@ class TaskEditor:
     def edit_mouse_move_step(self, step_index):
         """编辑鼠标移动步骤"""
         step = self.execution_steps[step_index]
-        current_params = step['params']
+        step_info = self.get_step_info(step)
+        current_params = step_info['params']
         
         # 使用统一的鼠标移动对话框
         result = self.create_mouse_move_dialog(current_params)
         
         if result:
             # 更新步骤
-            self.execution_steps[step_index]['params'] = result['params']
-            self.execution_steps[step_index]['description'] = result['description']
+            self.update_step_info(self.execution_steps[step_index], 
+                                params=result['params'], 
+                                description=result['description'])
             self.refresh_execution_list()
             return True
         
@@ -1006,15 +1051,17 @@ class TaskEditor:
     def edit_reforge_item_step(self, step_index):
         """编辑洗物品步骤"""
         step = self.execution_steps[step_index]
-        current_params = step['params']
+        step_info = self.get_step_info(step)
+        current_params = step_info['params']
         
         # 使用统一的洗物品对话框
         result = self.create_reforge_dialog(current_params)
         
         if result:
             # 更新步骤
-            self.execution_steps[step_index]['params'] = result['params']
-            self.execution_steps[step_index]['description'] = result['description']
+            self.update_step_info(self.execution_steps[step_index], 
+                                params=result['params'], 
+                                description=result['description'])
             self.refresh_execution_list()
             return True
         
@@ -1051,37 +1098,71 @@ class TaskEditor:
         title_label = ttk.Label(main_frame, text="洗物品设置", font=("Microsoft YaHei", 12, "bold"))
         title_label.grid(row=0, column=0, pady=(0, 20))
         
-        # 包含词缀框架
-        include_frame = ttk.LabelFrame(main_frame, text="包含词缀 (一行一个，格式: 词缀名 操作符 数值)", padding="10")
+        # 包含词缀框架 - 支持AND/OR逻辑
+        include_frame = ttk.LabelFrame(main_frame, text="包含词缀设置", padding="10")
         include_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
         include_frame.grid_columnconfigure(0, weight=1)
-        include_frame.grid_rowconfigure(0, weight=1)
+        include_frame.grid_columnconfigure(1, weight=1)
+        include_frame.grid_rowconfigure(1, weight=1)
         
-        # 包含词缀文本框 - 禁用自动换行，使用水平滚动
-        include_text_frame = ttk.Frame(include_frame)
-        include_text_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
-        include_text_frame.grid_columnconfigure(0, weight=1)
-        include_text_frame.grid_rowconfigure(0, weight=1)
+        # AND词缀框架
+        and_label = ttk.Label(include_frame, text="AND词缀 (所有必须满足, 一行一个)", font=('Microsoft YaHei', 9))
+        and_label.grid(row=0, column=0, sticky=(tk.W,), padx=(0, 5))
         
-        include_text = tk.Text(include_text_frame, height=6, width=60, font=("Consolas", 10), 
-                             wrap=tk.NONE)  # 禁用自动换行
+        and_text_frame = ttk.Frame(include_frame)
+        and_text_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(0, 5))
+        and_text_frame.grid_columnconfigure(0, weight=1)
+        and_text_frame.grid_rowconfigure(0, weight=1)
         
-        # 添加垂直和水平滚动条
-        include_v_scrollbar = ttk.Scrollbar(include_text_frame, orient=tk.VERTICAL, command=include_text.yview)
-        include_h_scrollbar = ttk.Scrollbar(include_text_frame, orient=tk.HORIZONTAL, command=include_text.xview)
-        include_text.configure(yscrollcommand=include_v_scrollbar.set, xscrollcommand=include_h_scrollbar.set)
+        and_text = tk.Text(and_text_frame, width=30, height=6, font=("Consolas", 10), wrap=tk.NONE)
+        and_v_scrollbar = ttk.Scrollbar(and_text_frame, orient=tk.VERTICAL, command=and_text.yview)
+        and_h_scrollbar = ttk.Scrollbar(and_text_frame, orient=tk.HORIZONTAL, command=and_text.xview)
+        and_text.configure(yscrollcommand=and_v_scrollbar.set, xscrollcommand=and_h_scrollbar.set)
         
-        include_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
-        include_v_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
-        include_h_scrollbar.grid(row=1, column=0, sticky=(tk.W, tk.E))
+        and_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        and_v_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        and_h_scrollbar.grid(row=1, column=0, sticky=(tk.W, tk.E))
+        
+        # OR词缀框架
+        or_label = ttk.Label(include_frame, text="OR词缀 (满足一个即可, 一行一个)", font=('Microsoft YaHei', 9))
+        or_label.grid(row=0, column=1, sticky=(tk.W,), padx=(5, 0))
+        
+        or_text_frame = ttk.Frame(include_frame)
+        or_text_frame.grid(row=1, column=1, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(5, 0))
+        or_text_frame.grid_columnconfigure(0, weight=1)
+        or_text_frame.grid_rowconfigure(0, weight=1)
+        
+        or_text = tk.Text(or_text_frame, width=30, height=6, font=("Consolas", 10), wrap=tk.NONE)
+        or_v_scrollbar = ttk.Scrollbar(or_text_frame, orient=tk.VERTICAL, command=or_text.yview)
+        or_h_scrollbar = ttk.Scrollbar(or_text_frame, orient=tk.HORIZONTAL, command=or_text.xview)
+        or_text.configure(yscrollcommand=or_v_scrollbar.set, xscrollcommand=or_h_scrollbar.set)
+        
+        or_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        or_v_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        or_h_scrollbar.grid(row=1, column=0, sticky=(tk.W, tk.E))
+        
+        # 格式说明
+        format_label = ttk.Label(include_frame, text="格式: 词缀名 操作符 数值 (例: 更多通货 >= 170)", 
+                                font=('Microsoft YaHei', 8), foreground='gray')
+        format_label.grid(row=2, column=0, columnspan=2, sticky=(tk.W,), pady=(5, 0))
         
         # 填入现有的包含词缀或默认值
         if is_edit_mode:
             existing_include = current_params.get('include_affixes', [])
-            if existing_include:
-                include_text.insert(tk.END, '\n'.join(existing_include))
+            if isinstance(existing_include, dict):
+                # 新格式：IncludeAffixesParams结构
+                and_affixes = existing_include.get('and_affixes', [])
+                or_affixes = existing_include.get('or_affixes', [])
+                if and_affixes:
+                    and_text.insert(tk.END, '\n'.join(and_affixes))
+                if or_affixes:
+                    or_text.insert(tk.END, '\n'.join(or_affixes))
+            elif isinstance(existing_include, list):
+                # 旧格式：简单列表，全部放入AND框
+                if existing_include:
+                    and_text.insert(tk.END, '\n'.join(existing_include))
         else:
-            include_text.insert(tk.END, "更多通货 >= 170")
+            and_text.insert(tk.END, "")
         
         # 排除词缀框架
         exclude_frame = ttk.LabelFrame(main_frame, text="排除词缀 (一行一个)", padding="10")
@@ -1116,29 +1197,40 @@ class TaskEditor:
         result = [None]
         
         def confirm():
-            include_lines = include_text.get("1.0", tk.END).strip().split('\n')
+            and_lines = and_text.get("1.0", tk.END).strip().split('\n')
+            or_lines = or_text.get("1.0", tk.END).strip().split('\n')
             exclude_lines = exclude_text.get("1.0", tk.END).strip().split('\n')
             
-            include_affixes = [line.strip() for line in include_lines if line.strip()]
+            and_affixes = [line.strip() for line in and_lines if line.strip()]
+            or_affixes = [line.strip() for line in or_lines if line.strip()]
             exclude_affixes = [line.strip() for line in exclude_lines if line.strip()]
+            
+            # 使用新的IncludeAffixesParams结构
+            include_affixes_params = {
+                'and_affixes': and_affixes,
+                'or_affixes': or_affixes
+            }
+            
+            total_include_count = len(and_affixes) + len(or_affixes)
+            description = f'洗物品 (AND:{len(and_affixes)} OR:{len(or_affixes)} 排除:{len(exclude_affixes)})'
             
             if is_edit_mode:
                 result[0] = {
                     'params': {
-                        'include_affixes': include_affixes,
+                        'include_affixes': include_affixes_params,
                         'exclude_affixes': exclude_affixes
                     },
-                    'description': f'洗物品 (包含:{len(include_affixes)} 排除:{len(exclude_affixes)})'
+                    'description': description
                 }
             else:
                 result[0] = {
                     'step': self.step_counter,
                     'type': 'reforge_item',
                     'params': {
-                        'include_affixes': include_affixes,
+                        'include_affixes': include_affixes_params,
                         'exclude_affixes': exclude_affixes
                     },
-                    'description': f'洗物品 (包含:{len(include_affixes)} 排除:{len(exclude_affixes)})'
+                    'description': description
                 }
             dialog.destroy()
         
@@ -1161,11 +1253,12 @@ class TaskEditor:
             # 允许在Text组件中正常换行，阻止事件传播
             return None
         
-        include_text.bind('<Return>', on_text_return)
+        and_text.bind('<Return>', on_text_return)
+        or_text.bind('<Return>', on_text_return)
         exclude_text.bind('<Return>', on_text_return)
         
         # 设置焦点到第一个文本框
-        include_text.focus()
+        and_text.focus()
         
         dialog.wait_window()
         return result[0]
@@ -1185,38 +1278,65 @@ class TaskEditor:
         # 添加所有步骤
         for step in self.execution_steps:
             params_str = ""
-            if step['type'] == 'delay':
-                params_str = f"{step['params']['delay_ms']}ms"
-            elif step['type'] == 'mouse_move':
-                if step['params']['type'] == 'coordinate':
-                    params_str = f"({step['params']['x']}, {step['params']['y']})"
+            
+            # 兼容处理：支持ExecutionStep对象和字典格式
+            if hasattr(step, 'type'):
+                # ExecutionStep对象
+                step_type = step.type
+                params = step.params
+                step_num = step.step
+                description = step.description
+            else:
+                # 字典格式
+                step_type = step.get('type', '')
+                params = step.get('params', {})
+                step_num = step.get('step', 0)
+                description = step.get('description', '')
+            
+            # 根据步骤类型生成参数描述
+            if step_type == 'delay':
+                params_str = f"{params.get('delay_ms', 0)}ms"
+            elif step_type == 'mouse_move':
+                if params.get('type') == 'coordinate':
+                    params_str = f"({params.get('x', 0)}, {params.get('y', 0)})"
                 else:
-                    item_name = step['params']['item_name']
+                    item_name = params.get('item_name', '')
                     params_str = self.truncate_text(item_name, 15)
-            elif step['type'] == 'click':
-                params_str = step['params']['click_type']
-            elif step['type'] == 'keyboard':
-                action = step['params']['action']
-                key = step['params']['key']
+            elif step_type == 'click':
+                params_str = params.get('click_type', '')
+            elif step_type == 'keyboard':
+                action = params.get('action', '')
+                key = params.get('key', '')
                 params_str = f"{action}: {key.upper()}"
-            elif step['type'] == 'loop_start':
-                loop_count = step['params']['loop_count']
-                interval = step['params']['interval']
+            elif step_type == 'loop_start':
+                loop_count = params.get('loop_count', 0)
+                interval = params.get('interval', 0)
                 count_desc = "无限次" if loop_count == 0 else f"{loop_count}次"
                 params_str = f"{count_desc}, {interval}秒"
-            elif step['type'] == 'loop_end':
+            elif step_type == 'loop_end':
                 params_str = ""
-            elif step['type'] == 'reforge_item':
-                include_count = len(step['params'].get('include_affixes', []))
-                exclude_count = len(step['params'].get('exclude_affixes', []))
-                params_str = f"包含:{include_count} 排除:{exclude_count}"
+            elif step_type == 'reforge_item':
+                include_affixes = params.get('include_affixes', [])
+                exclude_count = len(params.get('exclude_affixes', []))
+                
+                if isinstance(include_affixes, dict):
+                    # 新格式：IncludeAffixesParams结构
+                    and_count = len(include_affixes.get('and_affixes', []))
+                    or_count = len(include_affixes.get('or_affixes', []))
+                    params_str = f"AND:{and_count} OR:{or_count} 排除:{exclude_count}"
+                else:
+                    # 旧格式：简单列表
+                    include_count = len(include_affixes) if isinstance(include_affixes, list) else 0
+                    params_str = f"包含:{include_count} 排除:{exclude_count}"
+            else:
+                params_str = ""
             
             # 截断描述文本以防止换行
-            description = self.truncate_text(step['description'], 40)
+            description = self.truncate_text(description, 40)
             
             self.exec_tree.insert('', 'end', values=(
-                step['step'],
-                step['type'],
+                step_num,
+                step_type,
                 params_str,
                 description
             ))
@@ -1233,7 +1353,8 @@ class TaskEditor:
         # 找到对应的步骤
         step_index = None
         for i, step in enumerate(self.execution_steps):
-            if step['step'] == step_num:
+            step_info = self.get_step_info(step)
+            if step_info['step'] == step_num:
                 step_index = i
                 break
         
@@ -1241,34 +1362,38 @@ class TaskEditor:
             return
         
         step = self.execution_steps[step_index]
+        step_info = self.get_step_info(step)
+        step_type = step_info['type']
         
         # 根据步骤类型打开对应的编辑对话框
-        if step['type'] == 'delay':
+        if step_type == 'delay':
             self.edit_delay_step(step_index)
-        elif step['type'] == 'mouse_move':
+        elif step_type == 'mouse_move':
             self.edit_mouse_move_step(step_index)
-        elif step['type'] == 'click':
+        elif step_type == 'click':
             self.edit_click_step(step_index)
-        elif step['type'] == 'reforge_item':
+        elif step_type == 'reforge_item':
             self.edit_reforge_item_step(step_index)
-        elif step['type'] == 'loop_start':
+        elif step_type == 'loop_start':
             self.edit_loop_start_step(step_index)
-        elif step['type'] == 'keyboard':
+        elif step_type == 'keyboard':
             self.edit_keyboard_step(step_index)
         else:
-            messagebox.showinfo("提示", f"步骤类型 '{step['type']}' 暂不支持编辑")
+            messagebox.showinfo("提示", f"步骤类型 '{step_type}' 暂不支持编辑")
     
     def edit_delay_step(self, step_index):
         """编辑延迟步骤"""
         step = self.execution_steps[step_index]
-        current_delay = step['params']['delay_ms']
+        step_info = self.get_step_info(step)
+        current_delay = step_info['params']['delay_ms']
         
         # 使用统一的延迟对话框
         dialog_result = self.create_delay_dialog(current_delay)
         if dialog_result is not None:
             # 更新步骤
-            step['params']['delay_ms'] = dialog_result['params']['delay_ms']
-            step['description'] = dialog_result['description']
+            self.update_step_info(step, 
+                                params=dialog_result['params'], 
+                                description=dialog_result['description'])
             
             # 刷新显示
             self.refresh_execution_list()
@@ -1277,7 +1402,8 @@ class TaskEditor:
     def edit_click_step(self, step_index):
         """编辑点击步骤"""
         step = self.execution_steps[step_index]
-        current_params = step['params']
+        step_info = self.get_step_info(step)
+        current_params = step_info['params']
         
         # 使用统一的点击对话框
         result = self.create_click_dialog(current_params)
@@ -1297,7 +1423,8 @@ class TaskEditor:
     def edit_loop_start_step(self, step_index):
         """编辑循环开始步骤"""
         step = self.execution_steps[step_index]
-        current_params = step['params']
+        step_info = self.get_step_info(step)
+        current_params = step_info['params']
         
         # 使用统一的循环对话框
         result = self.create_loop_start_dialog(current_params)
@@ -1319,7 +1446,8 @@ class TaskEditor:
     def edit_keyboard_step(self, step_index):
         """编辑键盘操作步骤"""
         step = self.execution_steps[step_index]
-        current_params = step['params']
+        step_info = self.get_step_info(step)
+        current_params = step_info['params']
         
         # 使用统一的键盘对话框
         result = self.create_keyboard_dialog(current_params)
@@ -1341,7 +1469,7 @@ class TaskEditor:
     def batch_edit_delays(self):
         """批量修改所有延迟参数"""
         # 找到所有delay步骤
-        delay_steps = [step for step in self.execution_steps if step['type'] == 'delay']
+        delay_steps = [step for step in self.execution_steps if self.get_step_info(step)['type'] == 'delay']
         
         if not delay_steps:
             messagebox.showinfo("提示", "当前执行列表中没有延迟步骤")
@@ -1410,7 +1538,8 @@ class TaskEditor:
                 
                 modified_count = 0
                 for step in delay_steps:
-                    current_delay = step['params']['delay_ms']
+                    step_info = self.get_step_info(step)
+                    current_delay = step_info['params']['delay_ms']
                     
                     if operation == "set":
                         new_delay = int(value)
@@ -1423,8 +1552,9 @@ class TaskEditor:
                     new_delay = max(1, new_delay)
                     
                     # 更新步骤
-                    step['params']['delay_ms'] = new_delay
-                    step['description'] = f"延迟 {new_delay} 毫秒"
+                    self.update_step_info(step, 
+                                        params={'delay_ms': new_delay},
+                                        description=f"延迟 {new_delay} 毫秒")
                     modified_count += 1
                 
                 # 刷新执行列表
@@ -1455,13 +1585,14 @@ class TaskEditor:
         
         # 找到对应的步骤并删除
         for i, step in enumerate(self.execution_steps):
-            if step['step'] == step_num:
+            step_info = self.get_step_info(step)
+            if step_info['step'] == step_num:
                 del self.execution_steps[i]
                 break
         
         # 重新编号
         for i, step in enumerate(self.execution_steps):
-            step['step'] = i + 1
+            self.update_step_info(step, step_num=i + 1)
         
         self.step_counter = len(self.execution_steps)
         self.refresh_execution_list()
@@ -1492,7 +1623,8 @@ class TaskEditor:
         # 找到对应的步骤索引
         step_index = None
         for i, step in enumerate(self.execution_steps):
-            if step['step'] == step_num:
+            step_info = self.get_step_info(step)
+            if step_info['step'] == step_num:
                 step_index = i
                 break
         
@@ -1505,7 +1637,7 @@ class TaskEditor:
         
         # 重新编号
         for i, step in enumerate(self.execution_steps):
-            step['step'] = i + 1
+            self.update_step_info(step, step_num=i + 1)
         
         self.refresh_execution_list()
     
@@ -1522,7 +1654,8 @@ class TaskEditor:
         # 找到对应的步骤索引
         step_index = None
         for i, step in enumerate(self.execution_steps):
-            if step['step'] == step_num:
+            step_info = self.get_step_info(step)
+            if step_info['step'] == step_num:
                 step_index = i
                 break
         
@@ -1535,7 +1668,7 @@ class TaskEditor:
         
         # 重新编号
         for i, step in enumerate(self.execution_steps):
-            step['step'] = i + 1
+            self.update_step_info(step, step_num=i + 1)
         
         self.refresh_execution_list()
     
@@ -1644,9 +1777,10 @@ class TaskEditor:
                 target_index = None
                 
                 for i, step in enumerate(self.execution_steps):
-                    if step['step'] == source_step_num:
+                    step_info = self.get_step_info(step)
+                    if step_info['step'] == source_step_num:
                         source_index = i
-                    if step['step'] == target_step_num:
+                    if step_info['step'] == target_step_num:
                         target_index = i
                 
                 if source_index is not None and target_index is not None and source_index != target_index:
@@ -1681,7 +1815,7 @@ class TaskEditor:
         
         # 重新编号所有步骤
         for i, step in enumerate(self.execution_steps):
-            step['step'] = i + 1
+            self.update_step_info(step, step_num=i + 1)
         
         # 刷新显示
         self.refresh_execution_list()

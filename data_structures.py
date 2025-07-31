@@ -76,9 +76,23 @@ class LoopStartParams:
 
 
 @dataclass
+class IncludeAffixesParams:
+    """包含词缀参数结构"""
+    and_affixes: List[str] = None  # AND逻辑：所有词缀都必须满足
+    or_affixes: List[str] = None   # OR逻辑：只需满足其中一个词缀
+    
+    def __post_init__(self):
+        """初始化后处理"""
+        if self.and_affixes is None:
+            self.and_affixes = []
+        if self.or_affixes is None:
+            self.or_affixes = []
+
+
+@dataclass
 class ReforgeItemParams:
     """洗物品参数"""
-    include_affixes: List[str]  # 包含词缀列表
+    include_affixes: IncludeAffixesParams  # 包含词缀配置
     exclude_affixes: List[str]  # 排除词缀列表
 
 

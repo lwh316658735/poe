@@ -272,7 +272,7 @@ class TaskManager:
         """从文件加载定时任务"""
         try:
             if not os.path.exists("./configs/定时任务.json"):
-                return
+                return 0
                 
             with open("./configs/定时任务.json", "r", encoding="utf-8") as f:
                 tasks_data = json.load(f)

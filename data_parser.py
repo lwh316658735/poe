@@ -155,7 +155,7 @@ class DataParser:
                         numbers = re.findall(r'\d+', maps_text)
                         if numbers:
                             item_info.more_maps = int(numbers[0])
-                            #print(f"[地图解析] 更多地图: {item_info.more_maps}%")
+                            print(f"[地图解析] 更多地图: {item_info.more_maps}%")
                 
                 # 更多圣甲虫
                 elif '更多圣甲虫:' in line or 'More Scarabs:' in line:
@@ -164,7 +164,7 @@ class DataParser:
                         numbers = re.findall(r'\d+', scarabs_text)
                         if numbers:
                             item_info.more_scarabs = int(numbers[0])
-                            #print(f"[地图解析] 更多圣甲虫: {item_info.more_scarabs}%")
+                            print(f"[地图解析] 更多圣甲虫: {item_info.more_scarabs}%")
                 
                 # 更多通货
                 elif '更多通货:' in line or 'More Currency:' in line:
@@ -271,59 +271,49 @@ class DataParser:
             "exclude_results": [],
             "meet_include_criteria": True,
             "meet_exclude_criteria": True,
-            "more_maps": True,
-            "more_scarabs": True,
-            "more_currency": True,
             "overall_match": True
         }
         
         # 检查包含词缀条件 - 支持新的AND/OR结构
-        if isinstance(include_affixes, dict) and ('and_affixes' in include_affixes or 'or_affixes' in include_affixes):
-            # 新格式：IncludeAffixesParams结构
-            and_affixes = include_affixes.get('and_affixes', [])
-            or_affixes = include_affixes.get('or_affixes', [])
-            
-            # 检查AND条件：所有条件都必须满足
-            and_results = []
-            and_satisfied = True
-            for and_condition in and_affixes:
+
+        # 新格式：IncludeAffixesParams结构
+        and_affixes = include_affixes.get('and_affixes', [])
+        or_affixes = include_affixes.get('or_affixes', [])
+        
+        # 检查AND条件：所有条件都必须满足
+        and_results = []
+        and_satisfied = True
+        for and_condition in and_affixes:
+            if data.get('category') == "地图":
+                if "更多地图" in and_condition or "更多圣甲虫" in and_condition or "更多通货" in and_condition:
+                    continue
+            and_result = self.check_affix_condition(data, and_condition, "include")
+            and_results.append(and_result)
+            if not and_result["matched"]:
+                and_satisfied = False
+        
+        # 检查OR条件：至少一个条件满足即可
+        or_results = []
+        or_satisfied = True
+        #是否只有地图特有的词缀
+        or_map_only_affixes = True
+        if or_affixes:  # 只有当有OR条件时才检查
+            or_satisfied = False  # 默认不满足，需要至少一个匹配
+            for or_condition in or_affixes:
                 if data.get('category') == "地图":
-                    if "更多地图" in and_condition or "更多圣甲虫" in and_condition or "更多通货" in and_condition:
+                    if "更多地图" in or_condition or "更多圣甲虫" in or_condition or "更多通货" in or_condition:
                         continue
-                and_result = self.check_affix_condition(data, and_condition, "include")
-                and_results.append(and_result)
-                if not and_result["matched"]:
-                    and_satisfied = False
-            
-            # 检查OR条件：至少一个条件满足即可
-            or_results = []
+                or_result = self.check_affix_condition(data, or_condition, "include")
+                or_map_only_affixes = False
+                or_results.append(or_result)
+                if or_result["matched"]:
+                    or_satisfied = True  # 找到一个匹配就满足OR条件
+        if or_map_only_affixes:
             or_satisfied = True
-            if or_affixes:  # 只有当有OR条件时才检查
-                or_satisfied = False  # 默认不满足，需要至少一个匹配
-                for or_condition in or_affixes:
-                    if data.get('category') == "地图":
-                        if "更多地图" in or_condition or "更多圣甲虫" in or_condition or "更多通货" in or_condition:
-                            continue
-                    or_result = self.check_affix_condition(data, or_condition, "include")
-                    or_results.append(or_result)
-                    if or_result["matched"]:
-                        or_satisfied = True  # 找到一个匹配就满足OR条件
-            
-            # 合并结果
-            result["include_results"] = and_results + or_results
-            result["meet_include_criteria"] = and_satisfied and or_satisfied
-            
-        else:
-            # 旧格式：简单列表
-            include_conditions = include_affixes if isinstance(include_affixes, list) else []
-            for include_condition in include_conditions:
-                if data.get('category') == "地图":
-                    if "更多地图" in include_condition or "更多圣甲虫" in include_condition or "更多通货" in include_condition:
-                        continue
-                include_result = self.check_affix_condition(data, include_condition, "include")
-                result["include_results"].append(include_result)
-                if not include_result["matched"]:
-                    result["meet_include_criteria"] = False
+        # 合并结果
+        result["include_results"] = and_results + or_results
+        print(f"and_results: {and_satisfied}, or_results: {or_satisfied}")
+        result["meet_include_criteria"] = and_satisfied and or_satisfied         
         
         # 检查排除词缀条件
         for exclude_condition in exclude_affixes:
@@ -334,7 +324,8 @@ class DataParser:
             result["exclude_results"].append(exclude_result)
             if exclude_result["matched"]:  # 如果找到了排除的词缀，说明不符合条件
                 result["meet_exclude_criteria"] = False
-        
+        and_map_result = False
+        or_map_result = False
         if data.get('category') == "地图":
             moreMaps = data.get('more_maps', 0)
             moreScarabs = data.get('more_scarabs', 0)
@@ -353,16 +344,14 @@ class DataParser:
                 moreCurrency = 0
             
             # 获取需要检查的条件列表
-            conditions_to_check = []
-            if isinstance(include_affixes, dict) and ('and_affixes' in include_affixes or 'or_affixes' in include_affixes):
-                # 新格式：合并AND和OR条件
-                conditions_to_check.extend(include_affixes.get('and_affixes', []))
-                conditions_to_check.extend(include_affixes.get('or_affixes', []))
-            else:
-                # 旧格式：直接使用列表
-                conditions_to_check = include_affixes if isinstance(include_affixes, list) else []
-            
-            for item in conditions_to_check:
+            conditions_to_check_and = include_affixes.get('and_affixes', [])
+            conditions_to_check_or = include_affixes.get('or_affixes', [])
+            if len(conditions_to_check_and) == 0:
+                and_map_result = True
+            if len(conditions_to_check_or) == 0:
+                or_map_result = True
+
+            for item in conditions_to_check_and:
                 values = item.split(" ")
                 if len(values) < 3:
                     continue
@@ -373,103 +362,173 @@ class DataParser:
                 value = int(values[2])
                 if value <= 0:
                     continue
-            
                 if name == "更多地图":
                     if operator == ">":
                         if moreMaps > value:
-                            result["more_maps"] = True
+                            pass
                         else:
-                            result["more_maps"] = False
+                            and_map_result = False
                     elif operator == "<":
                         if moreMaps < value:
-                            result["more_maps"] = True
+                            pass
                         else:
-                            result["more_maps"] = False
+                            and_map_result = False
                     elif operator == "=":
                         if moreMaps == value:
-                            result["more_maps"] = True
+                            pass
                         else:
-                            result["more_maps"] = False
+                            and_map_result = False
                     elif operator == "!=":
                         if moreMaps != value:
-                            result["more_maps"] = True
+                            pass
                         else:
-                            result["more_maps"] = False
+                            and_map_result = False
                     elif operator == ">=":
                         if moreMaps >= value:
-                            result["more_maps"] = True
+                            pass
                         else:
-                            result["more_maps"] = False
+                            and_map_result = False
                     elif operator == "<=":
                         if moreMaps <= value:
-                            result["more_maps"] = True
+                            pass
                         else:
-                            result["more_maps"] = False
+                            and_map_result = False
                 elif name == "更多圣甲虫":
                     if operator == ">":
                         if moreScarabs > value:
-                            result["more_scarabs"] = True
+                            pass
                         else:
-                            result["more_scarabs"] = False
+                            and_map_result = False
                     elif operator == "<":
                         if moreScarabs < value:
-                            result["more_scarabs"] = True
+                            pass
                         else:
-                            result["more_scarabs"] = False
+                            and_map_result = False
                     elif operator == "=":
                         if moreScarabs == value:
-                            result["more_scarabs"] = True
+                            pass
                         else:
-                            result["more_scarabs"] = False
+                            and_map_result = False
                     elif operator == "!=":
                         if moreScarabs != value:
-                            result["more_scarabs"] = True
+                            pass
                         else:
-                            result["more_scarabs"] = False
+                            and_map_result = False
                     elif operator == ">=":
                         if moreScarabs >= value:
-                            result["more_scarabs"] = True
+                            pass
                         else:
-                            result["more_scarabs"] = False
+                            and_map_result = False
                     elif operator == "<=":
                         if moreScarabs <= value:
-                            result["more_scarabs"] = True
+                            pass
                         else:
-                            result["more_scarabs"] = False
+                            and_map_result = False
                 elif name == "更多通货":
                     if operator == ">":
                         if moreCurrency > value:
-                            result["more_currency"] = True
+                            pass
                         else:
-                            result["more_currency"] = False
+                            and_map_result = False
                     elif operator == "<":
                         if moreCurrency < value:
-                            result["more_currency"] = True
+                            pass
                         else:
-                            result["more_currency"] = False
+                            and_map_result = False
                     elif operator == "=":
                         if moreCurrency == value:
-                            result["more_currency"] = True
+                            pass
                         else:
-                            result["more_currency"] = False
+                            and_map_result = False
                     elif operator == "!=":
                         if moreCurrency != value:
-                            result["more_currency"] = True
+                            pass
                         else:
-                            result["more_currency"] = False
+                            and_map_result = False
                     elif operator == ">=":
                         if moreCurrency >= value:
-                            result["more_currency"] = True
+                            pass
                         else:
-                            result["more_currency"] = False
+                            and_map_result = False
                     elif operator == "<=":
                         if moreCurrency <= value:
-                            result["more_currency"] = True
+                            pass
                         else:
-                            result["more_currency"] = False
+                            and_map_result = False
+            for item in conditions_to_check_or:
+                values = item.split(" ")
+                if len(values) < 3:
+                    continue
+                name = values[0]
+                operator = values[1]
+                if operator == "":
+                    continue
+                value = int(values[2])
+                if value <= 0:
+                    continue
+                if name == "更多地图":
+                    if operator == ">":
+                        if moreMaps > value:
+                           or_map_result = True
+                    elif operator == "<":
+                        if moreMaps < value:
+                           or_map_result = True
+                    elif operator == "=":
+                        if moreMaps == value:
+                            or_map_result = True
+                    elif operator == "!=":
+                        if moreMaps != value:
+                            or_map_result = True
+                    elif operator == ">=":
+                        if moreMaps >= value:
+                            or_map_result = True
+                    elif operator == "<=":
+                        if moreMaps <= value:
+                            or_map_result = True
+                elif name == "更多圣甲虫":
+                    if operator == ">":
+                        if moreScarabs > value:
+                            or_map_result = True
+                    elif operator == "<":
+                        if moreScarabs < value:
+                            or_map_result = True
+                    elif operator == "=":
+                        if moreScarabs == value:
+                            or_map_result = True
+                    elif operator == "!=":
+                        if moreScarabs != value:
+                            or_map_result = True
+                    elif operator == ">=":
+                        if moreScarabs >= value:
+                            or_map_result = True
+                    elif operator == "<=":
+                        if moreScarabs <= value:
+                            or_map_result = True
+                elif name == "更多通货":
+                    if operator == ">":
+                        if moreCurrency > value:
+                            or_map_result = True
+                    elif operator == "<":
+                        if moreCurrency < value:
+                            or_map_result = True
+                    elif operator == "=":
+                        if moreCurrency == value:
+                            or_map_result = True
+                    elif operator == "!=":
+                        if moreCurrency != value:
+                            or_map_result = True
+                    elif operator == ">=":
+                        if moreCurrency >= value:
+                            or_map_result = True
+                    elif operator == "<=":
+                        if moreCurrency <= value:
+                            or_map_result = True
+        else:
+            and_map_result = True
+            or_map_result = True
         # 总体匹配结果
-        result["overall_match"] = result["meet_include_criteria"] and result["meet_exclude_criteria"] and result["more_maps"] and result["more_scarabs"] and result["more_currency"]
-        
+        print(f"and_map_result: {and_map_result}, or_map_result: {or_map_result}")
+        result["overall_match"] = result["meet_include_criteria"] and result["meet_exclude_criteria"] and and_map_result and or_map_result    
         return result
     
     def check_affix_condition(self, data, condition, condition_type):

@@ -140,7 +140,7 @@
     "2": {
       "id": 2,
       "name": "点金洗图",
-      "loop_count": 1,
+      "loop_count": 99999,
       "interval": 0.1,
       "status": "已停止",
       "running": false,
@@ -295,7 +295,7 @@
     "10": {
       "id": 10,
       "name": "测试",
-      "loop_count": 3,
+      "loop_count": 1,
       "interval": 1.0,
       "status": "已停止",
       "running": false,

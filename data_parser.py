@@ -36,23 +36,21 @@ class DataParser:
                 if i == 0:
                     item_info['category'] = line
                     print(f"[物品解析] 发现物品类别: {line}")
-                    
+                    data = None
                     # 如果是地图类别，调用专门的地图解析函数
                     if '地图' in line or 'Map' in line:
                         print(f"[物品解析] 检测到地图类型，调用地图解析函数")
-                        map_data = self.parse_map_data(clipboard_data)
-                        if map_data and reforge_criteria:
-                            # 进行词缀对比
-                            include_affixes = reforge_criteria.get('include_affixes', [])
-                            exclude_affixes = reforge_criteria.get('exclude_affixes', [])
-                            comparison_result = self.compare_with_reforge_criteria(map_data, include_affixes, exclude_affixes)              
-                            # 打印对比结果
-                            self.print_comparison_result(comparison_result)                 
-                            map_data['comparison_result'] = comparison_result
-
-                        if map_data:
-                            return map_data
-                    
+                        data = self.parse_map_data(clipboard_data)
+                    if data and reforge_criteria:
+                        # 进行词缀对比
+                        include_affixes = reforge_criteria.get('include_affixes', [])
+                        exclude_affixes = reforge_criteria.get('exclude_affixes', [])
+                        comparison_result = self.compare_with_reforge_criteria(data, include_affixes, exclude_affixes)              
+                        # 打印对比结果
+                        self.print_comparison_result(comparison_result)                 
+                        data['comparison_result'] = comparison_result
+                    if data:
+                            return data                  
                     break
             return item_info
             
@@ -265,16 +263,16 @@ class DataParser:
             print(f"[地图解析] 解析失败: {str(e)}")
             return None
 
-    def compare_with_reforge_criteria(self, map_data, include_affixes, exclude_affixes):
+    def compare_with_reforge_criteria(self, data, include_affixes, exclude_affixes):
         """对比解析结果与洗物品的包含/排除词缀条件"""
-        if not map_data:
+        if not data:
             return {"status": "no_map_data", "message": "没有地图数据"}
         
         # 收集所有词缀名称（前缀+后缀）
         all_affixes = []
-        for prefix in map_data.get('prefixes', []):
+        for prefix in data.get('prefixes', []):
             all_affixes.append(prefix['name'])
-        for suffix in map_data.get('suffixes', []):
+        for suffix in data.get('suffixes', []):
             all_affixes.append(suffix['name'])
         
         result = {
@@ -292,28 +290,28 @@ class DataParser:
         
         # 检查包含词缀条件
         for include_condition in include_affixes:
-            if map_data.get('category') == "地图":
+            if data.get('category') == "地图":
                 if "更多地图" in include_condition or "更多圣甲虫" in include_condition or "更多通货" in include_condition:
                     continue
-            include_result = self.check_affix_condition(map_data, include_condition, "include")
+            include_result = self.check_affix_condition(data, include_condition, "include")
             result["include_results"].append(include_result)
             if not include_result["matched"]:
                 result["meet_include_criteria"] = False
         
         # 检查排除词缀条件
         for exclude_condition in exclude_affixes:
-            exclude_result = self.check_affix_condition(map_data, exclude_condition, "exclude")
-            if map_data.get('category') == "地图":
+            exclude_result = self.check_affix_condition(data, exclude_condition, "exclude")
+            if data.get('category') == "地图":
                 if "更多地图" in exclude_condition or "更多圣甲虫" in exclude_condition or "更多通货" in exclude_condition:
                     continue
             result["exclude_results"].append(exclude_result)
             if exclude_result["matched"]:  # 如果找到了排除的词缀，说明不符合条件
                 result["meet_exclude_criteria"] = False
         
-        if map_data.get('category') == "地图":
-            moreMaps = map_data.get('more_maps', 0)
-            moreScarabs = map_data.get('more_scarabs', 0)
-            moreCurrency = map_data.get('more_currency', 0)
+        if data.get('category') == "地图":
+            moreMaps = data.get('more_maps', 0)
+            moreScarabs = data.get('more_scarabs', 0)
+            moreCurrency = data.get('more_currency', 0)
             if moreMaps is not None:
                 moreMaps = int(moreMaps)
             else:
@@ -436,7 +434,7 @@ class DataParser:
         
         return result
     
-    def check_affix_condition(self, map_data, condition, condition_type):
+    def check_affix_condition(self, data, condition, condition_type):
         """检查单个词缀条件"""
         # 解析条件字符串
         parts = condition.strip().split()
@@ -463,7 +461,7 @@ class DataParser:
         
         # 在地图词缀中查找匹配的词缀（检查词缀名称和效果）
         matched_affix = None
-        all_affixes = map_data.get('prefixes', []) + map_data.get('suffixes', [])
+        all_affixes = data.get('prefixes', []) + data.get('suffixes', [])
         match_type = None  # 记录匹配类型：'name' 或 'effect'
         matched_effect = None  # 记录匹配的效果
         

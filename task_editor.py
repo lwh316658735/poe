@@ -26,15 +26,15 @@ class TaskEditor:
         # 创建简单的任务创建对话框
         dialog = tk.Toplevel(self.parent)
         dialog.title("创建洗练任务")
-        dialog.geometry("400x300")
+        dialog.geometry("450x320")
         dialog.transient(self.parent)
         dialog.grab_set()
         
         # 居中显示
         dialog.update_idletasks()
-        x = (dialog.winfo_screenwidth() // 2) - (400 // 2)
-        y = (dialog.winfo_screenheight() // 2) - (300 // 2)
-        dialog.geometry(f"400x300+{x}+{y}")
+        x = (dialog.winfo_screenwidth() // 2) - (450 // 2)
+        y = (dialog.winfo_screenheight() // 2) - (320 // 2)
+        dialog.geometry(f"450x320+{x}+{y}")
         
         # 主框架
         main_frame = ttk.Frame(dialog, padding="20")
@@ -324,15 +324,15 @@ class TaskEditor:
         """创建鼠标移动对话框"""
         dialog = tk.Toplevel(self.edit_window)
         dialog.title("鼠标移动设置")
-        dialog.geometry("400x250")
+        dialog.geometry("480x320")
         dialog.transient(self.edit_window)
         dialog.grab_set()
         
         # 居中显示
         dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 125
-        dialog.geometry(f"400x250+{x}+{y}")
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 240
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 160
+        dialog.geometry(f"480x320+{x}+{y}")
         
         main_frame = ttk.Frame(dialog, padding="20")
         main_frame.pack(fill=tk.BOTH, expand=True)
@@ -404,15 +404,15 @@ class TaskEditor:
         """创建键盘操作对话框"""
         dialog = tk.Toplevel(self.edit_window)
         dialog.title("键盘操作设置")
-        dialog.geometry("400x200")
+        dialog.geometry("420x220")
         dialog.transient(self.edit_window)
         dialog.grab_set()
         
         # 居中显示
         dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 100
-        dialog.geometry(f"400x200+{x}+{y}")
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 210
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 110
+        dialog.geometry(f"420x220+{x}+{y}")
         
         main_frame = ttk.Frame(dialog, padding="20")
         main_frame.pack(fill=tk.BOTH, expand=True)
@@ -459,15 +459,15 @@ class TaskEditor:
         """创建循环开始对话框"""
         dialog = tk.Toplevel(self.edit_window)
         dialog.title("循环设置")
-        dialog.geometry("400x200")
+        dialog.geometry("420x230")
         dialog.transient(self.edit_window)
         dialog.grab_set()
         
         # 居中显示
         dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 100
-        dialog.geometry(f"400x200+{x}+{y}")
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 210
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 115
+        dialog.geometry(f"420x230+{x}+{y}")
         
         main_frame = ttk.Frame(dialog, padding="20")
         main_frame.pack(fill=tk.BOTH, expand=True)
@@ -511,19 +511,191 @@ class TaskEditor:
         dialog.wait_window()
         return result[0]
     
-    def create_reforge_dialog(self):
-        """创建洗物品对话框"""
+    def edit_mouse_move_step(self, step_index):
+        """编辑鼠标移动步骤"""
+        step = self.execution_steps[step_index]
+        
+        # 创建编辑对话框
         dialog = tk.Toplevel(self.edit_window)
-        dialog.title("洗物品设置")
-        dialog.geometry("600x400")
+        dialog.title("编辑鼠标移动")
+        dialog.geometry("480x350")
         dialog.transient(self.edit_window)
         dialog.grab_set()
         
         # 居中显示
         dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 300
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 200
-        dialog.geometry(f"600x400+{x}+{y}")
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 240
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 175
+        dialog.geometry(f"480x350+{x}+{y}")
+        
+        main_frame = ttk.Frame(dialog, padding="20")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 移动类型选择
+        ttk.Label(main_frame, text="移动类型:").grid(row=0, column=0, sticky=tk.W, pady=(0, 10))
+        move_type_var = tk.StringVar(value=step['params'].get('type', 'coordinate'))
+        move_type_combo = ttk.Combobox(main_frame, textvariable=move_type_var, values=['coordinate', 'item'], state='readonly', width=20)
+        move_type_combo.grid(row=0, column=1, sticky=tk.W, pady=(0, 10))
+        
+        # 坐标/物品选择框架
+        coord_frame = ttk.LabelFrame(main_frame, text="坐标设置", padding="10")
+        coord_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        # X坐标
+        ttk.Label(coord_frame, text="X坐标:").grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
+        x_var = tk.StringVar(value=str(step['params'].get('x', 0)))
+        x_entry = ttk.Entry(coord_frame, textvariable=x_var, width=10)
+        x_entry.grid(row=0, column=1, padx=(0, 20))
+        
+        # Y坐标
+        ttk.Label(coord_frame, text="Y坐标:").grid(row=0, column=2, sticky=tk.W, padx=(0, 10))
+        y_var = tk.StringVar(value=str(step['params'].get('y', 0)))
+        y_entry = ttk.Entry(coord_frame, textvariable=y_var, width=10)
+        y_entry.grid(row=0, column=3)
+        
+        # 物品选择框架
+        item_frame = ttk.LabelFrame(main_frame, text="物品设置", padding="10")
+        item_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        # 物品名称
+        ttk.Label(item_frame, text="物品名称:").grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
+        item_var = tk.StringVar(value=step['params'].get('item_name', ''))
+        
+        # 获取物品列表
+        item_names = list(self.task_manager.item_coordinates.keys())
+        item_combo = ttk.Combobox(item_frame, textvariable=item_var, values=item_names, width=25)
+        item_combo.grid(row=0, column=1)
+        
+        def on_type_change(*args):
+            if move_type_var.get() == 'coordinate':
+                coord_frame.grid()
+                item_frame.grid_remove()
+            else:
+                coord_frame.grid_remove()
+                item_frame.grid()
+        
+        move_type_var.trace('w', on_type_change)
+        on_type_change()  # 初始化显示
+        
+        result = [False]
+        
+        def confirm():
+            try:
+                new_params = {'type': move_type_var.get()}
+                
+                if move_type_var.get() == 'coordinate':
+                    new_params['x'] = int(x_var.get())
+                    new_params['y'] = int(y_var.get())
+                    description = f"移动鼠标到坐标 ({new_params['x']}, {new_params['y']})"
+                else:
+                    new_params['item_name'] = item_var.get()
+                    if not new_params['item_name']:
+                        messagebox.showerror("错误", "请选择物品")
+                        return
+                    description = f"移动鼠标到物品 {new_params['item_name']}"
+                
+                # 更新步骤
+                self.execution_steps[step_index]['params'] = new_params
+                self.execution_steps[step_index]['description'] = description
+                
+                self.refresh_execution_list()
+                result[0] = True
+                dialog.destroy()
+                
+            except ValueError:
+                messagebox.showerror("错误", "请输入有效的坐标数值")
+        
+        button_frame = ttk.Frame(main_frame)
+        button_frame.grid(row=3, column=0, columnspan=2, pady=(10, 0))
+        
+        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+        
+        dialog.wait_window()
+        return result[0]
+    
+    def edit_reforge_item_step(self, step_index):
+        """编辑洗物品步骤"""
+        step = self.execution_steps[step_index]
+        
+        # 创建编辑对话框
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title("编辑洗物品")
+        dialog.geometry("460x310")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 230
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 155
+        dialog.geometry(f"460x310+{x}+{y}")
+        
+        main_frame = ttk.Frame(dialog, padding="20")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 包含词缀
+        ttk.Label(main_frame, text="包含词缀 (一行一个，格式: 词缀名 操作符 数值):").grid(row=0, column=0, sticky=tk.W, pady=(0, 5))
+        include_text = tk.Text(main_frame, height=6, width=60)
+        include_text.grid(row=1, column=0, pady=(0, 10), sticky=(tk.W, tk.E))
+        
+        # 填入现有的包含词缀
+        existing_include = step['params'].get('include_affixes', [])
+        if existing_include:
+            include_text.insert(tk.END, '\n'.join(existing_include))
+        
+        # 排除词缀
+        ttk.Label(main_frame, text="排除词缀 (一行一个):").grid(row=2, column=0, sticky=tk.W, pady=(0, 5))
+        exclude_text = tk.Text(main_frame, height=6, width=60)
+        exclude_text.grid(row=3, column=0, pady=(0, 10), sticky=(tk.W, tk.E))
+        
+        # 填入现有的排除词缀
+        existing_exclude = step['params'].get('exclude_affixes', [])
+        if existing_exclude:
+            exclude_text.insert(tk.END, '\n'.join(existing_exclude))
+        
+        result = [False]
+        
+        def confirm():
+            include_lines = include_text.get("1.0", tk.END).strip().split('\n')
+            exclude_lines = exclude_text.get("1.0", tk.END).strip().split('\n')
+            
+            include_affixes = [line.strip() for line in include_lines if line.strip()]
+            exclude_affixes = [line.strip() for line in exclude_lines if line.strip()]
+            
+            # 更新步骤
+            self.execution_steps[step_index]['params'] = {
+                'include_affixes': include_affixes,
+                'exclude_affixes': exclude_affixes
+            }
+            self.execution_steps[step_index]['description'] = f"洗物品 (包含:{len(include_affixes)} 排除:{len(exclude_affixes)})"
+            
+            self.refresh_execution_list()
+            result[0] = True
+            dialog.destroy()
+        
+        button_frame = ttk.Frame(main_frame)
+        button_frame.grid(row=4, column=0, pady=(10, 0))
+        
+        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+        
+        dialog.wait_window()
+        return result[0]
+    
+    def create_reforge_dialog(self):
+        """创建洗物品对话框"""
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title("洗物品设置")
+        dialog.geometry("620x420")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 310
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 210
+        dialog.geometry(f"620x420+{x}+{y}")
         
         main_frame = ttk.Frame(dialog, padding="20")
         main_frame.pack(fill=tk.BOTH, expand=True)
@@ -633,6 +805,12 @@ class TaskEditor:
         # 根据步骤类型打开对应的编辑对话框
         if step['type'] == 'delay':
             self.edit_delay_step(step_index)
+        elif step['type'] == 'mouse_move':
+            self.edit_mouse_move_step(step_index)
+        elif step['type'] == 'reforge_item':
+            self.edit_reforge_item_step(step_index)
+        else:
+            messagebox.showinfo("提示", f"步骤类型 '{step['type']}' 暂不支持编辑")
     
     def edit_delay_step(self, step_index):
         """编辑延迟步骤"""
@@ -641,15 +819,15 @@ class TaskEditor:
         # 创建编辑对话框
         dialog = tk.Toplevel(self.edit_window)
         dialog.title("编辑延迟")
-        dialog.geometry("300x150")
+        dialog.geometry("280x130")
         dialog.transient(self.edit_window)
         dialog.grab_set()
         
         # 居中显示
         dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 150
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 75
-        dialog.geometry(f"300x150+{x}+{y}")
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 140
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 65
+        dialog.geometry(f"280x130+{x}+{y}")
         
         main_frame = ttk.Frame(dialog, padding="20")
         main_frame.pack(fill=tk.BOTH, expand=True)
@@ -702,15 +880,15 @@ class TaskEditor:
         # 创建批量编辑对话框
         dialog = tk.Toplevel(self.edit_window)
         dialog.title("批量修改延迟")
-        dialog.geometry("400x300")
+        dialog.geometry("450x350")
         dialog.transient(self.edit_window)
         dialog.grab_set()
         
         # 居中显示
         dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 150
-        dialog.geometry(f"400x300+{x}+{y}")
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 175
+        dialog.geometry(f"450x350+{x}+{y}")
         
         # 主框架
         main_frame = ttk.Frame(dialog, padding="20")

@@ -104,6 +104,9 @@ class MouseKeyboardSimulator:
         # 加载数据
         self.load_data()
         
+        # 启动窗口监控
+        self.start_window_monitoring()
+        
         # 自动设置左键连点快捷键F1
         self.set_left_hotkey()
         
@@ -164,6 +167,80 @@ class MouseKeyboardSimulator:
         if self.coordinate_timer:
             self.root.after_cancel(self.coordinate_timer)
             self.coordinate_timer = None
+    
+    def start_window_monitoring(self):
+        """启动POE窗口监控"""
+        # 注册窗口变化回调函数
+        self.window_manager.register_window_change_callback(self.on_window_changed)
+        
+        # 启动定时检查窗口状态
+        self.window_monitor_timer = None
+        self.start_window_monitor_timer()
+        
+        self.update_status("已启动POE窗口监控")
+    
+    def start_window_monitor_timer(self):
+        """启动窗口监控定时器"""
+        def check_window():
+            try:
+                # 检查窗口变化
+                self.window_manager.check_window_changes()
+            except Exception as e:
+                print(f"窗口监控检查出错: {e}")
+            
+            # 每2秒检查一次窗口状态
+            self.window_monitor_timer = self.root.after(2000, check_window)
+        
+        check_window()
+    
+    def stop_window_monitoring(self):
+        """停止窗口监控"""
+        if hasattr(self, 'window_monitor_timer') and self.window_monitor_timer:
+            self.root.after_cancel(self.window_monitor_timer)
+            self.window_monitor_timer = None
+        
+        # 取消注册回调函数
+        self.window_manager.unregister_window_change_callback(self.on_window_changed)
+    
+    def on_window_changed(self, change_info):
+        """POE窗口变化回调函数"""
+        try:
+            change_type = change_info.get('type', '')
+            message = change_info.get('message', '')
+            
+            # 显示窗口变化信息
+            self.update_status(f"🔄 {message}")
+            
+            # 根据变化类型执行相应操作
+            if change_type in ['window_found', 'size_changed', 'window_changed']:
+                # 窗口找到或大小改变时，自动刷新位置设置
+                self.refresh_position_settings()
+            elif change_type == 'window_lost':
+                # 窗口丢失时显示提示
+                self.update_status("⚠️ POE窗口已丢失，请检查游戏是否正在运行")
+                
+        except Exception as e:
+            print(f"窗口变化回调函数出错: {e}")
+    
+    def refresh_position_settings(self):
+        """刷新位置设置信息"""
+        try:
+            # 重新加载适合当前分辨率的物品坐标文件
+            self.task_manager.load_item_coordinates()
+            
+            # 刷新UI中的物品列表显示
+            self.load_item_list()
+            
+            # 获取当前分辨率信息
+            width, height = self.window_manager.get_poe_resolution()
+            if width and height:
+                self.update_status(f"📋 已自动切换到 {width}x{height} 分辨率配置")
+            else:
+                self.update_status("📋 位置设置已刷新")
+                
+        except Exception as e:
+            print(f"刷新位置设置出错: {e}")
+            self.update_status("刷新位置设置时发生错误")
     
     def update_status(self, message):
         """更新状态栏消息"""
@@ -749,6 +826,9 @@ class MouseKeyboardSimulator:
             
             # 释放所有按键
             self.task_manager.release_all_pressed_keys()
+            
+            # 停止窗口监控
+            self.stop_window_monitoring()
             
             # 停止坐标更新
             self.stop_coordinate_update()

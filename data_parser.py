@@ -4,6 +4,7 @@
 负责解析物品数据、地图数据等功能
 """
 import re
+from data_structures import ItemInfo, create_item_info
 
 
 class DataParser:
@@ -48,7 +49,15 @@ class DataParser:
                         comparison_result = self.compare_with_reforge_criteria(data, include_affixes, exclude_affixes)              
                         # 打印对比结果
                         self.print_comparison_result(comparison_result)                 
-                        data['comparison_result'] = comparison_result
+                        # 为了兼容现有代码，转换为字典格式并添加对比结果
+                        if hasattr(data, '__dict__'):
+                            # 如果是ItemInfo对象，转换为字典
+                            data_dict = data.__dict__.copy()
+                        else:
+                            # 如果已经是字典，直接使用
+                            data_dict = data.copy()
+                        data_dict['comparison_result'] = comparison_result
+                        return data_dict
                     if data:
                             return data                  
                     break
@@ -65,27 +74,7 @@ class DataParser:
         
         try:
             lines = clipboard_data.strip().split('\n')
-            map_info = {
-                'category': '地图',
-                'rarity': None,
-                'name': None,
-                'base_name': None,
-                'tier': None,
-                'item_level': None,
-                'monster_level': None,
-                'item_quantity': None,
-                'item_rarity': None,
-                'pack_size': None,
-                'quality': None,
-                'more_maps': None,
-                'more_scarabs': None,
-                'more_currency': None,
-                'identified': True,
-                'prefixes': [],
-                'suffixes': [],
-                'enchants': [],
-                'implicits': []
-            }
+            item_info = create_item_info(category='地图')
             
             #print(f"[地图解析] 开始解析地图数据")
             
@@ -102,9 +91,9 @@ class DataParser:
                 if line == '--------':
                     if current_affix and (in_prefix or in_suffix):
                         if in_prefix:
-                            map_info['prefixes'].append(current_affix)
+                            item_info.prefixes.append(current_affix)
                         else:
-                            map_info['suffixes'].append(current_affix)
+                            item_info.suffixes.append(current_affix)
                         in_prefix = False
                         in_suffix = False
                         current_affix = None
@@ -112,13 +101,13 @@ class DataParser:
                 
                 # 稀有度 (第二行)
                 if '稀 有 度:' in line or 'Rarity:' in line:
-                    map_info['rarity'] = line.split(':')[1].strip()
-                    #print(f"[地图解析] 稀有度: {map_info['rarity']}")
+                    item_info.rarity = line.split(':')[1].strip()
+                    #print(f"[地图解析] 稀有度: {item_info.rarity}")
                 
                 # 地图阶级
                 elif '地图阶级:' in line or 'Map Tier:' in line:
-                    map_info['tier'] = int(line.split(':')[1].strip())
-                    #print(f"[地图解析] 地图阶级: T{map_info['tier']}")
+                    item_info.tier = int(line.split(':')[1].strip())
+                    #print(f"[地图解析] 地图阶级: T{item_info.tier}")
                 
                 # 物品数量
                 elif '物品数量:' in line or 'Item Quantity:' in line:
@@ -127,8 +116,8 @@ class DataParser:
                         # 提取数字
                         numbers = re.findall(r'\d+', quantity_text)
                         if numbers:
-                            map_info['item_quantity'] = int(numbers[0])
-                            #print(f"[地图解析] 物品数量: {map_info['item_quantity']}%")
+                            item_info.item_quantity = int(numbers[0])
+                            #print(f"[地图解析] 物品数量: {item_info.item_quantity}%")
                 
                 # 物品稀有度
                 elif '物品稀有度:' in line or 'Item Rarity:' in line:
@@ -137,8 +126,8 @@ class DataParser:
                         # 提取数字
                         numbers = re.findall(r'\d+', rarity_text)
                         if numbers:
-                            map_info['item_rarity'] = int(numbers[0])
-                            #print(f"[地图解析] 物品稀有度: {map_info['item_rarity']}%")
+                            item_info.item_rarity = int(numbers[0])
+                            #print(f"[地图解析] 物品稀有度: {item_info.item_rarity}%")
                 
                 # 怪物群大小
                 elif '怪物群大小:' in line or 'Monster Pack Size:' in line:
@@ -147,8 +136,8 @@ class DataParser:
                         # 提取数字
                         numbers = re.findall(r'\d+', pack_text)
                         if numbers:
-                            map_info['pack_size'] = int(numbers[0])
-                            #print(f"[地图解析] 怪物群大小: {map_info['pack_size']}%")
+                            item_info.pack_size = int(numbers[0])
+                            #print(f"[地图解析] 怪物群大小: {item_info.pack_size}%")
                 
                 # 品质
                 elif '品质:' in line or 'Quality:' in line:
@@ -157,8 +146,8 @@ class DataParser:
                         # 提取数字
                         numbers = re.findall(r'\d+', quality_text)
                         if numbers:
-                            map_info['quality'] = int(numbers[0])
-                            #print(f"[地图解析] 品质: {map_info['quality']}%")
+                            item_info.quality = int(numbers[0])
+                            #print(f"[地图解析] 品质: {item_info.quality}%")
                 
                 # 更多地图
                 elif '更多地图:' in line or 'More Maps:' in line:
@@ -166,8 +155,8 @@ class DataParser:
                     if '+' in maps_text and '%' in maps_text:
                         numbers = re.findall(r'\d+', maps_text)
                         if numbers:
-                            map_info['more_maps'] = int(numbers[0])
-                            #print(f"[地图解析] 更多地图: {map_info['more_maps']}%")
+                            item_info.more_maps = int(numbers[0])
+                            #print(f"[地图解析] 更多地图: {item_info.more_maps}%")
                 
                 # 更多圣甲虫
                 elif '更多圣甲虫:' in line or 'More Scarabs:' in line:
@@ -175,8 +164,8 @@ class DataParser:
                     if '+' in scarabs_text and '%' in scarabs_text:
                         numbers = re.findall(r'\d+', scarabs_text)
                         if numbers:
-                            map_info['more_scarabs'] = int(numbers[0])
-                            #print(f"[地图解析] 更多圣甲虫: {map_info['more_scarabs']}%")
+                            item_info.more_scarabs = int(numbers[0])
+                            #print(f"[地图解析] 更多圣甲虫: {item_info.more_scarabs}%")
                 
                 # 更多通货
                 elif '更多通货:' in line or 'More Currency:' in line:
@@ -184,12 +173,12 @@ class DataParser:
                     if '+' in currency_text and '%' in currency_text:
                         numbers = re.findall(r'\d+', currency_text)
                         if numbers:
-                            map_info['more_currency'] = int(numbers[0])
-                            print(f"[地图解析] 更多通货: {map_info['more_currency']}%")
+                            item_info.more_currency = int(numbers[0])
+                            print(f"[地图解析] 更多通货: {item_info.more_currency}%")
                 
                 # 未鉴定状态
                 elif line == '未鉴定' or line == 'Unidentified':
-                    map_info['identified'] = False
+                    item_info.identified = False
                     #print(f"[地图解析] 状态: 未鉴定")
                 
                 # 前缀属性
@@ -197,10 +186,10 @@ class DataParser:
                     # 如果当前已有词缀，先保存它
                     if current_affix:
                         if in_prefix:
-                            map_info['prefixes'].append(current_affix)
+                            item_info.prefixes.append(current_affix)
                             #print(f"[地图解析] 前缀完成(遇到新前缀): {current_affix['name']}, 效果数: {len(current_affix['effects'])}")
                         elif in_suffix:
-                            map_info['suffixes'].append(current_affix)
+                            item_info.suffixes.append(current_affix)
                             #print(f"[地图解析] 后缀完成(遇到新前缀): {current_affix['name']}, 效果数: {len(current_affix['effects'])}")
                     
                     in_prefix = True
@@ -220,10 +209,10 @@ class DataParser:
                     # 如果当前已有词缀，先保存它
                     if current_affix:
                         if in_prefix:
-                            map_info['prefixes'].append(current_affix)
+                            item_info.prefixes.append(current_affix)
                             #print(f"[地图解析] 前缀完成(遇到后缀): {current_affix['name']}, 效果数: {len(current_affix['effects'])}")
                         elif in_suffix:
-                            map_info['suffixes'].append(current_affix)
+                            item_info.suffixes.append(current_affix)
                             #print(f"[地图解析] 后缀完成(遇到新后缀): {current_affix['name']}, 效果数: {len(current_affix['effects'])}")
                     
                     in_prefix = False
@@ -244,20 +233,21 @@ class DataParser:
                 
                 # 基底属性效果
                 elif current_affix and current_affix.get('name') == '基底属性' and not line.startswith('{'):
-                    map_info['implicits'].append(line)
+                    item_info.implicits.append(line)
             
             # 处理最后一个词缀
             if current_affix:
                 if in_prefix:
-                    map_info['prefixes'].append(current_affix)
+                    item_info.prefixes.append(current_affix)
                 elif in_suffix:
-                    map_info['suffixes'].append(current_affix)
+                    item_info.suffixes.append(current_affix)
             
             # 打印解析摘要
             #print(f"[地图解析] 解析完成")
-            #print(f"[地图解析] 前缀: {len(map_info['prefixes'])}个, 后缀: {len(map_info['suffixes'])}个")
+            #print(f"[地图解析] 前缀: {len(item_info.prefixes)}个, 后缀: {len(item_info.suffixes)}个")
             
-            return map_info
+            # 返回字典格式以保持向后兼容
+            return item_info.__dict__
             
         except Exception as e:
             print(f"[地图解析] 解析失败: {str(e)}")

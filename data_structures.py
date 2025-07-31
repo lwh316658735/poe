@@ -135,6 +135,62 @@ class TimingTask:
 
 
 @dataclass
+class ItemInfo:
+    """通用物品信息数据结构"""
+    category: Optional[str] = None           # 物品类别（地图、装备、通货等）
+    rarity: Optional[str] = None             # 稀有度
+    name: Optional[str] = None               # 物品名称
+    base_name: Optional[str] = None          # 基础名称
+    item_level: Optional[int] = None         # 物品等级
+    quality: Optional[int] = None            # 品质
+    identified: bool = True                  # 是否已鉴定
+    corrupted: bool = False                  # 是否腐化
+    
+    # 通用属性
+    properties: List[str] = None             # 属性列表
+    requirements: Dict[str, Any] = None      # 需求（等级、属性等）
+    
+    # 词缀相关
+    prefixes: List[Dict[str, Any]] = None    # 前缀属性列表
+    suffixes: List[Dict[str, Any]] = None    # 后缀属性列表
+    enchants: List[str] = None               # 附魔列表
+    implicits: List[str] = None              # 内在属性列表
+    
+    # 地图专有属性（当category为地图时使用）
+    tier: Optional[int] = None               # 地图阶级
+    monster_level: Optional[int] = None      # 怪物等级
+    item_quantity: Optional[int] = None      # 物品数量加成
+    item_rarity: Optional[int] = None        # 物品稀有度加成
+    pack_size: Optional[int] = None          # 怪物群大小加成
+    more_maps: Optional[int] = None          # 更多地图加成
+    more_scarabs: Optional[int] = None       # 更多圣甲虫加成
+    more_currency: Optional[int] = None      # 更多通货加成
+    
+    # 装备专有属性（当category为装备时使用）  
+    sockets: Optional[str] = None            # 插槽配置
+    links: Optional[int] = None              # 连接数
+    durability: Optional[int] = None         # 耐久度
+    
+    # 通货专有属性（当category为通货时使用）
+    stack_size: Optional[int] = None         # 堆叠数量
+    
+    def __post_init__(self):
+        """初始化后处理，确保列表和字典字段不为None"""
+        if self.properties is None:
+            self.properties = []
+        if self.requirements is None:
+            self.requirements = {}
+        if self.prefixes is None:
+            self.prefixes = []
+        if self.suffixes is None:
+            self.suffixes = []
+        if self.enchants is None:
+            self.enchants = []
+        if self.implicits is None:
+            self.implicits = []
+
+
+@dataclass
 class AppSettings:
     """应用设置数据结构"""
     window_geometry: Optional[str] = None    # 窗口几何信息
@@ -209,6 +265,11 @@ def create_reforge_task(task_id: str, name: str, loop_count: int, interval: floa
         interval=interval,
         execution_steps=execution_steps
     )
+
+
+def create_item_info(category: str = None) -> ItemInfo:
+    """创建物品信息的工厂函数"""
+    return ItemInfo(category=category)
 
 
 def validate_execution_step(step_data: dict) -> bool:

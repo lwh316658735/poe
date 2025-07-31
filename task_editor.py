@@ -222,12 +222,11 @@ class TaskEditor:
         # 功能按钮
         ttk.Button(function_frame, text="延迟", command=lambda: self.add_function("delay")).grid(row=0, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="鼠标移动", command=lambda: self.add_function("mouse_move")).grid(row=1, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="左键点击", command=lambda: self.add_function("left_click")).grid(row=2, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="右键点击", command=lambda: self.add_function("right_click")).grid(row=3, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="键盘操作", command=lambda: self.add_function("keyboard")).grid(row=4, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="开始循环", command=lambda: self.add_function("loop_start")).grid(row=5, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="停止循环", command=lambda: self.add_function("loop_end")).grid(row=6, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="洗物品", command=lambda: self.add_function("reforge_item")).grid(row=7, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="鼠标点击", command=lambda: self.add_function("click")).grid(row=2, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="键盘操作", command=lambda: self.add_function("keyboard")).grid(row=3, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="开始循环", command=lambda: self.add_function("loop_start")).grid(row=4, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="停止循环", command=lambda: self.add_function("loop_end")).grid(row=5, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="洗物品", command=lambda: self.add_function("reforge_item")).grid(row=6, column=0, pady=2, sticky=(tk.W, tk.E))
         
         function_frame.columnconfigure(0, weight=1)
         
@@ -276,6 +275,9 @@ class TaskEditor:
         # 绑定双击编辑事件
         self.exec_tree.bind('<Double-1>', self.edit_execution_step)
         
+        # 绑定拖动排序事件
+        self.setup_drag_and_drop()
+        
         # 滚动条
         exec_scrollbar = ttk.Scrollbar(exec_frame, orient=tk.VERTICAL, command=self.exec_tree.yview)
         exec_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
@@ -320,23 +322,13 @@ class TaskEditor:
                 return
             step = dialog
             
-        elif function_type == "left_click":
-            # 左键点击
-            step = {
-                'step': self.step_counter,
-                'type': 'click',
-                'params': {'click_type': '左键点击'},
-                'description': '左键点击'
-            }
-            
-        elif function_type == "right_click":
-            # 右键点击
-            step = {
-                'step': self.step_counter,
-                'type': 'click',
-                'params': {'click_type': '右键点击'},
-                'description': '右键点击'
-            }
+        elif function_type == "click":
+            # 鼠标点击 - 使用对话框选择点击类型
+            dialog = self.create_click_dialog()
+            if dialog is None:
+                self.step_counter -= 1
+                return
+            step = dialog
             
         elif function_type == "keyboard":
             # 键盘操作
@@ -517,6 +509,92 @@ class TaskEditor:
         # 绑定键盘快捷键
         dialog.bind('<Return>', lambda e: confirm())
         dialog.bind('<Escape>', lambda e: dialog.destroy())
+        
+        dialog.wait_window()
+        return result[0]
+    
+    def create_click_dialog(self, current_params=None):
+        """创建统一的鼠标点击对话框，支持添加和编辑"""
+        is_edit_mode = current_params is not None
+        title = "编辑鼠标点击" if is_edit_mode else "鼠标点击设置"
+        
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title(title)
+        dialog.geometry("350x250")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        dialog.resizable(False, False)
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 175
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 125
+        dialog.geometry(f"350x250+{x}+{y}")
+        
+        # 主框架
+        main_frame = ttk.Frame(dialog, padding="25")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        main_frame.grid_columnconfigure(1, weight=1)
+        
+        # 标题
+        title_label = ttk.Label(main_frame, text="鼠标点击设置", font=("Microsoft YaHei", 12, "bold"))
+        title_label.grid(row=0, column=0, columnspan=2, pady=(0, 25))
+        
+        # 获取当前参数
+        current_click_type = "左键点击"
+        if current_params:
+            current_click_type = current_params.get('click_type', '左键点击')
+        
+        # 点击类型选择
+        ttk.Label(main_frame, text="点击类型:", font=("Microsoft YaHei", 10)).grid(
+            row=1, column=0, sticky=tk.W, pady=(0, 8))
+        
+        click_type_var = tk.StringVar(value=current_click_type)
+        click_type_combo = ttk.Combobox(main_frame, textvariable=click_type_var, 
+                                       values=["左键点击", "右键点击", "中键点击"],
+                                       state="readonly", width=20, font=("Microsoft YaHei", 10))
+        click_type_combo.grid(row=1, column=1, sticky=(tk.W, tk.E), padx=(10, 0), pady=(0, 8))
+        
+        # 说明文字
+        info_label = ttk.Label(main_frame, text="选择要执行的鼠标点击类型", 
+                              font=("Microsoft YaHei", 9), foreground="#666666")
+        info_label.grid(row=2, column=0, columnspan=2, pady=(5, 25))
+        
+        result = [None]
+        
+        def confirm():
+            click_type = click_type_var.get()
+            
+            if is_edit_mode:
+                result[0] = {
+                    'params': {'click_type': click_type},
+                    'description': click_type
+                }
+            else:
+                result[0] = {
+                    'step': self.step_counter,
+                    'type': 'click',
+                    'params': {'click_type': click_type},
+                    'description': click_type
+                }
+            dialog.destroy()
+        
+        # 按钮框架
+        button_frame = ttk.Frame(main_frame)
+        button_frame.grid(row=3, column=0, columnspan=2, pady=(10, 0))
+        
+        confirm_btn = ttk.Button(button_frame, text="确定", command=confirm, width=12)
+        cancel_btn = ttk.Button(button_frame, text="取消", command=dialog.destroy, width=12)
+        
+        confirm_btn.pack(side=tk.LEFT, padx=(0, 10))
+        cancel_btn.pack(side=tk.LEFT)
+        
+        # 绑定快捷键
+        dialog.bind('<Return>', lambda e: confirm())
+        dialog.bind('<Escape>', lambda e: dialog.destroy())
+        
+        # 设置焦点
+        click_type_combo.focus()
         
         dialog.wait_window()
         return result[0]
@@ -1169,6 +1247,8 @@ class TaskEditor:
             self.edit_delay_step(step_index)
         elif step['type'] == 'mouse_move':
             self.edit_mouse_move_step(step_index)
+        elif step['type'] == 'click':
+            self.edit_click_step(step_index)
         elif step['type'] == 'reforge_item':
             self.edit_reforge_item_step(step_index)
         elif step['type'] == 'loop_start':
@@ -1193,6 +1273,26 @@ class TaskEditor:
             # 刷新显示
             self.refresh_execution_list()
             self.update_status(f"已修改延迟为 {dialog_result['params']['delay_ms']} 毫秒")
+    
+    def edit_click_step(self, step_index):
+        """编辑点击步骤"""
+        step = self.execution_steps[step_index]
+        current_params = step['params']
+        
+        # 使用统一的点击对话框
+        result = self.create_click_dialog(current_params)
+        
+        if result:
+            # 更新步骤
+            self.execution_steps[step_index]['params'] = result['params']
+            self.execution_steps[step_index]['description'] = result['description']
+            self.refresh_execution_list()
+            
+            click_type = result['params']['click_type']
+            self.update_status(f"已修改点击类型为 {click_type}")
+            return True
+        
+        return False
     
     def edit_loop_start_step(self, step_index):
         """编辑循环开始步骤"""
@@ -1483,3 +1583,118 @@ class TaskEditor:
         
         # 关闭编辑窗口
         self.edit_window.destroy()
+    
+    def setup_drag_and_drop(self):
+        """设置拖动排序功能"""
+        self.drag_data = {
+            'source': None, 
+            'target': None, 
+            'start_x': 0, 
+            'start_y': 0, 
+            'is_dragging': False,
+            'min_drag_distance': 5  # 最小拖动距离
+        }
+        
+        # 绑定鼠标事件
+        self.exec_tree.bind('<Button-1>', self.on_drag_start)
+        self.exec_tree.bind('<B1-Motion>', self.on_drag_motion)
+        self.exec_tree.bind('<ButtonRelease-1>', self.on_drag_release)
+    
+    def on_drag_start(self, event):
+        """开始拖动"""
+        # 获取点击的项目
+        item = self.exec_tree.identify_row(event.y)
+        if item:
+            self.drag_data['source'] = item
+            self.drag_data['start_x'] = event.x
+            self.drag_data['start_y'] = event.y
+            self.drag_data['is_dragging'] = False
+    
+    def on_drag_motion(self, event):
+        """拖动过程中"""
+        if self.drag_data['source']:
+            # 计算移动距离
+            dx = abs(event.x - self.drag_data['start_x'])
+            dy = abs(event.y - self.drag_data['start_y'])
+            
+            # 只有移动距离超过最小值才开始真正的拖动
+            if not self.drag_data['is_dragging'] and (dx > self.drag_data['min_drag_distance'] or dy > self.drag_data['min_drag_distance']):
+                self.drag_data['is_dragging'] = True
+                self.exec_tree.configure(cursor="hand2")
+            
+            if self.drag_data['is_dragging']:
+                # 获取当前悬停的项目
+                item = self.exec_tree.identify_row(event.y)
+                if item and item != self.drag_data['source']:
+                    self.drag_data['target'] = item
+    
+    def on_drag_release(self, event):
+        """释放拖动"""
+        try:
+            if self.drag_data['source'] and self.drag_data['target']:
+                source_item = self.drag_data['source']
+                target_item = self.drag_data['target']
+                
+                # 获取源和目标的步骤编号
+                source_step_num = int(self.exec_tree.item(source_item)['values'][0])
+                target_step_num = int(self.exec_tree.item(target_item)['values'][0])
+                
+                # 找到对应的步骤索引
+                source_index = None
+                target_index = None
+                
+                for i, step in enumerate(self.execution_steps):
+                    if step['step'] == source_step_num:
+                        source_index = i
+                    if step['step'] == target_step_num:
+                        target_index = i
+                
+                if source_index is not None and target_index is not None and source_index != target_index:
+                    # 执行移动操作
+                    self.move_step(source_index, target_index)
+                    
+        except (ValueError, IndexError, KeyError):
+            # 如果发生错误，忽略本次拖动
+            pass
+        finally:
+            # 重置拖动状态
+            self.drag_data = {
+                'source': None, 
+                'target': None, 
+                'start_x': 0, 
+                'start_y': 0, 
+                'is_dragging': False,
+                'min_drag_distance': 5
+            }
+            self.exec_tree.configure(cursor="")
+    
+    def move_step(self, from_index, to_index):
+        """移动步骤"""
+        if from_index == to_index:
+            return
+        
+        # 获取要移动的步骤
+        step_to_move = self.execution_steps.pop(from_index)
+        
+        # 插入到新位置
+        self.execution_steps.insert(to_index, step_to_move)
+        
+        # 重新编号所有步骤
+        for i, step in enumerate(self.execution_steps):
+            step['step'] = i + 1
+        
+        # 刷新显示
+        self.refresh_execution_list()
+        
+        # 选中移动后的项目
+        try:
+            # 找到移动后的步骤在Treeview中的位置
+            for item in self.exec_tree.get_children():
+                if int(self.exec_tree.item(item)['values'][0]) == to_index + 1:
+                    self.exec_tree.selection_set(item)
+                    self.exec_tree.focus(item)
+                    break
+        except:
+            pass
+            
+        self.update_status(f"已移动步骤到位置 {to_index + 1}")

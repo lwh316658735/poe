@@ -1,0 +1,717 @@
+# -*- coding: utf-8 -*-
+"""
+任务管理模块
+负责定时任务和洗练任务的管理、执行等功能
+"""
+import threading
+import time
+import json
+import os
+import pyautogui
+import pyperclip
+from tkinter import messagebox
+
+
+class TaskManager:
+    """任务管理器类，负责任务的创建、执行、保存等"""
+    
+    def __init__(self, data_parser, window_manager, update_status_callback):
+        self.data_parser = data_parser
+        self.window_manager = window_manager
+        self.update_status = update_status_callback
+        
+        # 定时任务相关
+        self.tasks = {}  # 存储所有定时任务
+        self.task_counter = 0  # 任务ID计数器
+        self.running_tasks = {}  # 正在运行的任务
+        
+        # 洗练任务相关
+        self.reforge_tasks = {}  # 存储洗练任务
+        self.reforge_task_counter = 0
+        self.current_running_task = None
+        
+        # 按键状态跟踪
+        self.pressed_keys = set()
+        
+        # 物品坐标数据
+        self.item_coordinates = {}
+        
+    def load_item_coordinates(self, file_path="物品.txt"):
+        """加载物品坐标数据"""
+        try:
+            self.item_coordinates = {}
+            if os.path.exists(file_path):
+                with open(file_path, 'r', encoding='utf-8') as f:
+                    for line in f:
+                        line = line.strip()
+                        if line and ' ' in line:
+                            parts = line.split(' ')
+                            if len(parts) >= 2:
+                                item_name = parts[0]
+                                coords = parts[1].split(',')
+                                if len(coords) == 2:
+                                    try:
+                                        x, y = int(coords[0]), int(coords[1])
+                                        if x > 0 and y > 0:  # 只保存有效坐标
+                                            self.item_coordinates[item_name] = (x, y)
+                                    except ValueError:
+                                        continue
+        except Exception as e:
+            print(f"加载物品坐标失败: {str(e)}")
+    
+    # =========================== 定时任务管理 ===========================
+    
+    def add_task(self, key, interval, active=True):
+        """添加新的定时任务"""
+        if not key:
+            raise ValueError("请输入要按的键")
+            
+        if interval < 50:
+            raise ValueError("间隔时间不能小于50毫秒")
+        
+        # 创建新任务
+        self.task_counter += 1
+        task_id = self.task_counter
+        
+        task = {
+            'id': task_id,
+            'key': key,
+            'interval': interval,
+            'active': active,
+            'status': '已停止',
+            'thread': None,
+            'running': False
+        }
+        
+        self.tasks[task_id] = task
+        self.save_tasks()
+        return task_id
+    
+    def delete_task(self, task_id):
+        """删除指定任务"""
+        if task_id in self.tasks:
+            task = self.tasks[task_id]
+            
+            # 停止任务
+            if task['running']:
+                task['running'] = False
+            
+            # 删除任务
+            del self.tasks[task_id]
+            self.save_tasks()
+            return True
+        return False
+    
+    def clear_all_tasks(self):
+        """清空所有任务"""
+        # 停止所有运行中的任务
+        for task_id, task in self.tasks.items():
+            if task['running']:
+                task['running'] = False
+        
+        self.tasks.clear()
+        self.task_counter = 0
+        self.save_tasks()
+    
+    def start_all_active_tasks(self):
+        """启动所有激活的任务"""
+        active_tasks = [task for task in self.tasks.values() if task.get('active', True) and not task['running']]
+        started_count = 0
+        
+        for task in active_tasks:
+            self.start_task(task['id'])
+            started_count += 1
+        
+        return started_count
+    
+    def stop_all_tasks(self):
+        """停止所有运行中的任务"""
+        running_tasks = [task for task in self.tasks.values() if task['running']]
+        stopped_count = 0
+        
+        for task in running_tasks:
+            self.stop_task(task['id'])
+            stopped_count += 1
+        
+        return stopped_count
+    
+    def start_task(self, task_id):
+        """启动指定任务"""
+        if task_id not in self.tasks:
+            return False
+        
+        task = self.tasks[task_id]
+        if task['running']:
+            return False
+        
+        task['running'] = True
+        task['status'] = '运行中'
+        
+        # 创建并启动线程
+        thread = threading.Thread(target=self.task_worker, args=(task_id,))
+        thread.daemon = True
+        task['thread'] = thread
+        thread.start()
+        
+        return True
+    
+    def stop_task(self, task_id):
+        """停止指定任务"""
+        if task_id not in self.tasks:
+            return False
+        
+        task = self.tasks[task_id]
+        if not task['running']:
+            return False
+        
+        task['running'] = False
+        task['status'] = '已停止'
+        return True
+    
+    def task_worker(self, task_id):
+        """任务工作线程"""
+        task = self.tasks[task_id]
+        key = task['key']
+        interval = task['interval'] / 1000.0  # 转换为秒
+        
+        try:
+            while task['running']:
+                pyautogui.press(key)
+                time.sleep(interval)
+        except Exception as e:
+            self.update_status(f"任务 {task_id} 执行出错: {str(e)}")
+        finally:
+            task['running'] = False
+            task['status'] = '已停止'
+    
+    def toggle_task_active_state(self, task_id):
+        """切换任务激活状态"""
+        if task_id in self.tasks:
+            task = self.tasks[task_id]
+            task['active'] = not task.get('active', True)
+            self.save_tasks()
+            return task['active']
+        return None
+    
+    def save_tasks(self):
+        """保存定时任务到文件"""
+        try:
+            # 准备要保存的数据
+            tasks_data = {
+                'task_counter': self.task_counter,
+                'tasks': {}
+            }
+            
+            # 转换任务数据为可序列化的格式
+            for task_id, task in self.tasks.items():
+                tasks_data['tasks'][str(task_id)] = {
+                    'id': task['id'],
+                    'key': task['key'],
+                    'interval': task['interval'],
+                    'active': task.get('active', True),
+                    'status': '已停止',  # 保存时不保存运行状态
+                    'running': False
+                }
+            
+            # 写入文件
+            with open("定时任务.json", "w", encoding="utf-8") as f:
+                json.dump(tasks_data, f, ensure_ascii=False, indent=2)
+                
+        except Exception as e:
+            self.update_status(f"保存定时任务失败: {str(e)}")
+    
+    def load_tasks(self):
+        """从文件加载定时任务"""
+        try:
+            if not os.path.exists("定时任务.json"):
+                return
+                
+            with open("定时任务.json", "r", encoding="utf-8") as f:
+                tasks_data = json.load(f)
+            
+            # 清空现有任务
+            self.tasks.clear()
+            
+            # 恢复任务计数器
+            self.task_counter = tasks_data.get('task_counter', 0)
+            
+            # 加载任务数据
+            for task_id_str, task_data in tasks_data.get('tasks', {}).items():
+                task_id = int(task_id_str)
+                task = {
+                    'id': task_data['id'],
+                    'key': task_data['key'],
+                    'interval': task_data['interval'],
+                    'active': task_data.get('active', True),
+                    'status': '已停止',  # 启动时所有任务都是停止状态
+                    'running': False,
+                    'thread': None
+                }
+                
+                self.tasks[task_id] = task
+            
+            return len(self.tasks)
+            
+        except Exception as e:
+            self.update_status(f"加载定时任务失败: {str(e)}")
+            return 0
+    
+    # =========================== 洗练任务管理 ===========================
+    
+    def add_reforge_task(self, name, loop_count, interval, execution_steps):
+        """添加洗练任务"""
+        if not name.strip():
+            raise ValueError("任务名称不能为空")
+        
+        # 检查名称是否重复
+        for task in self.reforge_tasks.values():
+            if task['name'] == name.strip():
+                raise ValueError("任务名称已存在")
+        
+        # 创建新任务
+        self.reforge_task_counter += 1
+        task_id = self.reforge_task_counter
+        
+        task = {
+            'id': task_id,
+            'name': name.strip(),
+            'loop_count': loop_count,
+            'interval': interval,
+            'status': '已停止',
+            'running': False,
+            'execution_steps': execution_steps.copy()
+        }
+        
+        self.reforge_tasks[task_id] = task
+        self.save_reforge_tasks()
+        return task_id
+    
+    def delete_reforge_task(self, task_id):
+        """删除洗练任务"""
+        if task_id in self.reforge_tasks:
+            task = self.reforge_tasks[task_id]
+            
+            # 停止任务
+            if task['running']:
+                task['running'] = False
+                if self.current_running_task == task_id:
+                    self.current_running_task = None
+            
+            # 删除任务
+            del self.reforge_tasks[task_id]
+            self.save_reforge_tasks()
+            return True
+        return False
+    
+    def start_reforge_task(self, task_id):
+        """启动洗练任务"""
+        if task_id not in self.reforge_tasks:
+            return False
+        
+        task = self.reforge_tasks[task_id]
+        if task['running']:
+            return False
+        
+        # 停止当前运行的任务
+        if self.current_running_task:
+            self.stop_reforge_task(self.current_running_task)
+        
+        task['running'] = True
+        task['status'] = '运行中'
+        self.current_running_task = task_id
+        
+        # 创建并启动线程
+        thread = threading.Thread(target=self.reforge_task_worker, args=(task_id,))
+        thread.daemon = True
+        thread.start()
+        
+        return True
+    
+    def stop_reforge_task(self, task_id):
+        """停止洗练任务"""
+        if task_id in self.reforge_tasks:
+            task = self.reforge_tasks[task_id]
+            task['running'] = False
+            task['status'] = '已停止'
+            
+            if self.current_running_task == task_id:
+                self.current_running_task = None
+                
+                # 停止任务时释放所有按下的按键
+                if self.pressed_keys:
+                    self.update_status("任务已停止，正在释放按下的按键...")
+                    self.release_all_pressed_keys()
+            
+            return True
+        return False
+    
+    def reforge_task_worker(self, task_id):
+        """洗练任务工作线程"""
+        try:
+            task = self.reforge_tasks[task_id]
+            task_name = task['name']
+            loop_count = task['loop_count']
+            interval = task['interval']
+            execution_steps = task['execution_steps']
+            
+            self.update_status(f"开始执行洗练任务: {task_name}")
+            
+            # 执行任务循环
+            current_loop = 0
+            while task['running']:
+                current_loop += 1
+                
+                if loop_count > 0:
+                    if current_loop > loop_count:
+                        break
+                    self.update_status(f"========== 第 {current_loop}/{loop_count} 次循环 ==========")
+                else:
+                    self.update_status(f"========== 第 {current_loop} 次循环 (无限) ==========")
+                
+                # 执行步骤序列
+                self.execute_steps_with_loops(execution_steps, task)
+                
+                if not task['running']:
+                    break
+                
+                # 循环间隔
+                if interval > 0:
+                    self.update_status(f"循环间隔等待 {interval} 秒...")
+                    time.sleep(interval)
+                    
+        except Exception as e:
+            self.update_status(f"洗练任务执行出错: {str(e)}")
+        finally:
+            if task_id in self.reforge_tasks:
+                task = self.reforge_tasks[task_id]
+                task['running'] = False
+                task['status'] = '已停止'
+                
+                if self.current_running_task == task_id:
+                    self.current_running_task = None
+                
+                # 任务结束时释放所有按下的按键
+                if self.pressed_keys:
+                    self.update_status("任务执行完成，正在释放按下的按键...")
+                    self.release_all_pressed_keys()
+    
+    def save_reforge_tasks(self):
+        """保存洗练任务到文件"""
+        try:
+            # 准备要保存的数据
+            tasks_data = {
+                'task_counter': self.reforge_task_counter,
+                'tasks': {}
+            }
+            
+            # 转换任务数据为可序列化的格式
+            for task_id, task in self.reforge_tasks.items():
+                tasks_data['tasks'][str(task_id)] = {
+                    'id': task['id'],
+                    'name': task['name'],
+                    'loop_count': task['loop_count'],
+                    'interval': task['interval'],
+                    'status': '已停止',  # 保存时不保存运行状态
+                    'running': False,
+                    'execution_steps': task['execution_steps']
+                }
+            
+            # 写入文件
+            with open("洗练任务.json", "w", encoding="utf-8") as f:
+                json.dump(tasks_data, f, ensure_ascii=False, indent=2)
+                
+        except Exception as e:
+            self.update_status(f"保存洗练任务失败: {str(e)}")
+    
+    def load_reforge_tasks(self):
+        """从文件加载洗练任务"""
+        try:
+            if not os.path.exists("洗练任务.json"):
+                return 0
+                
+            with open("洗练任务.json", "r", encoding="utf-8") as f:
+                tasks_data = json.load(f)
+            
+            # 清空现有任务
+            self.reforge_tasks.clear()
+            
+            # 恢复任务计数器
+            self.reforge_task_counter = tasks_data.get('task_counter', 0)
+            
+            # 加载任务数据
+            for task_id_str, task_data in tasks_data.get('tasks', {}).items():
+                task_id = int(task_id_str)
+                task = {
+                    'id': task_data['id'],
+                    'name': task_data['name'],
+                    'loop_count': task_data['loop_count'],
+                    'interval': task_data['interval'],
+                    'status': '已停止',  # 启动时所有任务都是停止状态
+                    'running': False,
+                    'execution_steps': task_data['execution_steps']
+                }
+                
+                self.reforge_tasks[task_id] = task
+            
+            return len(self.reforge_tasks)
+            
+        except Exception as e:
+            self.update_status(f"加载洗练任务失败: {str(e)}")
+            return 0
+    
+    # =========================== 任务执行相关 ===========================
+    
+    def execute_step(self, step_type, params):
+        """执行任务步骤"""
+        try:
+            if step_type == "mouse_move":
+                # 鼠标移动
+                if params['type'] == 'coordinate':
+                    poe_x, poe_y = params['x'], params['y']
+                    # 将POE坐标转换为屏幕坐标
+                    screen_x, screen_y = self.window_manager.poe_to_screen_coordinates(poe_x, poe_y)
+                    
+                    if screen_x is not None and screen_y is not None:
+                        pyautogui.moveTo(screen_x, screen_y)
+                        self.update_status(f"   ✓ 鼠标移动到POE坐标 ({poe_x}, {poe_y}) -> 屏幕坐标 ({screen_x}, {screen_y})")
+                    else:
+                        self.update_status(f"   ⚠ 警告：POE坐标 ({poe_x}, {poe_y}) 无效或POE窗口未找到")
+                elif params['type'] == 'item':
+                    item_name = params['item_name']
+                    if item_name in self.item_coordinates:
+                        poe_x, poe_y = self.item_coordinates[item_name]
+                        # 将POE坐标转换为屏幕坐标
+                        screen_x, screen_y = self.window_manager.poe_to_screen_coordinates(poe_x, poe_y)
+                        
+                        if screen_x is not None and screen_y is not None:
+                            pyautogui.moveTo(screen_x, screen_y)
+                            self.update_status(f"   ✓ 鼠标移动到物品 {item_name} POE坐标 ({poe_x}, {poe_y}) -> 屏幕坐标 ({screen_x}, {screen_y})")
+                        else:
+                            self.update_status(f"   ⚠ 警告：物品 {item_name} POE坐标 ({poe_x}, {poe_y}) 无效或POE窗口未找到")
+                    else:
+                        self.update_status(f"   ⚠ 警告：物品 {item_name} 坐标未设置")
+                        
+            elif step_type == "delay":
+                # 延迟
+                delay_ms = params['delay_ms']
+                time.sleep(delay_ms / 1000.0)
+                self.update_status(f"   ✓ 延迟 {delay_ms} 毫秒")
+                
+            elif step_type == "click":
+                # 点击
+                click_type = params['click_type']
+                if click_type == "左键点击":
+                    pyautogui.click()
+                    self.update_status(f"   ✓ 执行左键点击")
+                elif click_type == "右键点击":
+                    pyautogui.rightClick()
+                    self.update_status(f"   ✓ 执行右键点击")
+                    
+            elif step_type == "keyboard":
+                # 键盘操作
+                action = params['action']
+                key = params['key']
+                
+                if action == "press":
+                    # 完整按键（按下+松开）
+                    pyautogui.press(key)
+                    self.update_status(f"   ✓ 按键 {key.upper()}")
+                elif action == "keydown":
+                    # 按下并保持
+                    pyautogui.keyDown(key)
+                    self.pressed_keys.add(key.lower())  # 记录按下的按键
+                    self.update_status(f"   ✓ 按下 {key.upper()}")
+                elif action == "keyup":
+                    # 松开按键
+                    pyautogui.keyUp(key)
+                    self.pressed_keys.discard(key.lower())  # 移除松开的按键
+                    self.update_status(f"   ✓ 松开 {key.upper()}")
+                    
+            elif step_type == "reforge_item":
+                # 洗物品流程：循环检查物品直到符合条件
+                self.update_status(f"   → 开始洗物品流程...")        
+                # 获取物品信息：按住CTRL+ALT，按C，松开CTRL+ALT，读取剪切板
+                # 按住 CTRL 和 ALT
+                pyautogui.keyDown('ctrl')
+                pyautogui.keyDown('alt')
+                
+                # 按 C 键
+                pyautogui.press('c')
+                
+                # 松开 CTRL 和 ALT
+                pyautogui.keyUp('alt')
+                pyautogui.keyUp('ctrl')
+                
+                # 等待 50 毫秒
+                time.sleep(0.05)
+                
+                # 读取剪切板内容
+                try:
+                    clipboard_data = pyperclip.paste()
+                    if clipboard_data:       
+                        # 解析物品数据，传入洗物品的词缀条件进行对比
+                        reforge_criteria = {
+                            'include_affixes': params.get('include_affixes', []),
+                            'exclude_affixes': params.get('exclude_affixes', [])
+                        }
+                        item_info = self.data_parser.parse_item_data(clipboard_data, reforge_criteria)
+                        
+                        # 检查对比结果
+                        if item_info and 'comparison_result' in item_info:
+                            comparison_result = item_info['comparison_result']
+                            if comparison_result.get('overall_match', False):
+                                include_count = len(comparison_result.get('include_results', []))
+                                exclude_count = len(comparison_result.get('exclude_results', []))
+                                self.update_status(f"   ✓ 地图符合洗练条件！(包含:{include_count}个 排除:{exclude_count}个)")
+                                return True  # 符合条件，完成当前步骤
+                            else:
+                                include_met = comparison_result.get('meet_include_criteria', True)
+                                exclude_met = comparison_result.get('meet_exclude_criteria', True)
+                                status_msg = f"包含条件:{'✓' if include_met else '✗'} 排除条件:{'✓' if exclude_met else '✗'}"
+                                self.update_status(f"   → 地图不符合条件 ({status_msg})")
+
+                        else:
+                            self.update_status(f"   ⚠ 未获得有效的物品解析结果")
+
+                    else:
+                        self.update_status(f"   ⚠ 剪切板为空，未获取到物品信息")
+                            
+                except ImportError:
+                    self.update_status(f"   ✗ 缺少pyperclip模块，无法读取剪切板")
+                except Exception as e:
+                    self.update_status(f"   ✗ 读取剪切板失败: {str(e)}")
+                         
+            else:
+                self.update_status(f"   ⚠ 未知步骤类型: {step_type}")
+                
+        except Exception as e:
+            self.update_status(f"   ✗ 步骤执行失败: {str(e)}")
+        
+        return False  # 默认返回False，表示正常执行
+    
+    def release_all_pressed_keys(self):
+        """释放所有当前按下的按键"""
+        if self.pressed_keys:
+            self.update_status(f"   → 正在释放按下的按键: {', '.join(key.upper() for key in self.pressed_keys)}")
+            for key in list(self.pressed_keys):  # 使用list()复制，避免在迭代时修改set
+                try:
+                    pyautogui.keyUp(key)
+                    self.update_status(f"   ✓ 自动松开 {key.upper()}")
+                except Exception as e:
+                    self.update_status(f"   ⚠ 松开 {key.upper()} 失败: {str(e)}")
+            self.pressed_keys.clear()
+        else:
+            self.update_status(f"   ✓ 没有需要释放的按键")
+    
+    def execute_steps_with_loops(self, execution_steps, task):
+        """执行步骤序列，支持内部循环"""
+        total_steps = len(execution_steps)
+        step_index = 0
+        loop_stack = []  # 循环栈，用于处理嵌套循环
+        
+        while step_index < len(execution_steps):
+            if not task['running']:  # 检查任务是否被停止
+                break         
+            step_info = execution_steps[step_index]
+            step_num = step_info['step']
+            step_type = step_info['type']
+            params = step_info['params']
+            description = step_info['description']
+            
+            self.update_status(f"【步骤{step_num}/{total_steps}】{description}")
+            
+            if step_type == 'loop_start':
+                # 开始循环
+                loop_count = params.get('loop_count', 1)
+                interval = params.get('interval', 0.0)
+                
+                # 查找对应的loop_end
+                loop_end_index = self.find_matching_loop_end(execution_steps, step_index)
+                if loop_end_index == -1:
+                    self.update_status(f"   ⚠ 警告：未找到匹配的'停止循环'，跳过此循环")
+                    step_index += 1
+                    continue
+                
+                # 将循环信息推入栈
+                loop_info = {
+                    'start_index': step_index,
+                    'end_index': loop_end_index,
+                    'current_count': 0,
+                    'max_count': loop_count,
+                    'interval': interval,
+                    'is_infinite': loop_count == 0
+                }
+                loop_stack.append(loop_info)
+                
+                # 如果是无限循环或者还有次数，执行循环体
+                if loop_info['is_infinite'] or loop_info['current_count'] < loop_info['max_count']:
+                    loop_info['current_count'] += 1
+                    count_desc = f"第{loop_info['current_count']}次" if not loop_info['is_infinite'] else f"第{loop_info['current_count']}次(∞)"
+                    self.update_status(f"   → 开始循环 {count_desc}")
+                    step_index += 1  # 跳到循环体内第一个步骤
+                else:
+                    # 循环次数已满，跳过整个循环
+                    loop_stack.pop()
+                    step_index = loop_end_index + 1
+                    
+            elif step_type == 'loop_end':
+                # 停止循环
+                if not loop_stack:
+                    self.update_status(f"   ⚠ 警告：找到'停止循环'但没有对应的'开始循环'")
+                    step_index += 1
+                    continue
+                
+                loop_info = loop_stack[-1]
+                
+                # 检查是否需要继续循环
+                if loop_info['is_infinite'] or loop_info['current_count'] < loop_info['max_count']:
+                    # 等待循环间隔
+                    if loop_info['interval'] > 0:
+                        self.update_status(f"   → 循环间隔等待 {loop_info['interval']}秒...")
+                        time.sleep(loop_info['interval'])
+                    
+                    # 继续下一次循环
+                    loop_info['current_count'] += 1
+                    count_desc = f"第{loop_info['current_count']}次" if not loop_info['is_infinite'] else f"第{loop_info['current_count']}次(∞)"
+                    self.update_status(f"   → 开始循环 {count_desc}")
+                    step_index = loop_info['start_index'] + 1  # 跳回循环体开始
+                else:
+                    # 循环结束
+                    self.update_status(f"   ✓ 循环完成 (共{loop_info['current_count']}次)")
+                    loop_stack.pop()
+                    step_index += 1
+                    
+            else:
+                # 普通步骤，直接执行
+                result = self.execute_step(step_type, params)
+                if result is True:
+                    # 如果execute_step返回True，跳出当前循环
+                    if loop_stack:
+                        # 有活动循环，跳出当前循环
+                        loop_info = loop_stack[-1]
+                        self.update_status(f"   ✓ 条件满足，跳出循环")
+                        loop_stack.pop()
+                        step_index = loop_info['end_index'] + 1
+                    else:
+                        # 没有循环，正常继续
+                        task['running'] = False
+                        break
+                else:
+                    step_index += 1
+        
+        # 任务执行结束，释放所有按下的按键
+        if self.pressed_keys:
+            self.update_status("任务执行完成，正在释放按下的按键...")
+            self.release_all_pressed_keys()
+    
+    def find_matching_loop_end(self, execution_steps, loop_start_index):
+        """查找与loop_start匹配的loop_end索引"""
+        nested_level = 0
+        for i in range(loop_start_index + 1, len(execution_steps)):
+            if execution_steps[i]['type'] == 'loop_start':
+                nested_level += 1
+            elif execution_steps[i]['type'] == 'loop_end':
+                if nested_level == 0:
+                    return i
+                nested_level -= 1
+        return -1  # 未找到匹配的loop_end

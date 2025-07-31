@@ -1,0 +1,264 @@
+# -*- coding: utf-8 -*-
+"""
+窗口管理模块
+负责Windows API相关功能，包括窗口查找、坐标转换等
+"""
+import ctypes
+from ctypes import wintypes
+import psutil
+import tkinter as tk
+
+
+class WindowManager:
+    """窗口管理器类，处理Windows API相关功能"""
+    
+    def __init__(self, target_process_name="PathOfExile_x64.exe"):
+        self.target_process_name = target_process_name
+        self.poe_hwnd = None
+        self.poe_rect = None
+        self._poe_check_counter = 0
+        
+    def find_poe_window(self):
+        """查找POE窗口"""
+        try:
+            found_hwnd = None
+            
+            # 首先通过进程名查找
+            for proc in psutil.process_iter(['pid', 'name']):
+                try:
+                    if proc.info['name'] == self.target_process_name:
+                        pid = proc.info['pid']
+                        
+                        # 定义枚举窗口的回调函数
+                        def enum_windows_callback(hwnd, lParam):
+                            nonlocal found_hwnd
+                            try:
+                                # 获取窗口对应的进程ID
+                                window_pid = wintypes.DWORD()
+                                ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(window_pid))
+                                
+                                if window_pid.value == pid:
+                                    # 检查窗口是否可见
+                                    if ctypes.windll.user32.IsWindowVisible(hwnd):
+                                        # 获取窗口标题长度
+                                        title_length = ctypes.windll.user32.GetWindowTextLengthW(hwnd)
+                                        if title_length > 0:
+                                            found_hwnd = hwnd
+                                            return False  # 停止枚举
+                            except:
+                                pass
+                            return True
+                        
+                        # 枚举所有窗口找到对应进程的窗口
+                        enum_func = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+                        ctypes.windll.user32.EnumWindows(enum_func(enum_windows_callback), 0)
+                        
+                        if found_hwnd:
+                            self.poe_hwnd = found_hwnd
+                            return True
+                
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    continue
+            
+            self.poe_hwnd = None
+            return False
+            
+        except Exception as e:
+            print(f"find_poe_window error: {e}")  # 调试用
+            self.poe_hwnd = None
+            return False
+    
+    def get_window_rect(self, hwnd):
+        """获取窗口位置和大小"""
+        try:
+            rect = wintypes.RECT()
+            ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(rect))
+            return (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
+        except Exception:
+            return None
+    
+    def get_client_rect(self, hwnd):
+        """获取窗口客户区位置和大小"""
+        try:
+            # 获取客户区矩形（相对于窗口）
+            client_rect = wintypes.RECT()
+            ctypes.windll.user32.GetClientRect(hwnd, ctypes.byref(client_rect))
+            
+            # 将客户区左上角转换为屏幕坐标
+            client_point = wintypes.POINT()
+            client_point.x = 0
+            client_point.y = 0
+            ctypes.windll.user32.ClientToScreen(hwnd, ctypes.byref(client_point))
+            
+            return (
+                client_point.x,  # 客户区左上角X坐标（屏幕坐标）
+                client_point.y,  # 客户区左上角Y坐标（屏幕坐标）
+                client_rect.right - client_rect.left,  # 客户区宽度
+                client_rect.bottom - client_rect.top   # 客户区高度
+            )
+        except Exception:
+            return None
+    
+    def update_poe_coordinates(self, screen_x, screen_y, poe_coord_var):
+        """更新POE窗口相对坐标"""
+        # 每10次更新检查一次窗口句柄（减少性能开销）
+        self._poe_check_counter += 1
+        
+        # 每1秒检查一次窗口状态
+        if self._poe_check_counter >= 10 or not self.poe_hwnd:
+            self._poe_check_counter = 0
+            if not self.find_poe_window():
+                poe_coord_var.set("X: -, Y: - (未找到POE)")
+                return
+        
+        # 获取窗口客户区位置
+        if self.poe_hwnd:
+            client_rect = self.get_client_rect(self.poe_hwnd)
+            if client_rect:
+                client_x, client_y, client_width, client_height = client_rect
+                
+                # 计算相对于客户区的坐标
+                relative_x = screen_x - client_x
+                relative_y = screen_y - client_y
+                
+                # 检查鼠标是否在客户区内
+                if 0 <= relative_x <= client_width and 0 <= relative_y <= client_height:
+                    poe_coord_var.set(f"X: {relative_x}, Y: {relative_y}")
+                else:
+                    poe_coord_var.set(f"X: {relative_x}, Y: {relative_y} (客户区外)")
+            else:
+                poe_coord_var.set("X: -, Y: - (客户区错误)")
+        else:
+            poe_coord_var.set("X: -, Y: - (未找到POE)")
+    
+    def poe_to_screen_coordinates(self, poe_x, poe_y):
+        """将POE相对坐标转换为屏幕绝对坐标"""
+        if not self.poe_hwnd:
+            # 没有找到POE窗口，尝试查找
+            if not self.find_poe_window():
+                return None, None
+        
+        # 获取窗口客户区位置
+        client_rect = self.get_client_rect(self.poe_hwnd)
+        if not client_rect:
+            return None, None
+            
+        client_x, client_y, client_width, client_height = client_rect
+        
+        # 检查坐标是否在客户区范围内
+        if 0 <= poe_x <= client_width and 0 <= poe_y <= client_height:
+            screen_x = client_x + poe_x
+            screen_y = client_y + poe_y
+            return screen_x, screen_y
+        else:
+            # 坐标超出客户区范围，返回None表示无效
+            return None, None
+    
+    def print_all_processes(self, text_widget):
+        """打印所有进程信息"""
+        try:
+            text_widget.delete(1.0, tk.END)
+            text_widget.insert(tk.END, "正在获取所有进程信息...\n\n")
+            text_widget.update()
+            
+            processes_info = []
+            
+            for proc in psutil.process_iter(['pid', 'name', 'memory_info', 'cpu_percent']):
+                try:
+                    info = proc.info
+                    processes_info.append({
+                        'pid': info['pid'],
+                        'name': info['name'],
+                        'memory': info['memory_info'].rss / 1024 / 1024 if info['memory_info'] else 0,  # MB
+                        'cpu': info['cpu_percent'] if info['cpu_percent'] is not None else 0
+                    })
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    continue
+            
+            # 按内存使用量排序
+            processes_info.sort(key=lambda x: x['memory'], reverse=True)
+            
+            text_widget.delete(1.0, tk.END)
+            text_widget.insert(tk.END, f"找到 {len(processes_info)} 个进程:\n")
+            text_widget.insert(tk.END, "-" * 80 + "\n")
+            text_widget.insert(tk.END, f"{'PID':<8} {'进程名':<30} {'内存(MB)':<12} {'CPU%':<8}\n")
+            text_widget.insert(tk.END, "-" * 80 + "\n")
+            
+            for proc in processes_info:
+                line = f"{proc['pid']:<8} {proc['name']:<30} {proc['memory']:<12.1f} {proc['cpu']:<8.1f}\n"
+                text_widget.insert(tk.END, line)
+                
+                # 高亮显示包含POE相关的进程
+                if 'poe' in proc['name'].lower() or 'pathofexile' in proc['name'].lower():
+                    # 获取当前行的位置
+                    current_line = text_widget.index(tk.INSERT).split('.')[0]
+                    line_start = f"{current_line}.0"
+                    line_end = f"{current_line}.end"
+                    text_widget.tag_add("highlight", line_start, line_end)
+                    text_widget.tag_config("highlight", background="yellow")
+            
+            text_widget.insert(tk.END, "\n注意: 黄色高亮显示的是可能与POE相关的进程")
+            
+        except Exception as e:
+            text_widget.delete(1.0, tk.END)
+            text_widget.insert(tk.END, f"获取进程信息失败: {str(e)}")
+    
+    def debug_find_poe(self, text_widget):
+        """调试查找POE进程"""
+        try:
+            text_widget.delete(1.0, tk.END)
+            text_widget.insert(tk.END, f"正在查找进程: {self.target_process_name}\n\n")
+            
+            found_processes = []
+            
+            # 查找所有相关进程
+            for proc in psutil.process_iter(['pid', 'name', 'exe', 'cmdline']):
+                try:
+                    info = proc.info
+                    if (self.target_process_name.lower() in info['name'].lower() or 
+                        'pathofexile' in info['name'].lower() or
+                        'poe' in info['name'].lower()):
+                        
+                        found_processes.append({
+                            'pid': info['pid'],
+                            'name': info['name'],
+                            'exe': info['exe'] if info['exe'] else 'N/A'
+                        })
+                
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    continue
+            
+            if found_processes:
+                text_widget.insert(tk.END, f"找到 {len(found_processes)} 个相关进程:\n")
+                text_widget.insert(tk.END, "-" * 80 + "\n")
+                
+                for proc in found_processes:
+                    text_widget.insert(tk.END, f"PID: {proc['pid']}\n")
+                    text_widget.insert(tk.END, f"名称: {proc['name']}\n")
+                    text_widget.insert(tk.END, f"路径: {proc['exe']}\n")
+                    text_widget.insert(tk.END, "-" * 40 + "\n")
+                
+                # 尝试查找窗口
+                if self.find_poe_window():
+                    text_widget.insert(tk.END, f"\n✓ 成功找到POE窗口: {self.poe_hwnd}\n")
+                    
+                    # 获取窗口信息
+                    window_rect = self.get_window_rect(self.poe_hwnd)
+                    client_rect = self.get_client_rect(self.poe_hwnd)
+                    
+                    if window_rect:
+                        text_widget.insert(tk.END, f"窗口位置: ({window_rect[0]}, {window_rect[1]})\n")
+                        text_widget.insert(tk.END, f"窗口大小: {window_rect[2]} x {window_rect[3]}\n")
+                    
+                    if client_rect:
+                        text_widget.insert(tk.END, f"客户区位置: ({client_rect[0]}, {client_rect[1]})\n")
+                        text_widget.insert(tk.END, f"客户区大小: {client_rect[2]} x {client_rect[3]}\n")
+                else:
+                    text_widget.insert(tk.END, "\n✗ 找到进程但未找到窗口\n")
+            else:
+                text_widget.insert(tk.END, "未找到相关进程\n")
+                text_widget.insert(tk.END, f"请确保 {self.target_process_name} 正在运行\n")
+            
+        except Exception as e:
+            text_widget.delete(1.0, tk.END)
+            text_widget.insert(tk.END, f"调试查找失败: {str(e)}")

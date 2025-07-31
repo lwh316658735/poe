@@ -216,7 +216,7 @@
           "type": "reforge_item",
           "params": {
             "include_affixes": [
-              "更多通货 >= 170"
+              "更多通货 >= 50"
             ],
             "exclude_affixes": [
               "玩家身上的增益效果消"

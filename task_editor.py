@@ -1,0 +1,933 @@
+# -*- coding: utf-8 -*-
+"""
+任务编辑器模块
+负责洗练任务的创建和编辑界面
+"""
+import tkinter as tk
+from tkinter import ttk, messagebox
+
+
+class TaskEditor:
+    """任务编辑器类，负责任务的创建和编辑界面"""
+    
+    def __init__(self, parent, task_manager, update_status_callback):
+        self.parent = parent
+        self.task_manager = task_manager
+        self.update_status = update_status_callback
+        
+        # 编辑相关变量
+        self.edit_window = None
+        self.current_edit_task = None
+        self.execution_steps = []
+        self.step_counter = 0
+        
+    def open_task_create_window(self):
+        """打开任务创建窗口"""
+        # 创建简单的任务创建对话框
+        dialog = tk.Toplevel(self.parent)
+        dialog.title("创建洗练任务")
+        dialog.geometry("400x300")
+        dialog.transient(self.parent)
+        dialog.grab_set()
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = (dialog.winfo_screenwidth() // 2) - (400 // 2)
+        y = (dialog.winfo_screenheight() // 2) - (300 // 2)
+        dialog.geometry(f"400x300+{x}+{y}")
+        
+        # 主框架
+        main_frame = ttk.Frame(dialog, padding="20")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 任务名称
+        ttk.Label(main_frame, text="任务名称:").grid(row=0, column=0, sticky=tk.W, padx=(0, 10), pady=(0, 10))
+        task_name_var = tk.StringVar()
+        task_name_entry = ttk.Entry(main_frame, textvariable=task_name_var, width=25)
+        task_name_entry.grid(row=0, column=1, pady=(0, 10))
+        task_name_entry.focus()
+        
+        # 循环次数
+        ttk.Label(main_frame, text="循环次数:").grid(row=1, column=0, sticky=tk.W, padx=(0, 10), pady=(0, 10))
+        loop_count_var = tk.StringVar(value="1")
+        loop_count_spinbox = ttk.Spinbox(main_frame, from_=1, to=9999, textvariable=loop_count_var, width=23)
+        loop_count_spinbox.grid(row=1, column=1, pady=(0, 10))
+        
+        # 间隔时间
+        ttk.Label(main_frame, text="间隔时间(秒):").grid(row=2, column=0, sticky=tk.W, padx=(0, 10), pady=(0, 10))
+        interval_var = tk.StringVar(value="1.0")
+        interval_spinbox = ttk.Spinbox(main_frame, from_=0.1, to=60.0, increment=0.1, textvariable=interval_var, width=23)
+        interval_spinbox.grid(row=2, column=1, pady=(0, 10))
+        
+        # 说明文本
+        info_text = tk.Text(main_frame, height=6, width=50, wrap=tk.WORD)
+        info_text.grid(row=3, column=0, columnspan=2, pady=(10, 20), sticky=(tk.W, tk.E))
+        info_text.insert(tk.END, "创建任务后，双击任务列表中的任务可以编辑具体的执行步骤。\n\n")
+        info_text.insert(tk.END, "执行步骤可以包括:\n• 延迟操作\n• 鼠标移动和点击\n• 键盘操作\n• 循环控制\n• 洗物品操作")
+        info_text.config(state=tk.DISABLED)
+        
+        # 按钮框架
+        button_frame = ttk.Frame(main_frame)
+        button_frame.grid(row=4, column=0, columnspan=2, pady=(10, 0))
+        
+        def create_task():
+            task_name = task_name_var.get().strip()
+            if not task_name:
+                messagebox.showerror("错误", "请输入任务名称")
+                return
+            
+            # 检查名称是否重复
+            for task in self.task_manager.reforge_tasks.values():
+                if task['name'] == task_name:
+                    messagebox.showerror("错误", "任务名称已存在")
+                    return
+            
+            try:
+                loop_count = int(loop_count_var.get())
+                if loop_count < 1:
+                    messagebox.showerror("错误", "循环次数必须大于0")
+                    return
+            except ValueError:
+                messagebox.showerror("错误", "请输入有效的循环次数")
+                return
+            
+            try:
+                interval = float(interval_var.get())
+                if interval < 0.1:
+                    messagebox.showerror("错误", "间隔时间不能小于0.1秒")
+                    return
+            except ValueError:
+                messagebox.showerror("错误", "请输入有效的间隔时间")
+                return
+            
+            # 创建任务
+            task_id = self.task_manager.add_reforge_task(task_name, loop_count, interval, [])
+            self.update_status(f"洗练任务 {task_name} 创建成功")
+            dialog.destroy()
+        
+        ttk.Button(button_frame, text="创建", command=create_task).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+    
+    def open_task_edit_window(self, task_id):
+        """打开任务编辑窗口"""
+        if task_id not in self.task_manager.reforge_tasks:
+            messagebox.showerror("错误", "任务不存在")
+            return
+        
+        # 检查是否已经打开了编辑窗口
+        if self.edit_window:
+            try:
+                if self.edit_window.winfo_exists():
+                    self.edit_window.lift()  # 将窗口置于前台
+                    return
+            except tk.TclError:
+                # 窗口已被销毁，继续创建新窗口
+                pass
+        
+        self.current_edit_task = self.task_manager.reforge_tasks[task_id]
+        
+        # 创建新的编辑窗口
+        self.edit_window = tk.Toplevel(self.parent)
+        self.edit_window.title(f"编辑任务 - {self.current_edit_task['name']}")
+        self.edit_window.geometry("1280x800")
+        self.edit_window.transient(self.parent)
+        self.edit_window.grab_set()
+        
+        # 居中显示窗口
+        self.edit_window.update_idletasks()
+        x = (self.edit_window.winfo_screenwidth() // 2) - (1280 // 2)
+        y = (self.edit_window.winfo_screenheight() // 2) - (800 // 2)
+        self.edit_window.geometry(f"1280x800+{x}+{y}")
+        
+        # 创建编辑窗口内容
+        self.create_edit_window_content()
+    
+    def create_edit_window_content(self):
+        """创建编辑窗口内容"""
+        # 主框架
+        main_frame = ttk.Frame(self.edit_window, padding="10")
+        main_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        
+        # 配置网格权重
+        self.edit_window.columnconfigure(0, weight=1)
+        self.edit_window.rowconfigure(0, weight=1)
+        main_frame.columnconfigure(1, weight=1)
+        main_frame.rowconfigure(1, weight=1)
+        
+        # 左侧功能选择区域
+        function_frame = ttk.LabelFrame(main_frame, text="功能选择", padding="10")
+        function_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(0, 10), rowspan=2)
+        
+        # 功能按钮
+        ttk.Button(function_frame, text="延迟", command=lambda: self.add_function("delay")).grid(row=0, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="鼠标移动", command=lambda: self.add_function("mouse_move")).grid(row=1, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="左键点击", command=lambda: self.add_function("left_click")).grid(row=2, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="右键点击", command=lambda: self.add_function("right_click")).grid(row=3, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="键盘操作", command=lambda: self.add_function("keyboard")).grid(row=4, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="开始循环", command=lambda: self.add_function("loop_start")).grid(row=5, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="停止循环", command=lambda: self.add_function("loop_end")).grid(row=6, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="洗物品", command=lambda: self.add_function("reforge_item")).grid(row=7, column=0, pady=2, sticky=(tk.W, tk.E))
+        
+        function_frame.columnconfigure(0, weight=1)
+        
+        # 右上：任务信息
+        info_frame = ttk.LabelFrame(main_frame, text="任务信息", padding="10")
+        info_frame.grid(row=0, column=1, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        # 任务名称
+        ttk.Label(info_frame, text="任务名称:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
+        self.edit_task_name_var = tk.StringVar(value=self.current_edit_task['name'])
+        ttk.Entry(info_frame, textvariable=self.edit_task_name_var, width=20).grid(row=0, column=1, padx=(0, 20))
+        
+        # 循环次数
+        ttk.Label(info_frame, text="循环次数:").grid(row=0, column=2, sticky=tk.W, padx=(0, 5))
+        self.edit_loop_count_var = tk.StringVar(value=str(self.current_edit_task['loop_count']))
+        ttk.Spinbox(info_frame, from_=1, to=9999, textvariable=self.edit_loop_count_var, width=10).grid(row=0, column=3, padx=(0, 20))
+        
+        # 间隔时间
+        ttk.Label(info_frame, text="间隔时间(秒):").grid(row=0, column=4, sticky=tk.W, padx=(0, 5))
+        self.edit_interval_var = tk.StringVar(value=str(self.current_edit_task['interval']))
+        ttk.Spinbox(info_frame, from_=0.1, to=60.0, increment=0.1, textvariable=self.edit_interval_var, width=10).grid(row=0, column=5)
+        
+        # 右下：执行列表
+        exec_frame = ttk.LabelFrame(main_frame, text="执行列表", padding="10")
+        exec_frame.grid(row=1, column=1, sticky=(tk.W, tk.E, tk.N, tk.S))
+        exec_frame.columnconfigure(0, weight=1)
+        exec_frame.rowconfigure(0, weight=1)
+        
+        # 创建Treeview显示执行列表
+        exec_columns = ('步骤', '功能', '参数', '描述')
+        self.exec_tree = ttk.Treeview(exec_frame, columns=exec_columns, show='headings', height=15)
+        
+        # 设置列标题和宽度
+        self.exec_tree.heading('步骤', text='步骤')
+        self.exec_tree.heading('功能', text='功能')
+        self.exec_tree.heading('参数', text='参数')
+        self.exec_tree.heading('描述', text='描述')
+        
+        self.exec_tree.column('步骤', width=60)
+        self.exec_tree.column('功能', width=100)
+        self.exec_tree.column('参数', width=200)
+        self.exec_tree.column('描述', width=300)
+        
+        self.exec_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        
+        # 绑定双击编辑事件
+        self.exec_tree.bind('<Double-1>', self.edit_execution_step)
+        
+        # 滚动条
+        exec_scrollbar = ttk.Scrollbar(exec_frame, orient=tk.VERTICAL, command=self.exec_tree.yview)
+        exec_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        self.exec_tree.configure(yscrollcommand=exec_scrollbar.set)
+        
+        # 底部按钮区域
+        button_frame = ttk.Frame(main_frame)
+        button_frame.grid(row=2, column=0, columnspan=2, pady=(10, 0))
+        
+        ttk.Button(button_frame, text="删除选中", command=self.delete_selected_function).grid(row=0, column=0, padx=5)
+        ttk.Button(button_frame, text="清空列表", command=self.clear_function_list).grid(row=0, column=1, padx=5)
+        ttk.Button(button_frame, text="上移", command=self.move_function_up).grid(row=0, column=2, padx=5)
+        ttk.Button(button_frame, text="下移", command=self.move_function_down).grid(row=0, column=3, padx=5)
+        ttk.Button(button_frame, text="批量修改延迟", command=self.batch_edit_delays).grid(row=0, column=4, padx=5)
+        ttk.Button(button_frame, text="保存任务", command=self.save_current_task).grid(row=0, column=5, padx=20)
+        ttk.Button(button_frame, text="关闭", command=self.edit_window.destroy).grid(row=0, column=6, padx=5)
+        
+        # 初始化执行步骤列表
+        self.execution_steps = self.current_edit_task.get('execution_steps', []).copy()
+        self.step_counter = len(self.execution_steps)
+        
+        # 加载现有的执行步骤
+        self.refresh_execution_list()
+    
+    def add_function(self, function_type):
+        """添加功能到执行列表"""
+        self.step_counter += 1
+        
+        if function_type == "delay":
+            # 延迟功能
+            delay_ms = 100  # 默认延迟
+            step = {
+                'step': self.step_counter,
+                'type': 'delay',
+                'params': {'delay_ms': delay_ms},
+                'description': f'延迟 {delay_ms} 毫秒'
+            }
+            
+        elif function_type == "mouse_move":
+            # 鼠标移动功能
+            dialog = self.create_mouse_move_dialog()
+            if dialog is None:
+                self.step_counter -= 1
+                return
+            step = dialog
+            
+        elif function_type == "left_click":
+            # 左键点击
+            step = {
+                'step': self.step_counter,
+                'type': 'click',
+                'params': {'click_type': '左键点击'},
+                'description': '左键点击'
+            }
+            
+        elif function_type == "right_click":
+            # 右键点击
+            step = {
+                'step': self.step_counter,
+                'type': 'click',
+                'params': {'click_type': '右键点击'},
+                'description': '右键点击'
+            }
+            
+        elif function_type == "keyboard":
+            # 键盘操作
+            dialog = self.create_keyboard_dialog()
+            if dialog is None:
+                self.step_counter -= 1
+                return
+            step = dialog
+            
+        elif function_type == "loop_start":
+            # 开始循环
+            dialog = self.create_loop_start_dialog()
+            if dialog is None:
+                self.step_counter -= 1
+                return
+            step = dialog
+            
+        elif function_type == "loop_end":
+            # 停止循环
+            step = {
+                'step': self.step_counter,
+                'type': 'loop_end',
+                'params': {},
+                'description': '停止循环'
+            }
+            
+        elif function_type == "reforge_item":
+            # 洗物品
+            dialog = self.create_reforge_dialog()
+            if dialog is None:
+                self.step_counter -= 1
+                return
+            step = dialog
+            
+        else:
+            self.step_counter -= 1
+            return
+        
+        self.execution_steps.append(step)
+        self.refresh_execution_list()
+        self.update_status(f"已添加功能: {step['description']}")
+    
+    def create_mouse_move_dialog(self):
+        """创建鼠标移动对话框"""
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title("鼠标移动设置")
+        dialog.geometry("400x250")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 125
+        dialog.geometry(f"400x250+{x}+{y}")
+        
+        main_frame = ttk.Frame(dialog, padding="20")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 移动类型选择
+        ttk.Label(main_frame, text="移动类型:").grid(row=0, column=0, sticky=tk.W, pady=(0, 10))
+        move_type_var = tk.StringVar(value="item")
+        ttk.Radiobutton(main_frame, text="移动到物品", variable=move_type_var, value="item").grid(row=1, column=0, sticky=tk.W)
+        ttk.Radiobutton(main_frame, text="移动到坐标", variable=move_type_var, value="coordinate").grid(row=2, column=0, sticky=tk.W, pady=(5, 10))
+        
+        # 物品名称输入
+        ttk.Label(main_frame, text="物品名称:").grid(row=3, column=0, sticky=tk.W, pady=(0, 5))
+        item_name_var = tk.StringVar()
+        item_combobox = ttk.Combobox(main_frame, textvariable=item_name_var, width=25)
+        item_combobox['values'] = list(self.task_manager.item_coordinates.keys())
+        item_combobox.grid(row=3, column=1, pady=(0, 5))
+        
+        # 坐标输入
+        ttk.Label(main_frame, text="X坐标:").grid(row=4, column=0, sticky=tk.W, pady=(0, 5))
+        x_var = tk.StringVar(value="0")
+        ttk.Entry(main_frame, textvariable=x_var, width=10).grid(row=4, column=1, sticky=tk.W, pady=(0, 5))
+        
+        ttk.Label(main_frame, text="Y坐标:").grid(row=5, column=0, sticky=tk.W, pady=(0, 10))
+        y_var = tk.StringVar(value="0")
+        ttk.Entry(main_frame, textvariable=y_var, width=10).grid(row=5, column=1, sticky=tk.W, pady=(0, 10))
+        
+        result = [None]
+        
+        def confirm():
+            move_type = move_type_var.get()
+            if move_type == "item":
+                item_name = item_name_var.get().strip()
+                if not item_name:
+                    messagebox.showerror("错误", "请选择物品名称")
+                    return
+                
+                result[0] = {
+                    'step': self.step_counter,
+                    'type': 'mouse_move',
+                    'params': {'type': 'item', 'item_name': item_name},
+                    'description': f'移动鼠标到物品 {item_name}'
+                }
+            else:
+                try:
+                    x = int(x_var.get())
+                    y = int(y_var.get())
+                    result[0] = {
+                        'step': self.step_counter,
+                        'type': 'mouse_move',
+                        'params': {'type': 'coordinate', 'x': x, 'y': y},
+                        'description': f'移动鼠标到坐标 ({x}, {y})'
+                    }
+                except ValueError:
+                    messagebox.showerror("错误", "请输入有效的坐标")
+                    return
+            
+            dialog.destroy()
+        
+        button_frame = ttk.Frame(main_frame)
+        button_frame.grid(row=6, column=0, columnspan=2, pady=(10, 0))
+        
+        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+        
+        dialog.wait_window()
+        return result[0]
+    
+    def create_keyboard_dialog(self):
+        """创建键盘操作对话框"""
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title("键盘操作设置")
+        dialog.geometry("400x200")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 100
+        dialog.geometry(f"400x200+{x}+{y}")
+        
+        main_frame = ttk.Frame(dialog, padding="20")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 操作类型
+        ttk.Label(main_frame, text="操作类型:").grid(row=0, column=0, sticky=tk.W, pady=(0, 10))
+        action_var = tk.StringVar(value="press")
+        ttk.Combobox(main_frame, textvariable=action_var, values=["press", "keydown", "keyup"], 
+                     state="readonly", width=15).grid(row=0, column=1, pady=(0, 10))
+        
+        # 按键
+        ttk.Label(main_frame, text="按键:").grid(row=1, column=0, sticky=tk.W, pady=(0, 10))
+        key_var = tk.StringVar()
+        ttk.Entry(main_frame, textvariable=key_var, width=15).grid(row=1, column=1, pady=(0, 10))
+        
+        result = [None]
+        
+        def confirm():
+            action = action_var.get()
+            key = key_var.get().strip().lower()
+            if not key:
+                messagebox.showerror("错误", "请输入按键")
+                return
+            
+            action_desc = {"press": "按键", "keydown": "按下", "keyup": "松开"}
+            result[0] = {
+                'step': self.step_counter,
+                'type': 'keyboard',
+                'params': {'action': action, 'key': key},
+                'description': f'{action_desc[action]} {key.upper()}'
+            }
+            dialog.destroy()
+        
+        button_frame = ttk.Frame(main_frame)
+        button_frame.grid(row=2, column=0, columnspan=2, pady=(10, 0))
+        
+        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+        
+        dialog.wait_window()
+        return result[0]
+    
+    def create_loop_start_dialog(self):
+        """创建循环开始对话框"""
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title("循环设置")
+        dialog.geometry("400x200")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 100
+        dialog.geometry(f"400x200+{x}+{y}")
+        
+        main_frame = ttk.Frame(dialog, padding="20")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 循环次数
+        ttk.Label(main_frame, text="循环次数:").grid(row=0, column=0, sticky=tk.W, pady=(0, 10))
+        loop_count_var = tk.StringVar(value="1")
+        ttk.Spinbox(main_frame, from_=0, to=9999, textvariable=loop_count_var, width=15).grid(row=0, column=1, pady=(0, 10))
+        
+        # 间隔时间
+        ttk.Label(main_frame, text="间隔时间(秒):").grid(row=1, column=0, sticky=tk.W, pady=(0, 10))
+        interval_var = tk.StringVar(value="0.1")
+        ttk.Spinbox(main_frame, from_=0.0, to=60.0, increment=0.1, textvariable=interval_var, width=15).grid(row=1, column=1, pady=(0, 10))
+        
+        ttk.Label(main_frame, text="(0表示无限循环)", font=("Arial", 8)).grid(row=0, column=2, sticky=tk.W, padx=(10, 0))
+        
+        result = [None]
+        
+        def confirm():
+            try:
+                loop_count = int(loop_count_var.get())
+                interval = float(interval_var.get())
+                
+                count_desc = "无限次" if loop_count == 0 else f"{loop_count}次"
+                result[0] = {
+                    'step': self.step_counter,
+                    'type': 'loop_start',
+                    'params': {'loop_count': loop_count, 'interval': interval},
+                    'description': f'开始循环 ({count_desc}, 间隔:{interval}秒)'
+                }
+                dialog.destroy()
+            except ValueError:
+                messagebox.showerror("错误", "请输入有效的数值")
+        
+        button_frame = ttk.Frame(main_frame)
+        button_frame.grid(row=2, column=0, columnspan=2, pady=(10, 0))
+        
+        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+        
+        dialog.wait_window()
+        return result[0]
+    
+    def create_reforge_dialog(self):
+        """创建洗物品对话框"""
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title("洗物品设置")
+        dialog.geometry("600x400")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 300
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 200
+        dialog.geometry(f"600x400+{x}+{y}")
+        
+        main_frame = ttk.Frame(dialog, padding="20")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 包含词缀
+        ttk.Label(main_frame, text="包含词缀 (一行一个，格式: 词缀名 操作符 数值):").grid(row=0, column=0, sticky=tk.W, pady=(0, 5))
+        include_text = tk.Text(main_frame, height=6, width=60)
+        include_text.grid(row=1, column=0, pady=(0, 10), sticky=(tk.W, tk.E))
+        include_text.insert(tk.END, "更多通货 >= 170")
+        
+        # 排除词缀
+        ttk.Label(main_frame, text="排除词缀 (一行一个):").grid(row=2, column=0, sticky=tk.W, pady=(0, 5))
+        exclude_text = tk.Text(main_frame, height=6, width=60)
+        exclude_text.grid(row=3, column=0, pady=(0, 10), sticky=(tk.W, tk.E))
+        
+        result = [None]
+        
+        def confirm():
+            include_lines = include_text.get("1.0", tk.END).strip().split('\n')
+            exclude_lines = exclude_text.get("1.0", tk.END).strip().split('\n')
+            
+            include_affixes = [line.strip() for line in include_lines if line.strip()]
+            exclude_affixes = [line.strip() for line in exclude_lines if line.strip()]
+            
+            result[0] = {
+                'step': self.step_counter,
+                'type': 'reforge_item',
+                'params': {
+                    'include_affixes': include_affixes,
+                    'exclude_affixes': exclude_affixes
+                },
+                'description': f'洗物品 (包含:{len(include_affixes)} 排除:{len(exclude_affixes)})'
+            }
+            dialog.destroy()
+        
+        button_frame = ttk.Frame(main_frame)
+        button_frame.grid(row=4, column=0, pady=(10, 0))
+        
+        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+        
+        dialog.wait_window()
+        return result[0]
+    
+    def refresh_execution_list(self):
+        """刷新执行列表显示"""
+        # 清空现有项
+        for item in self.exec_tree.get_children():
+            self.exec_tree.delete(item)
+        
+        # 添加所有步骤
+        for step in self.execution_steps:
+            params_str = ""
+            if step['type'] == 'delay':
+                params_str = f"{step['params']['delay_ms']}ms"
+            elif step['type'] == 'mouse_move':
+                if step['params']['type'] == 'coordinate':
+                    params_str = f"({step['params']['x']}, {step['params']['y']})"
+                else:
+                    params_str = step['params']['item_name']
+            elif step['type'] == 'click':
+                params_str = step['params']['click_type']
+            elif step['type'] == 'keyboard':
+                action = step['params']['action']
+                key = step['params']['key']
+                params_str = f"{action}: {key.upper()}"
+            elif step['type'] == 'loop_start':
+                loop_count = step['params']['loop_count']
+                interval = step['params']['interval']
+                count_desc = "无限次" if loop_count == 0 else f"{loop_count}次"
+                params_str = f"{count_desc}, {interval}秒"
+            elif step['type'] == 'loop_end':
+                params_str = ""
+            elif step['type'] == 'reforge_item':
+                include_count = len(step['params'].get('include_affixes', []))
+                exclude_count = len(step['params'].get('exclude_affixes', []))
+                params_str = f"包含:{include_count} 排除:{exclude_count}"
+            
+            self.exec_tree.insert('', 'end', values=(
+                step['step'],
+                step['type'],
+                params_str,
+                step['description']
+            ))
+    
+    def edit_execution_step(self, event):
+        """编辑执行步骤"""
+        selection = self.exec_tree.selection()
+        if not selection:
+            return
+        
+        item = selection[0]
+        step_num = int(self.exec_tree.item(item)['values'][0])
+        
+        # 找到对应的步骤
+        step_index = None
+        for i, step in enumerate(self.execution_steps):
+            if step['step'] == step_num:
+                step_index = i
+                break
+        
+        if step_index is None:
+            return
+        
+        step = self.execution_steps[step_index]
+        
+        # 根据步骤类型打开对应的编辑对话框
+        if step['type'] == 'delay':
+            self.edit_delay_step(step_index)
+    
+    def edit_delay_step(self, step_index):
+        """编辑延迟步骤"""
+        step = self.execution_steps[step_index]
+        
+        # 创建编辑对话框
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title("编辑延迟")
+        dialog.geometry("300x150")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 150
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 75
+        dialog.geometry(f"300x150+{x}+{y}")
+        
+        main_frame = ttk.Frame(dialog, padding="20")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 延迟时间输入
+        ttk.Label(main_frame, text="延迟时间(毫秒):").grid(row=0, column=0, sticky=tk.W, pady=(0, 10))
+        delay_var = tk.StringVar(value=str(step['params']['delay_ms']))
+        delay_entry = ttk.Entry(main_frame, textvariable=delay_var, width=15)
+        delay_entry.grid(row=0, column=1, pady=(0, 10))
+        delay_entry.focus()
+        delay_entry.select_range(0, tk.END)
+        
+        def confirm():
+            try:
+                delay_ms = int(delay_var.get())
+                if delay_ms < 1:
+                    messagebox.showerror("错误", "延迟时间必须大于0")
+                    return
+                
+                # 更新步骤
+                step['params']['delay_ms'] = delay_ms
+                step['description'] = f"延迟 {delay_ms} 毫秒"
+                
+                # 刷新显示
+                self.refresh_execution_list()
+                self.update_status(f"已修改延迟为 {delay_ms} 毫秒")
+                dialog.destroy()
+                
+            except ValueError:
+                messagebox.showerror("错误", "请输入有效的数值")
+        
+        button_frame = ttk.Frame(main_frame)
+        button_frame.grid(row=1, column=0, columnspan=2, pady=(10, 0))
+        
+        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+        
+        # 绑定回车键
+        delay_entry.bind('<Return>', lambda e: confirm())
+    
+    def batch_edit_delays(self):
+        """批量修改所有延迟参数"""
+        # 找到所有delay步骤
+        delay_steps = [step for step in self.execution_steps if step['type'] == 'delay']
+        
+        if not delay_steps:
+            messagebox.showinfo("提示", "当前执行列表中没有延迟步骤")
+            return
+        
+        # 创建批量编辑对话框
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title("批量修改延迟")
+        dialog.geometry("400x300")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 150
+        dialog.geometry(f"400x300+{x}+{y}")
+        
+        # 主框架
+        main_frame = ttk.Frame(dialog, padding="20")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 信息显示
+        info_text = f"找到 {len(delay_steps)} 个延迟步骤"
+        ttk.Label(main_frame, text=info_text, font=("Arial", 10, "bold")).pack(pady=(0, 15))
+        
+        # 操作选择
+        operation_frame = ttk.LabelFrame(main_frame, text="操作类型", padding="10")
+        operation_frame.pack(fill=tk.X, pady=(0, 15))
+        
+        operation_var = tk.StringVar(value="set")
+        ttk.Radiobutton(operation_frame, text="设置为指定值", variable=operation_var, value="set").pack(anchor=tk.W)
+        ttk.Radiobutton(operation_frame, text="增加指定值", variable=operation_var, value="add").pack(anchor=tk.W)
+        ttk.Radiobutton(operation_frame, text="乘以指定倍数", variable=operation_var, value="multiply").pack(anchor=tk.W)
+        
+        # 数值输入
+        value_frame = ttk.Frame(main_frame)
+        value_frame.pack(fill=tk.X, pady=(0, 15))
+        
+        ttk.Label(value_frame, text="数值:").pack(side=tk.LEFT, padx=(0, 10))
+        value_var = tk.StringVar(value="100")
+        value_entry = ttk.Entry(value_frame, textvariable=value_var, width=15)
+        value_entry.pack(side=tk.LEFT, padx=(0, 10))
+        value_entry.focus()
+        
+        # 根据操作类型显示不同的单位
+        unit_label = ttk.Label(value_frame, text="毫秒")
+        unit_label.pack(side=tk.LEFT)
+        
+        def update_unit_label():
+            operation = operation_var.get()
+            if operation == "set":
+                unit_label.config(text="毫秒")
+            elif operation == "add":
+                unit_label.config(text="毫秒")
+            elif operation == "multiply":
+                unit_label.config(text="倍")
+        
+        # 绑定操作类型变化事件
+        operation_var.trace('w', lambda *args: update_unit_label())
+        
+        def confirm():
+            try:
+                operation = operation_var.get()
+                value = float(value_var.get())
+                
+                modified_count = 0
+                for step in delay_steps:
+                    current_delay = step['params']['delay_ms']
+                    
+                    if operation == "set":
+                        new_delay = int(value)
+                    elif operation == "add":
+                        new_delay = current_delay + int(value)
+                    elif operation == "multiply":
+                        new_delay = int(current_delay * value)
+                    
+                    # 确保新延迟不小于1
+                    new_delay = max(1, new_delay)
+                    
+                    # 更新步骤
+                    step['params']['delay_ms'] = new_delay
+                    step['description'] = f"延迟 {new_delay} 毫秒"
+                    modified_count += 1
+                
+                # 刷新执行列表
+                self.refresh_execution_list()
+                
+                # 显示成功信息
+                messagebox.showinfo("成功", f"已修改 {modified_count} 个延迟步骤")
+                dialog.destroy()
+                
+            except ValueError:
+                messagebox.showerror("错误", "请输入有效的数值")
+        
+        button_frame = ttk.Frame(main_frame)
+        button_frame.pack(pady=(10, 0))
+        
+        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+    
+    def delete_selected_function(self):
+        """删除选中的功能"""
+        selection = self.exec_tree.selection()
+        if not selection:
+            messagebox.showwarning("警告", "请先选择要删除的功能")
+            return
+        
+        item = selection[0]
+        step_num = int(self.exec_tree.item(item)['values'][0])
+        
+        # 找到对应的步骤并删除
+        for i, step in enumerate(self.execution_steps):
+            if step['step'] == step_num:
+                del self.execution_steps[i]
+                break
+        
+        # 重新编号
+        for i, step in enumerate(self.execution_steps):
+            step['step'] = i + 1
+        
+        self.step_counter = len(self.execution_steps)
+        self.refresh_execution_list()
+        self.update_status("已删除选中的功能")
+    
+    def clear_function_list(self):
+        """清空功能列表"""
+        if not self.execution_steps:
+            messagebox.showinfo("提示", "执行列表已为空")
+            return
+        
+        if messagebox.askyesno("确认", "确定要清空所有执行步骤吗？"):
+            self.execution_steps.clear()
+            self.step_counter = 0
+            self.refresh_execution_list()
+            self.update_status("已清空执行列表")
+    
+    def move_function_up(self):
+        """上移功能"""
+        selection = self.exec_tree.selection()
+        if not selection:
+            messagebox.showwarning("警告", "请先选择要移动的功能")
+            return
+        
+        item = selection[0]
+        step_num = int(self.exec_tree.item(item)['values'][0])
+        
+        # 找到对应的步骤索引
+        step_index = None
+        for i, step in enumerate(self.execution_steps):
+            if step['step'] == step_num:
+                step_index = i
+                break
+        
+        if step_index is None or step_index == 0:
+            return
+        
+        # 交换位置
+        self.execution_steps[step_index], self.execution_steps[step_index - 1] = \
+            self.execution_steps[step_index - 1], self.execution_steps[step_index]
+        
+        # 重新编号
+        for i, step in enumerate(self.execution_steps):
+            step['step'] = i + 1
+        
+        self.refresh_execution_list()
+    
+    def move_function_down(self):
+        """下移功能"""
+        selection = self.exec_tree.selection()
+        if not selection:
+            messagebox.showwarning("警告", "请先选择要移动的功能")
+            return
+        
+        item = selection[0]
+        step_num = int(self.exec_tree.item(item)['values'][0])
+        
+        # 找到对应的步骤索引
+        step_index = None
+        for i, step in enumerate(self.execution_steps):
+            if step['step'] == step_num:
+                step_index = i
+                break
+        
+        if step_index is None or step_index == len(self.execution_steps) - 1:
+            return
+        
+        # 交换位置
+        self.execution_steps[step_index], self.execution_steps[step_index + 1] = \
+            self.execution_steps[step_index + 1], self.execution_steps[step_index]
+        
+        # 重新编号
+        for i, step in enumerate(self.execution_steps):
+            step['step'] = i + 1
+        
+        self.refresh_execution_list()
+    
+    def save_current_task(self):
+        """保存当前任务"""
+        # 验证任务信息
+        task_name = self.edit_task_name_var.get().strip()
+        if not task_name:
+            messagebox.showerror("错误", "请输入任务名称")
+            return
+        
+        try:
+            loop_count = int(self.edit_loop_count_var.get())
+            if loop_count < 1:
+                messagebox.showerror("错误", "循环次数必须大于0")
+                return
+        except ValueError:
+            messagebox.showerror("错误", "请输入有效的循环次数")
+            return
+        
+        try:
+            interval = float(self.edit_interval_var.get())
+            if interval < 0.1:
+                messagebox.showerror("错误", "间隔时间不能小于0.1秒")
+                return
+        except ValueError:
+            messagebox.showerror("错误", "请输入有效的间隔时间")
+            return
+        
+        # 更新任务数据
+        self.current_edit_task['name'] = task_name
+        self.current_edit_task['loop_count'] = loop_count
+        self.current_edit_task['interval'] = interval
+        self.current_edit_task['execution_steps'] = self.execution_steps.copy()
+        
+        # 保存到文件
+        self.task_manager.save_reforge_tasks()
+        
+        messagebox.showinfo("成功", "任务保存成功")
+        self.update_status(f"任务 {task_name} 保存成功")
+        
+        # 关闭编辑窗口
+        self.edit_window.destroy()

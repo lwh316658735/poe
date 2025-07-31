@@ -1,0 +1,595 @@
+# -*- coding: utf-8 -*-
+"""
+UI组件模块
+负责创建和管理用户界面组件
+"""
+import tkinter as tk
+from tkinter import ttk, messagebox
+import keyboard
+
+
+class UIComponents:
+    """UI组件类，负责创建各种界面组件"""
+    
+    def __init__(self, root, callbacks):
+        self.root = root
+        self.callbacks = callbacks
+        
+        # 快捷键捕获相关
+        self.capturing_hotkey = False
+        self.current_capture_var = None
+        self.current_capture_entry = None
+        self.captured_keys = set()
+        self.capture_hook = None
+        
+        # 创建主界面
+        self.create_main_widgets()
+    
+    def create_main_widgets(self):
+        """创建主要界面组件"""
+        # 创建Tab控件
+        self.notebook = ttk.Notebook(self.root)
+        self.notebook.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=5, pady=5)
+        
+        # 创建各个Tab页面
+        self.create_automation_tab()
+        self.create_reforge_tab()
+        self.create_settings_tab()
+        self.create_debug_tab()
+        
+        # 创建状态栏
+        self.create_status_bar()
+    
+    def create_automation_tab(self):
+        """创建自动化功能Tab页"""
+        automation_frame = ttk.Frame(self.notebook, padding="10")
+        self.notebook.add(automation_frame, text="自动化功能")
+        
+        # 左键连续点击控制
+        left_click_frame = ttk.LabelFrame(automation_frame, text="左键连点(Ctrl+左键)", padding="10")
+        left_click_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        # 左键快捷键设置
+        ttk.Label(left_click_frame, text="快捷键:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
+        self.left_hotkey_var = tk.StringVar(value="f1")
+        self.left_hotkey_entry = ttk.Entry(left_click_frame, textvariable=self.left_hotkey_var, width=10)
+        self.left_hotkey_entry.grid(row=0, column=1, padx=(0, 10))
+        self.left_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.left_hotkey_var, self.left_hotkey_entry))
+        self.left_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
+        self.left_hotkey_entry.bind('<KeyPress>', lambda e: "break")  # 阻止正常键盘输入
+        
+        ttk.Button(left_click_frame, text="设置快捷键", command=self.callbacks['set_left_hotkey']).grid(row=0, column=2, padx=5)
+        
+        # 左键点击间隔设置
+        ttk.Label(left_click_frame, text="点击间隔(毫秒):").grid(row=0, column=3, sticky=tk.W, padx=(10, 5))
+        self.left_click_interval_var = tk.StringVar(value="20")
+        self.left_click_interval_spinbox = ttk.Spinbox(left_click_frame, from_=10, to=5000, increment=10,
+                                                      textvariable=self.left_click_interval_var, width=8)
+        self.left_click_interval_spinbox.grid(row=0, column=4, padx=(0, 10))
+        
+        # 左键状态显示
+        ttk.Label(left_click_frame, text="状态:").grid(row=1, column=0, sticky=tk.W, pady=(10, 0))
+        self.left_hotkey_status_var = tk.StringVar(value="未设置")
+        ttk.Label(left_click_frame, textvariable=self.left_hotkey_status_var, foreground="blue").grid(row=1, column=1, columnspan=2, sticky=tk.W, pady=(10, 0))
+        
+        # 右键连续点击控制
+        right_click_frame = ttk.LabelFrame(automation_frame, text="右键连点", padding="10")
+        right_click_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        # 右键快捷键设置
+        ttk.Label(right_click_frame, text="快捷键:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
+        self.right_hotkey_var = tk.StringVar(value="f2")
+        self.right_hotkey_entry = ttk.Entry(right_click_frame, textvariable=self.right_hotkey_var, width=10)
+        self.right_hotkey_entry.grid(row=0, column=1, padx=(0, 10))
+        self.right_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.right_hotkey_var, self.right_hotkey_entry))
+        self.right_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
+        self.right_hotkey_entry.bind('<KeyPress>', lambda e: "break")
+        
+        ttk.Button(right_click_frame, text="设置快捷键", command=self.callbacks['set_right_hotkey']).grid(row=0, column=2, padx=5)
+        
+        # 右键点击间隔设置
+        ttk.Label(right_click_frame, text="点击间隔(毫秒):").grid(row=0, column=3, sticky=tk.W, padx=(10, 5))
+        self.right_click_interval_var = tk.StringVar(value="20")
+        self.right_click_interval_spinbox = ttk.Spinbox(right_click_frame, from_=10, to=5000, increment=10,
+                                                       textvariable=self.right_click_interval_var, width=8)
+        self.right_click_interval_spinbox.grid(row=0, column=4, padx=(0, 10))
+        
+        # 右键状态显示
+        ttk.Label(right_click_frame, text="状态:").grid(row=1, column=0, sticky=tk.W, pady=(10, 0))
+        self.right_hotkey_status_var = tk.StringVar(value="未设置")
+        ttk.Label(right_click_frame, textvariable=self.right_hotkey_status_var, foreground="blue").grid(row=1, column=1, columnspan=2, sticky=tk.W, pady=(10, 0))
+        
+        # 定时任务控制
+        self.create_task_control(automation_frame)
+        
+        # 配置网格权重
+        automation_frame.columnconfigure(0, weight=1)
+        automation_frame.columnconfigure(1, weight=1)
+    
+    def create_task_control(self, parent):
+        """创建定时任务控制界面"""
+        task_frame = ttk.LabelFrame(parent, text="定时任务", padding="10")
+        task_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10), ipady=5)
+        
+        # 任务创建区域
+        create_frame = ttk.Frame(task_frame)
+        create_frame.grid(row=0, column=0, columnspan=4, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        ttk.Label(create_frame, text="按键:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
+        self.task_key_var = tk.StringVar()
+        self.task_key_entry = ttk.Entry(create_frame, textvariable=self.task_key_var, width=15)
+        self.task_key_entry.grid(row=0, column=1, padx=(0, 10))
+        
+        ttk.Label(create_frame, text="间隔(毫秒):").grid(row=0, column=2, sticky=tk.W, padx=(0, 5))
+        self.task_interval_var = tk.StringVar(value="1000")
+        self.task_interval_entry = ttk.Entry(create_frame, textvariable=self.task_interval_var, width=10)
+        self.task_interval_entry.grid(row=0, column=3, padx=(0, 10))
+        
+        ttk.Label(create_frame, text="默认激活:").grid(row=0, column=4, sticky=tk.W, padx=(0, 5))
+        self.task_active_var = tk.BooleanVar(value=True)
+        self.task_active_check = ttk.Checkbutton(create_frame, variable=self.task_active_var)
+        self.task_active_check.grid(row=0, column=5, padx=(0, 10))
+        
+        ttk.Button(create_frame, text="添加任务", command=self.callbacks['add_task']).grid(row=0, column=6, padx=5)
+        
+        # 任务列表区域
+        list_frame = ttk.Frame(task_frame)
+        list_frame.grid(row=1, column=0, columnspan=4, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 5))
+        
+        # 创建Treeview显示任务列表
+        columns = ('ID', '按键', '间隔', '激活', '状态')
+        self.task_tree = ttk.Treeview(list_frame, columns=columns, show='headings', height=6)
+        
+        # 设置列标题和宽度
+        self.task_tree.heading('ID', text='ID')
+        self.task_tree.heading('按键', text='按键')
+        self.task_tree.heading('间隔', text='间隔(ms)')
+        self.task_tree.heading('激活', text='激活')
+        self.task_tree.heading('状态', text='状态')
+        
+        self.task_tree.column('ID', width=50)
+        self.task_tree.column('按键', width=80)
+        self.task_tree.column('间隔', width=80)
+        self.task_tree.column('激活', width=60)
+        self.task_tree.column('状态', width=80)
+        
+        self.task_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        
+        # 绑定双击事件
+        self.task_tree.bind('<Double-1>', self.callbacks['toggle_task_active_state'])
+        
+        # 滚动条
+        task_scrollbar = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.task_tree.yview)
+        task_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        self.task_tree.configure(yscrollcommand=task_scrollbar.set)
+        
+        # 任务操作按钮
+        button_frame = ttk.Frame(task_frame)
+        button_frame.grid(row=2, column=0, columnspan=4, pady=(5, 0))
+        
+        ttk.Button(button_frame, text="删除选中", command=self.callbacks['delete_selected_task']).grid(row=0, column=0, padx=5)
+        ttk.Button(button_frame, text="清空所有", command=self.callbacks['clear_all_tasks']).grid(row=0, column=1, padx=5)
+        
+        # 快捷键控制区域
+        hotkey_control_frame = ttk.LabelFrame(task_frame, text="快捷键控制", padding="10")
+        hotkey_control_frame.grid(row=3, column=0, columnspan=4, sticky=(tk.W, tk.E), pady=(10, 0))
+        
+        ttk.Label(hotkey_control_frame, text="启动/停止快捷键:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
+        self.task_control_hotkey_var = tk.StringVar()
+        self.task_control_hotkey_entry = ttk.Entry(hotkey_control_frame, textvariable=self.task_control_hotkey_var, width=15)
+        self.task_control_hotkey_entry.grid(row=0, column=1, padx=(0, 10))
+        self.task_control_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.task_control_hotkey_var, self.task_control_hotkey_entry))
+        self.task_control_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
+        self.task_control_hotkey_entry.bind('<KeyPress>', lambda e: "break")
+        
+        ttk.Button(hotkey_control_frame, text="设置快捷键", command=self.callbacks['set_task_control_hotkey']).grid(row=0, column=2, padx=5)
+        
+        # 快捷键状态显示
+        ttk.Label(hotkey_control_frame, text="状态:").grid(row=0, column=3, sticky=tk.W, padx=(10, 5))
+        self.task_control_hotkey_status_var = tk.StringVar(value="未设置")
+        ttk.Label(hotkey_control_frame, textvariable=self.task_control_hotkey_status_var, foreground="blue").grid(row=0, column=4, padx=(0, 10))
+    
+    def create_reforge_tab(self):
+        """创建物品洗练Tab页"""
+        reforge_frame = ttk.Frame(self.notebook, padding="10")
+        self.notebook.add(reforge_frame, text="物品洗练")
+        
+        # 创建子Tab控件
+        self.reforge_notebook = ttk.Notebook(reforge_frame)
+        self.reforge_notebook.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=5, pady=5)
+        
+        # 创建子Tab页面
+        self.create_item_reforge_tab()
+        self.create_currency_settings_tab()
+        
+        # 配置网格权重
+        reforge_frame.columnconfigure(0, weight=1)
+        reforge_frame.rowconfigure(0, weight=1)
+    
+    def create_item_reforge_tab(self):
+        """创建物品洗练子Tab页"""
+        item_frame = ttk.Frame(self.reforge_notebook, padding="10")
+        self.reforge_notebook.add(item_frame, text="洗练任务")
+        
+        # 洗练任务控制区域
+        control_frame = ttk.LabelFrame(item_frame, text="任务控制", padding="10")
+        control_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        # 当前运行任务显示
+        ttk.Label(control_frame, text="当前运行任务:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
+        self.current_running_task_var = tk.StringVar(value="无")
+        ttk.Label(control_frame, textvariable=self.current_running_task_var, foreground="blue").grid(row=0, column=1, padx=(0, 20))
+        
+        ttk.Button(control_frame, text="停止当前任务", command=self.callbacks['stop_current_task']).grid(row=0, column=2, padx=5)
+        
+        # 洗练任务列表区域
+        list_frame = ttk.LabelFrame(item_frame, text="洗练任务列表", padding="10")
+        list_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
+        
+        # 创建Treeview显示任务列表
+        columns = ('任务名称', '循环次数', '间隔', '状态')
+        self.reforge_task_tree = ttk.Treeview(list_frame, columns=columns, show='headings', height=10)
+        
+        # 设置列标题和宽度
+        self.reforge_task_tree.heading('任务名称', text='任务名称')
+        self.reforge_task_tree.heading('循环次数', text='循环次数')
+        self.reforge_task_tree.heading('间隔', text='间隔(秒)')
+        self.reforge_task_tree.heading('状态', text='状态')
+        
+        self.reforge_task_tree.column('任务名称', width=200)
+        self.reforge_task_tree.column('循环次数', width=80)
+        self.reforge_task_tree.column('间隔', width=80)
+        self.reforge_task_tree.column('状态', width=80)
+        
+        self.reforge_task_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        
+        # 绑定双击编辑事件
+        self.reforge_task_tree.bind('<Double-1>', self.callbacks['edit_reforge_task_double_click'])
+        
+        # 滚动条
+        reforge_scrollbar = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.reforge_task_tree.yview)
+        reforge_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        self.reforge_task_tree.configure(yscrollcommand=reforge_scrollbar.set)
+        
+        # 任务操作按钮区域
+        button_frame = ttk.Frame(item_frame)
+        button_frame.grid(row=2, column=0, columnspan=2, pady=(5, 0))
+        
+        ttk.Button(button_frame, text="添加任务", command=self.callbacks['add_reforge_task']).grid(row=0, column=0, padx=5)
+        ttk.Button(button_frame, text="编辑任务", command=self.callbacks['edit_selected_task']).grid(row=0, column=1, padx=5)
+        ttk.Button(button_frame, text="启动选中任务", command=self.callbacks['start_selected_task']).grid(row=0, column=2, padx=5)
+        ttk.Button(button_frame, text="删除选中任务", command=self.callbacks['delete_selected_reforge_task']).grid(row=0, column=3, padx=5)
+        
+        # 洗练任务快捷键控制区域
+        reforge_hotkey_frame = ttk.LabelFrame(item_frame, text="快捷键控制", padding="10")
+        reforge_hotkey_frame.grid(row=3, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(10, 0))
+        
+        ttk.Label(reforge_hotkey_frame, text="启动/停止快捷键:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
+        self.reforge_hotkey_var = tk.StringVar()
+        self.reforge_hotkey_entry = ttk.Entry(reforge_hotkey_frame, textvariable=self.reforge_hotkey_var, width=15)
+        self.reforge_hotkey_entry.grid(row=0, column=1, padx=(0, 10))
+        self.reforge_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.reforge_hotkey_var, self.reforge_hotkey_entry))
+        self.reforge_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
+        self.reforge_hotkey_entry.bind('<KeyPress>', lambda e: "break")
+        
+        ttk.Button(reforge_hotkey_frame, text="设置快捷键", command=self.callbacks['set_reforge_hotkey']).grid(row=0, column=2, padx=5)
+        
+        # 快捷键状态显示
+        ttk.Label(reforge_hotkey_frame, text="状态:").grid(row=0, column=3, sticky=tk.W, padx=(10, 5))
+        self.reforge_hotkey_status_var = tk.StringVar(value="未设置")
+        ttk.Label(reforge_hotkey_frame, textvariable=self.reforge_hotkey_status_var, foreground="blue").grid(row=0, column=4, padx=(0, 10))
+        
+        # 配置网格权重
+        item_frame.columnconfigure(0, weight=1)
+        item_frame.rowconfigure(1, weight=1)
+    
+    def create_currency_settings_tab(self):
+        """创建位置设置子Tab页"""
+        currency_frame = ttk.Frame(self.reforge_notebook, padding="10")
+        self.reforge_notebook.add(currency_frame, text="位置设置")
+        
+        # 物品坐标设置区域
+        coord_frame = ttk.LabelFrame(currency_frame, text="物品坐标设置", padding="10")
+        coord_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        # 物品选择
+        ttk.Label(coord_frame, text="选择物品:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
+        self.item_var = tk.StringVar()
+        self.item_combobox = ttk.Combobox(coord_frame, textvariable=self.item_var, width=15, state="readonly")
+        self.item_combobox.grid(row=0, column=1, padx=(0, 10))
+        self.item_combobox.bind('<<ComboboxSelected>>', self.callbacks['on_item_selected'])
+        
+        # 当前坐标显示
+        ttk.Label(coord_frame, text="当前坐标:").grid(row=0, column=2, sticky=tk.W, padx=(10, 5))
+        self.current_item_coord_var = tk.StringVar(value="X: -, Y: -")
+        ttk.Label(coord_frame, textvariable=self.current_item_coord_var, foreground="blue").grid(row=0, column=3, padx=(0, 10))
+        
+        # 设置坐标按钮
+        ttk.Button(coord_frame, text="获取当前鼠标坐标", command=self.callbacks['set_item_coordinate']).grid(row=0, column=4, padx=5)
+        ttk.Button(coord_frame, text="保存坐标", command=self.callbacks['save_item_coordinates']).grid(row=0, column=5, padx=5)
+        
+        # 快捷键设置区域 - 第二行
+        ttk.Label(coord_frame, text="快捷键:").grid(row=1, column=0, sticky=tk.W, padx=(0, 5), pady=(5, 0))
+        self.coord_hotkey_var = tk.StringVar()
+        self.coord_hotkey_entry = ttk.Entry(coord_frame, textvariable=self.coord_hotkey_var, width=15)
+        self.coord_hotkey_entry.grid(row=1, column=1, padx=(0, 10), pady=(5, 0))
+        self.coord_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.coord_hotkey_var, self.coord_hotkey_entry))
+        self.coord_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
+        self.coord_hotkey_entry.bind('<KeyPress>', lambda e: "break")
+        
+        ttk.Button(coord_frame, text="设置快捷键", command=self.callbacks['set_coord_hotkey']).grid(row=1, column=2, padx=5, pady=(5, 0))
+        
+        # 快捷键状态显示
+        ttk.Label(coord_frame, text="状态:").grid(row=1, column=3, sticky=tk.W, padx=(10, 5), pady=(5, 0))
+        self.coord_hotkey_status_var = tk.StringVar(value="未设置")
+        ttk.Label(coord_frame, textvariable=self.coord_hotkey_status_var, foreground="blue").grid(row=1, column=4, columnspan=2, sticky=tk.W, pady=(5, 0))
+        
+        # 物品列表显示区域
+        list_frame = ttk.LabelFrame(currency_frame, text="物品坐标列表", padding="10")
+        list_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
+        
+        # 创建Treeview显示物品列表
+        columns = ('物品名称', 'X坐标', 'Y坐标')
+        self.item_tree = ttk.Treeview(list_frame, columns=columns, show='headings', height=8)
+        
+        # 设置列标题和宽度
+        self.item_tree.heading('物品名称', text='物品名称')
+        self.item_tree.heading('X坐标', text='X坐标')
+        self.item_tree.heading('Y坐标', text='Y坐标')
+        
+        self.item_tree.column('物品名称', width=200)
+        self.item_tree.column('X坐标', width=100)
+        self.item_tree.column('Y坐标', width=100)
+        
+        self.item_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        
+        # 滚动条
+        item_scrollbar = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.item_tree.yview)
+        item_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        self.item_tree.configure(yscrollcommand=item_scrollbar.set)
+        
+        # 配置网格权重
+        currency_frame.columnconfigure(0, weight=1)
+        currency_frame.rowconfigure(1, weight=1)
+    
+    def create_settings_tab(self):
+        """创建设置Tab页"""
+        settings_frame = ttk.Frame(self.notebook, padding="10")
+        self.notebook.add(settings_frame, text="设置")
+        
+        # 坐标显示区域
+        coord_frame = ttk.LabelFrame(settings_frame, text="鼠标坐标", padding="10")
+        coord_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        ttk.Label(coord_frame, text="屏幕坐标:").grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
+        self.coord_var = tk.StringVar(value="X: -, Y: -")
+        ttk.Label(coord_frame, textvariable=self.coord_var, foreground="blue", font=("Arial", 12)).grid(row=0, column=1, sticky=tk.W)
+        
+        ttk.Label(coord_frame, text="POE坐标:").grid(row=1, column=0, sticky=tk.W, padx=(0, 10))
+        self.poe_coord_var = tk.StringVar(value="X: -, Y: -")
+        ttk.Label(coord_frame, textvariable=self.poe_coord_var, foreground="green", font=("Arial", 12)).grid(row=1, column=1, sticky=tk.W)
+        
+        # 应用设置区域
+        app_frame = ttk.LabelFrame(settings_frame, text="应用设置", padding="10")
+        app_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        ttk.Label(app_frame, text="程序状态:").grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
+        self.app_status_var = tk.StringVar(value="已就绪")
+        ttk.Label(app_frame, textvariable=self.app_status_var, foreground="green").grid(row=0, column=1, sticky=tk.W)
+        
+        # 配置网格权重
+        settings_frame.columnconfigure(0, weight=1)
+    
+    def create_debug_tab(self):
+        """创建调试工具Tab页"""
+        debug_frame = ttk.Frame(self.notebook, padding="10")
+        self.notebook.add(debug_frame, text="调试工具")
+        
+        # 进程调试工具
+        process_frame = ttk.LabelFrame(debug_frame, text="进程调试工具", padding="10")
+        process_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        ttk.Button(process_frame, text="打印所有进程", command=self.callbacks['print_all_processes']).grid(row=0, column=0, padx=5)
+        ttk.Button(process_frame, text="查找POE进程", command=self.callbacks['debug_find_poe']).grid(row=0, column=1, padx=5)
+        
+        # 调试信息显示区域
+        info_frame = ttk.LabelFrame(debug_frame, text="调试信息", padding="10")
+        info_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
+        
+        # 创建文本框显示调试信息
+        self.debug_text = tk.Text(info_frame, width=80, height=15, wrap=tk.WORD)
+        debug_scrollbar = ttk.Scrollbar(info_frame, orient=tk.VERTICAL, command=self.debug_text.yview)
+        self.debug_text.configure(yscrollcommand=debug_scrollbar.set)
+        
+        self.debug_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        debug_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        
+        info_frame.columnconfigure(0, weight=1)
+        info_frame.rowconfigure(0, weight=1)
+        
+        debug_frame.columnconfigure(0, weight=1)
+        debug_frame.rowconfigure(1, weight=1)
+    
+    def create_status_bar(self):
+        """创建状态栏"""
+        self.status_frame = ttk.Frame(self.root)
+        self.status_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), padx=5, pady=(0, 5))
+        
+        self.status_var = tk.StringVar(value="程序已启动")
+        status_label = ttk.Label(self.status_frame, textvariable=self.status_var, foreground="blue")
+        status_label.grid(row=0, column=0, sticky=tk.W)
+        
+        # 配置根窗口的网格权重
+        self.root.columnconfigure(0, weight=1)
+        self.root.rowconfigure(0, weight=1)
+    
+    # =========================== 快捷键捕获相关 ===========================
+    
+    def start_hotkey_capture(self, target_var, target_entry):
+        """开始捕获快捷键"""
+        if self.capturing_hotkey:
+            return
+            
+        self.capturing_hotkey = True
+        self.current_capture_var = target_var
+        self.current_capture_entry = target_entry
+        self.captured_keys.clear()
+        
+        # 清空当前输入框内容并禁用输入框
+        target_var.set("按下快捷键...")
+        target_entry.config(state='readonly')
+        
+        # 设置键盘监听，使用suppress参数阻止事件传播
+        try:
+            self.capture_hook = keyboard.hook(self.on_key_event, suppress=True)
+        except Exception as e:
+            if hasattr(self.callbacks, 'update_status'):
+                self.callbacks['update_status'](f"快捷键捕获启动失败: {str(e)}")
+            self.capturing_hotkey = False
+            target_entry.config(state='normal')
+    
+    def stop_hotkey_capture(self):
+        """停止捕获快捷键"""
+        if not self.capturing_hotkey:
+            return
+            
+        self.capturing_hotkey = False
+        
+        # 移除键盘监听
+        if self.capture_hook:
+            try:
+                keyboard.unhook(self.capture_hook)
+                self.capture_hook = None
+            except:
+                pass
+        
+        # 恢复输入框状态
+        if self.current_capture_entry:
+            self.current_capture_entry.config(state='normal')
+        
+        # 如果没有捕获到按键，恢复原值
+        if not self.captured_keys and self.current_capture_var:
+            self.current_capture_var.set("")
+        
+        self.current_capture_var = None
+        self.current_capture_entry = None
+        self.captured_keys.clear()
+    
+    def on_key_event(self, event):
+        """处理按键事件"""
+        if not self.capturing_hotkey or not self.current_capture_var:
+            return
+        
+        # 只处理按下事件
+        if event.event_type == keyboard.KEY_DOWN:
+            key_name = event.name.lower()
+            
+            # 处理特殊键名映射
+            key_mapping = {
+                'ctrl': 'ctrl',
+                'alt': 'alt', 
+                'shift': 'shift',
+                'cmd': 'cmd',
+                'win': 'win',
+                'windows': 'win',
+                'space': 'space',
+                'enter': 'enter',
+                'tab': 'tab',
+                'backspace': 'backspace',
+                'delete': 'delete',
+                'escape': 'escape',
+                'esc': 'escape'
+            }
+            
+            mapped_key = key_mapping.get(key_name, key_name)
+            
+            # 添加到捕获的按键集合
+            self.captured_keys.add(mapped_key)
+            
+            # 立即更新显示（单键捕获）
+            if len(self.captured_keys) == 1 and mapped_key not in ['ctrl', 'alt', 'shift', 'win', 'cmd']:
+                # 单个普通按键，直接设置并停止捕获
+                self.current_capture_var.set(mapped_key)
+                self.stop_hotkey_capture()
+            elif len(self.captured_keys) >= 2:
+                # 多个按键组合，设置组合键并停止捕获
+                keys = sorted(list(self.captured_keys))
+                if 'ctrl' in keys:
+                    keys.remove('ctrl')
+                    keys.insert(0, 'ctrl')
+                if 'alt' in keys:
+                    keys.remove('alt')
+                    keys.insert(-1 if 'ctrl' in self.captured_keys else 0, 'alt')
+                if 'shift' in keys:
+                    keys.remove('shift')
+                    keys.insert(-1, 'shift')
+                
+                key_combination = '+'.join(keys)
+                self.current_capture_var.set(key_combination)
+                self.stop_hotkey_capture()
+    
+    # =========================== 辅助方法 ===========================
+    
+    def refresh_task_list(self, tasks):
+        """刷新定时任务列表显示"""
+        # 清空现有项
+        for item in self.task_tree.get_children():
+            self.task_tree.delete(item)
+        
+        # 添加所有任务
+        for task_id, task in tasks.items():
+            active_text = "是" if task.get('active', True) else "否"
+            self.task_tree.insert('', 'end', values=(
+                task_id,
+                task['key'],
+                task['interval'],
+                active_text,
+                task['status']
+            ))
+    
+    def refresh_reforge_task_list(self, tasks):
+        """刷新洗练任务列表显示"""
+        # 清空现有项
+        for item in self.reforge_task_tree.get_children():
+            self.reforge_task_tree.delete(item)
+        
+        # 添加所有任务
+        for task_id, task in tasks.items():
+            loop_text = "无限" if task['loop_count'] == 0 else str(task['loop_count'])
+            self.reforge_task_tree.insert('', 'end', values=(
+                task['name'],
+                loop_text,
+                task['interval'],
+                task['status']
+            ))
+    
+    def refresh_item_list(self, items):
+        """刷新物品坐标列表显示"""
+        # 清空现有项
+        for item in self.item_tree.get_children():
+            self.item_tree.delete(item)
+        
+        # 更新下拉框选项
+        item_names = list(items.keys())
+        self.item_combobox['values'] = item_names
+        
+        # 添加所有物品
+        for item_name, (x, y) in items.items():
+            coord_text = f"{x}, {y}" if x > 0 or y > 0 else "未设置"
+            self.item_tree.insert('', 'end', values=(item_name, x, y))
+    
+    def get_selected_task_id(self):
+        """获取选中的定时任务ID"""
+        selection = self.task_tree.selection()
+        if not selection:
+            return None
+        item = selection[0]
+        return int(self.task_tree.item(item)['values'][0])
+    
+    def get_selected_reforge_task_name(self):
+        """获取选中的洗练任务名称"""
+        selection = self.reforge_task_tree.selection()
+        if not selection:
+            return None
+        item = selection[0]
+        return self.reforge_task_tree.item(item)['values'][0]

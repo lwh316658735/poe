@@ -78,7 +78,6 @@ class MouseKeyboardSimulator:
             'delete_selected_reforge_task': self.delete_selected_reforge_task,
             'stop_current_task': self.stop_current_task,
             'on_item_selected': self.on_item_selected,
-            'set_item_coordinate': self.set_item_coordinate,
             'save_item_coordinates': self.save_item_coordinates,
             'set_coord_hotkey': self.set_coord_hotkey,
             'print_all_processes': self.print_all_processes,
@@ -612,47 +611,6 @@ class MouseKeyboardSimulator:
             self.ui.current_item_coord_var.set(f"X: {x}, Y: {y}")
         else:
             self.ui.current_item_coord_var.set("X: -, Y: -")
-    
-    def set_item_coordinate(self):
-        """设置物品坐标"""
-        item_name = self.ui.item_var.get()
-        if not item_name:
-            messagebox.showwarning("警告", "请先选择物品")
-            return
-        
-        try:
-            # 获取当前鼠标位置（POE相对坐标）
-            screen_x, screen_y = pyautogui.position()
-            
-            # 获取POE窗口信息
-            if not self.window_manager.poe_hwnd:
-                if not self.window_manager.find_poe_window():
-                    messagebox.showerror("错误", "未找到POE窗口")
-                    return
-            
-            client_rect = self.window_manager.get_client_rect(self.window_manager.poe_hwnd)
-            if not client_rect:
-                messagebox.showerror("错误", "获取POE窗口客户区失败")
-                return
-            
-            client_x, client_y, client_width, client_height = client_rect
-            
-            # 计算POE相对坐标
-            poe_x = screen_x - client_x
-            poe_y = screen_y - client_y
-            
-            # 检查坐标是否在客户区内
-            if 0 <= poe_x <= client_width and 0 <= poe_y <= client_height:
-                self.task_manager.item_coordinates[item_name] = (poe_x, poe_y)
-                self.ui.current_item_coord_var.set(f"X: {poe_x}, Y: {poe_y}")
-                self.update_status(f"已设置 {item_name} 坐标: ({poe_x}, {poe_y})")
-                self.refresh_all_lists()
-            else:
-                messagebox.showwarning("警告", "鼠标位置不在POE客户区内")
-                
-        except Exception as e:
-            messagebox.showerror("错误", f"设置坐标失败: {str(e)}")
-    
     def save_item_coordinates(self):
         """保存物品坐标到文件"""
         try:

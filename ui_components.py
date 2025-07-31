@@ -293,20 +293,19 @@ class UIComponents:
         coord_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
         
         # 物品选择
-        ttk.Label(coord_frame, text="选择物品:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
+        ttk.Label(coord_frame, text="选择物品:").grid(row=0, column=0, sticky=tk.W, padx=(0, 3))
         self.item_var = tk.StringVar()
-        self.item_combobox = ttk.Combobox(coord_frame, textvariable=self.item_var, width=15, state="readonly")
-        self.item_combobox.grid(row=0, column=1, padx=(0, 10))
+        self.item_combobox = ttk.Combobox(coord_frame, textvariable=self.item_var, width=12, state="readonly")
+        self.item_combobox.grid(row=0, column=1, padx=(0, 5))
         self.item_combobox.bind('<<ComboboxSelected>>', self.callbacks['on_item_selected'])
         
         # 当前坐标显示
-        ttk.Label(coord_frame, text="当前坐标:").grid(row=0, column=2, sticky=tk.W, padx=(10, 5))
+        ttk.Label(coord_frame, text="当前坐标:").grid(row=0, column=2, sticky=tk.W, padx=(5, 0))
         self.current_item_coord_var = tk.StringVar(value="X: -, Y: -")
-        ttk.Label(coord_frame, textvariable=self.current_item_coord_var, foreground="blue").grid(row=0, column=3, padx=(0, 10))
+        ttk.Label(coord_frame, textvariable=self.current_item_coord_var, foreground="blue").grid(row=0, column=3, padx=(0, 0))
         
         # 设置坐标按钮
-        ttk.Button(coord_frame, text="获取当前鼠标坐标", command=self.callbacks['set_item_coordinate']).grid(row=0, column=4, padx=5)
-        ttk.Button(coord_frame, text="保存坐标", command=self.callbacks['save_item_coordinates']).grid(row=0, column=5, padx=5)
+        ttk.Button(coord_frame, text="保存坐标", command=self.callbacks['save_item_coordinates']).grid(row=0, column=4, padx=3)
         
         # 快捷键设置区域 - 第二行
         ttk.Label(coord_frame, text="快捷键:").grid(row=1, column=0, sticky=tk.W, padx=(0, 5), pady=(5, 0))
@@ -532,36 +531,52 @@ class UIComponents:
     
     def refresh_task_list(self, tasks):
         """刷新定时任务列表显示"""
+        # 保存当前选中的任务ID
+        selected_task_id = self.get_selected_task_id()
+        
         # 清空现有项
         for item in self.task_tree.get_children():
             self.task_tree.delete(item)
         
-        # 添加所有任务
+        # 添加所有任务，并恢复选中状态
         for task_id, task in tasks.items():
             active_text = "是" if task.get('active', True) else "否"
-            self.task_tree.insert('', 'end', values=(
+            item_id = self.task_tree.insert('', 'end', values=(
                 task_id,
                 task['key'],
                 task['interval'],
                 active_text,
                 task['status']
             ))
+            
+            # 如果是之前选中的任务，重新选中它
+            if selected_task_id and task_id == selected_task_id:
+                self.task_tree.selection_set(item_id)
+                self.task_tree.focus(item_id)
     
     def refresh_reforge_task_list(self, tasks):
         """刷新洗练任务列表显示"""
+        # 保存当前选中的任务名称
+        selected_task_name = self.get_selected_reforge_task_name()
+        
         # 清空现有项
         for item in self.reforge_task_tree.get_children():
             self.reforge_task_tree.delete(item)
         
-        # 添加所有任务
+        # 添加所有任务，并恢复选中状态
         for task_id, task in tasks.items():
             loop_text = "无限" if task['loop_count'] == 0 else str(task['loop_count'])
-            self.reforge_task_tree.insert('', 'end', values=(
+            item_id = self.reforge_task_tree.insert('', 'end', values=(
                 task['name'],
                 loop_text,
                 task['interval'],
                 task['status']
             ))
+            
+            # 如果是之前选中的任务，重新选中它
+            if selected_task_name and task['name'] == selected_task_name:
+                self.reforge_task_tree.selection_set(item_id)
+                self.reforge_task_tree.focus(item_id)
     
     def refresh_item_list(self, items):
         """刷新物品坐标列表显示"""

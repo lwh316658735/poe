@@ -140,7 +140,7 @@
     "2": {
       "id": 2,
       "name": "点金洗图",
-      "loop_count": 9999,
+      "loop_count": 1,
       "interval": 0.1,
       "status": "已停止",
       "running": false,
@@ -158,9 +158,9 @@
           "step": 2,
           "type": "delay",
           "params": {
-            "delay_ms": 100
+            "delay_ms": 30
           },
-          "description": "延迟 100 毫秒"
+          "description": "延迟 30 毫秒"
         },
         {
           "step": 3,
@@ -174,9 +174,9 @@
           "step": 4,
           "type": "delay",
           "params": {
-            "delay_ms": 100
+            "delay_ms": 30
           },
-          "description": "延迟 100 毫秒"
+          "description": "延迟 30 毫秒"
         },
         {
           "step": 5,
@@ -191,9 +191,9 @@
           "step": 6,
           "type": "delay",
           "params": {
-            "delay_ms": 100
+            "delay_ms": 30
           },
-          "description": "延迟 100 毫秒"
+          "description": "延迟 30 毫秒"
         },
         {
           "step": 7,
@@ -207,9 +207,9 @@
           "step": 8,
           "type": "delay",
           "params": {
-            "delay_ms": 100
+            "delay_ms": 30
           },
-          "description": "延迟 100 毫秒"
+          "description": "延迟 30 毫秒"
         },
         {
           "step": 9,
@@ -228,9 +228,9 @@
           "step": 10,
           "type": "delay",
           "params": {
-            "delay_ms": 100
+            "delay_ms": 30
           },
-          "description": "延迟 100 毫秒"
+          "description": "延迟 30 毫秒"
         },
         {
           "step": 11,
@@ -245,9 +245,9 @@
           "step": 12,
           "type": "delay",
           "params": {
-            "delay_ms": 100
+            "delay_ms": 30
           },
-          "description": "延迟 100 毫秒"
+          "description": "延迟 30 毫秒"
         },
         {
           "step": 13,
@@ -261,9 +261,9 @@
           "step": 14,
           "type": "delay",
           "params": {
-            "delay_ms": 100
+            "delay_ms": 30
           },
-          "description": "延迟 100 毫秒"
+          "description": "延迟 30 毫秒"
         },
         {
           "step": 15,
@@ -278,9 +278,9 @@
           "step": 16,
           "type": "delay",
           "params": {
-            "delay_ms": 100
+            "delay_ms": 30
           },
-          "description": "延迟 100 毫秒"
+          "description": "延迟 30 毫秒"
         },
         {
           "step": 17,

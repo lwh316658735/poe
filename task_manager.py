@@ -52,8 +52,7 @@ class TaskManager:
                                 if len(coords) == 2:
                                     try:
                                         x, y = int(coords[0]), int(coords[1])
-                                        if x > 0 and y > 0:  # 只保存有效坐标
-                                            self.item_coordinates[item_name] = (x, y)
+                                        self.item_coordinates[item_name] = (x, y)
                                     except ValueError:
                                         continue
         except Exception as e:
@@ -528,6 +527,8 @@ class TaskManager:
                     self.update_status(f"   ✓ 松开 {key.upper()}")
                     
             elif step_type == "reforge_item":
+                pyperclip.copy("")
+                time.sleep(0.05)
                 # 洗物品流程：循环检查物品直到符合条件
                 self.update_status(f"   → 开始洗物品流程...")        
                 # 获取物品信息：按住CTRL+ALT，按C，松开CTRL+ALT，读取剪切板

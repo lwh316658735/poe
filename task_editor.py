@@ -128,7 +128,7 @@ class TaskEditor:
             
             # 检查名称是否重复
             for task in self.task_manager.reforge_tasks.values():
-                if task['name'] == task_name:
+                if task.name == task_name:
                     messagebox.showerror("错误", "任务名称已存在")
                     return
             
@@ -195,7 +195,7 @@ class TaskEditor:
         
         # 创建新的编辑窗口
         self.edit_window = tk.Toplevel(self.parent)
-        self.edit_window.title(f"编辑任务 - {self.current_edit_task['name']}")
+        self.edit_window.title(f"编辑任务 - {self.current_edit_task.name}")
         self.edit_window.geometry("1280x800")
         self.edit_window.transient(self.parent)
         self.edit_window.grab_set()
@@ -242,17 +242,17 @@ class TaskEditor:
         
         # 任务名称
         ttk.Label(info_frame, text="任务名称:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
-        self.edit_task_name_var = tk.StringVar(value=self.current_edit_task['name'])
+        self.edit_task_name_var = tk.StringVar(value=self.current_edit_task.name)
         ttk.Entry(info_frame, textvariable=self.edit_task_name_var, width=20).grid(row=0, column=1, padx=(0, 20))
         
         # 循环次数
         ttk.Label(info_frame, text="循环次数:").grid(row=0, column=2, sticky=tk.W, padx=(0, 5))
-        self.edit_loop_count_var = tk.StringVar(value=str(self.current_edit_task['loop_count']))
+        self.edit_loop_count_var = tk.StringVar(value=str(self.current_edit_task.loop_count))
         ttk.Spinbox(info_frame, from_=1, to=9999, textvariable=self.edit_loop_count_var, width=10).grid(row=0, column=3, padx=(0, 20))
         
         # 间隔时间
         ttk.Label(info_frame, text="间隔时间(秒):").grid(row=0, column=4, sticky=tk.W, padx=(0, 5))
-        self.edit_interval_var = tk.StringVar(value=str(self.current_edit_task['interval']))
+        self.edit_interval_var = tk.StringVar(value=str(self.current_edit_task.interval))
         ttk.Spinbox(info_frame, from_=0.1, to=60.0, increment=0.1, textvariable=self.edit_interval_var, width=10).grid(row=0, column=5)
         
         # 右下：执行列表
@@ -302,7 +302,7 @@ class TaskEditor:
         ttk.Button(button_frame, text="关闭", command=self.edit_window.destroy).grid(row=0, column=6, padx=5)
         
         # 初始化执行步骤列表
-        self.execution_steps = self.current_edit_task.get('execution_steps', []).copy()
+        self.execution_steps = self.current_edit_task.execution_steps.copy() if self.current_edit_task.execution_steps else []
         self.step_counter = len(self.execution_steps)
         
         # 加载现有的执行步骤
@@ -1566,10 +1566,10 @@ class TaskEditor:
             return
         
         # 更新任务数据
-        self.current_edit_task['name'] = task_name
-        self.current_edit_task['loop_count'] = loop_count
-        self.current_edit_task['interval'] = interval
-        self.current_edit_task['execution_steps'] = self.execution_steps.copy()
+        self.current_edit_task.name = task_name
+        self.current_edit_task.loop_count = loop_count
+        self.current_edit_task.interval = interval
+        self.current_edit_task.execution_steps = self.execution_steps.copy()
         
         # 保存到文件
         self.task_manager.save_reforge_tasks()

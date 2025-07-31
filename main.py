@@ -403,7 +403,7 @@ class MouseKeyboardSimulator:
         """处理定时任务控制快捷键按下事件"""
         try:
             # 检查当前是否有任务在运行
-            running_tasks = [task for task in self.task_manager.tasks.values() if task['running']]
+            running_tasks = [task for task in self.task_manager.tasks.values() if task.get('running', False)]
             
             if running_tasks:
                 # 有任务在运行，停止所有任务
@@ -439,7 +439,7 @@ class MouseKeyboardSimulator:
         # 找到对应的任务ID - 修复数字任务名称问题
         task_id = None
         for tid, task in self.task_manager.reforge_tasks.items():
-            if str(task['name']) == str(task_name):
+            if str(task.name) == str(task_name):
                 task_id = tid
                 break
         
@@ -456,7 +456,7 @@ class MouseKeyboardSimulator:
         # 找到对应的任务ID - 修复数字任务名称问题
         task_id = None
         for tid, task in self.task_manager.reforge_tasks.items():
-            if str(task['name']) == str(task_name):
+            if str(task.name) == str(task_name):
                 task_id = tid
                 break
         
@@ -478,7 +478,7 @@ class MouseKeyboardSimulator:
         # 找到对应的任务ID - 修复数字任务名称问题
         task_id = None
         for tid, task in self.task_manager.reforge_tasks.items():
-            if str(task['name']) == str(task_name):
+            if str(task.name) == str(task_name):
                 task_id = tid
                 break
         
@@ -517,7 +517,7 @@ class MouseKeyboardSimulator:
         # 找到对应的任务ID - 修复数字任务名称问题
         task_id = None
         for tid, task in self.task_manager.reforge_tasks.items():
-            if str(task['name']) == str(task_name):
+            if str(task.name) == str(task_name):
                 task_id = tid
                 break
         
@@ -566,7 +566,7 @@ class MouseKeyboardSimulator:
             # 找到对应的任务ID - 修复数字任务名称问题
             task_id = None
             for tid, task in self.task_manager.reforge_tasks.items():
-                if str(task['name']) == str(task_name):
+                if str(task.name) == str(task_name):
                     task_id = tid
                     break
             

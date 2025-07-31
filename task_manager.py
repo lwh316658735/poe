@@ -356,8 +356,8 @@ class TaskManager:
             task = self.reforge_tasks[task_id]
             
             # 停止任务
-            if task['running']:
-                task['running'] = False
+            if task.is_running:
+                task.is_running = False
                 if self.current_running_task == task_id:
                     self.current_running_task = None
             
@@ -373,15 +373,14 @@ class TaskManager:
             return False
         
         task = self.reforge_tasks[task_id]
-        if task['running']:
+        if task.is_running:
             return False
         
         # 停止当前运行的任务
         if self.current_running_task:
             self.stop_reforge_task(self.current_running_task)
         
-        task['running'] = True
-        task['status'] = '运行中'
+        task.is_running = True
         self.current_running_task = task_id
         
         # 创建并启动线程
@@ -395,8 +394,7 @@ class TaskManager:
         """停止洗练任务"""
         if task_id in self.reforge_tasks:
             task = self.reforge_tasks[task_id]
-            task['running'] = False
-            task['status'] = '已停止'
+            task.is_running = False
             
             if self.current_running_task == task_id:
                 self.current_running_task = None
@@ -413,16 +411,16 @@ class TaskManager:
         """洗练任务工作线程"""
         try:
             task = self.reforge_tasks[task_id]
-            task_name = task['name']
-            loop_count = task['loop_count']
-            interval = task['interval']
-            execution_steps = task['execution_steps']
+            task_name = task.name
+            loop_count = task.loop_count
+            interval = task.interval
+            execution_steps = task.execution_steps
             
             self.update_status(f"开始执行洗练任务: {task_name}")
             
             # 执行任务循环
             current_loop = 0
-            while task['running']:
+            while task.is_running:
                 current_loop += 1
                 
                 if loop_count > 0:
@@ -435,7 +433,7 @@ class TaskManager:
                 # 执行步骤序列
                 self.execute_steps_with_loops(execution_steps, task)
                 
-                if not task['running']:
+                if not task.is_running:
                     break
                 
                 # 循环间隔
@@ -448,8 +446,7 @@ class TaskManager:
         finally:
             if task_id in self.reforge_tasks:
                 task = self.reforge_tasks[task_id]
-                task['running'] = False
-                task['status'] = '已停止'
+                task.is_running = False
                 
                 if self.current_running_task == task_id:
                     self.current_running_task = None
@@ -470,44 +467,31 @@ class TaskManager:
             
             # 转换任务数据为可序列化的格式
             for task_id, task in self.reforge_tasks.items():
-                # 兼容新旧格式
-                if hasattr(task, 'id'):
-                    # 新格式 - ReforgeTask对象
-                    execution_steps = []
-                    for step in task.execution_steps:
-                        if hasattr(step, 'step'):
-                            # ExecutionStep对象转为字典
-                            step_dict = {
-                                'step': step.step,
-                                'type': step.type,
-                                'params': step.params if isinstance(step.params, dict) else step.params.__dict__,
-                                'description': step.description
-                            }
-                        else:
-                            # 已经是字典格式
-                            step_dict = step
-                        execution_steps.append(step_dict)
-                    
-                    tasks_data['tasks'][str(task_id)] = {
-                        'id': task.id,
-                        'name': task.name,
-                        'loop_count': task.loop_count,
-                        'interval': task.interval,
-                        'status': '已停止',  # 保存时不保存运行状态
-                        'running': False,
-                        'execution_steps': execution_steps
-                    }
-                else:
-                    # 旧格式 - 字典
-                    tasks_data['tasks'][str(task_id)] = {
-                        'id': task['id'],
-                        'name': task['name'],
-                        'loop_count': task['loop_count'],
-                        'interval': task['interval'],
-                        'status': '已停止',  # 保存时不保存运行状态
-                        'running': False,
-                        'execution_steps': task['execution_steps']
-                    }
+                # 转换执行步骤为字典格式
+                execution_steps = []
+                for step in task.execution_steps:
+                    if hasattr(step, 'step'):
+                        # ExecutionStep对象转为字典
+                        step_dict = {
+                            'step': step.step,
+                            'type': step.type,
+                            'params': step.params if isinstance(step.params, dict) else step.params.__dict__,
+                            'description': step.description
+                        }
+                    else:
+                        # 已经是字典格式
+                        step_dict = step
+                    execution_steps.append(step_dict)
+                
+                tasks_data['tasks'][str(task_id)] = {
+                    'id': task.id,
+                    'name': task.name,
+                    'loop_count': task.loop_count,
+                    'interval': task.interval,
+                    'status': '已停止',  # 保存时不保存运行状态
+                    'running': False,
+                    'execution_steps': execution_steps
+                }
             
             # 写入文件
             with open("洗练任务.json", "w", encoding="utf-8") as f:
@@ -531,20 +515,30 @@ class TaskManager:
             # 恢复任务计数器
             self.reforge_task_counter = tasks_data.get('task_counter', 0)
             
-            # 加载任务数据 - 保持向后兼容
+            # 加载任务数据 - 使用新格式
             for task_id_str, task_data in tasks_data.get('tasks', {}).items():
                 task_id = task_id_str  # 使用字符串ID
                 
-                # 暂时使用旧格式，逐步迁移到新格式
-                task = {
-                    'id': task_data['id'],
-                    'name': task_data['name'],
-                    'loop_count': task_data['loop_count'],
-                    'interval': task_data['interval'],
-                    'status': '已停止',  # 启动时所有任务都是停止状态
-                    'running': False,
-                    'execution_steps': task_data['execution_steps']
-                }
+                # 转换执行步骤为新格式
+                steps = []
+                for step_data in task_data.get('execution_steps', []):
+                    if isinstance(step_data, dict):
+                        step = ExecutionStep(
+                            step=step_data.get('step', 0),
+                            type=step_data.get('type', ''),
+                            params=step_data.get('params', {}),
+                            description=step_data.get('description', '')
+                        )
+                        steps.append(step)
+                
+                # 创建ReforgeTask对象
+                task = create_reforge_task(
+                    task_id=task_data.get('id', task_id),
+                    name=task_data['name'],
+                    loop_count=task_data['loop_count'],
+                    interval=task_data['interval'],
+                    execution_steps=steps
+                )
                 
                 self.reforge_tasks[task_id] = task
             
@@ -707,11 +701,8 @@ class TaskManager:
         loop_stack = []  # 循环栈，用于处理嵌套循环
         
         while step_index < len(execution_steps):
-            # 兼容新旧格式检查任务运行状态
-            if hasattr(task, 'is_active'):
-                if not task.is_active:  # 新格式
-                    break
-            elif not task.get('running', False):  # 旧格式
+            # 检查任务运行状态
+            if not task.is_running:
                 break
                 
             step_info = execution_steps[step_index]
@@ -804,7 +795,7 @@ class TaskManager:
                         step_index = loop_info['end_index'] + 1
                     else:
                         # 没有循环，正常继续
-                        task['running'] = False
+                        task.is_running = False
                         break
                 else:
                     step_index += 1

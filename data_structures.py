@@ -113,7 +113,8 @@ class ReforgeTask:
     execution_steps: List[ExecutionStep]  # 执行步骤列表
     created_time: Optional[str] = None     # 创建时间
     modified_time: Optional[str] = None    # 修改时间
-    is_active: bool = True                 # 是否激活
+    is_enabled: bool = True                # 是否启用
+    is_running: bool = False               # 是否正在运行
 
 
 @dataclass 
@@ -191,6 +192,58 @@ class ItemInfo:
 
 
 @dataclass
+class ReforgeTaskData:
+    """洗练任务JSON数据结构"""
+    id: int                                    # 任务ID
+    name: str                                  # 任务名称
+    loop_count: int                            # 循环次数
+    interval: float                            # 间隔时间(秒)
+    status: str = "已停止"                     # 任务状态
+    running: bool = False                      # 是否正在运行
+    execution_steps: List[Dict[str, Any]] = None  # 执行步骤列表
+    
+    def __post_init__(self):
+        """初始化后处理"""
+        if self.execution_steps is None:
+            self.execution_steps = []
+
+
+@dataclass
+class ReforgeTasksConfig:
+    """洗练任务配置文件结构"""
+    task_counter: int                          # 任务计数器
+    tasks: Dict[str, ReforgeTaskData] = None   # 任务字典
+    
+    def __post_init__(self):
+        """初始化后处理"""
+        if self.tasks is None:
+            self.tasks = {}
+
+
+@dataclass 
+class TimingTaskData:
+    """定时任务JSON数据结构"""
+    id: int                                    # 任务ID
+    key: str                                   # 按键
+    interval: int                              # 间隔时间(毫秒)
+    active: bool = True                        # 是否激活
+    status: str = "已停止"                     # 任务状态
+    running: bool = False                      # 是否正在运行
+
+
+@dataclass
+class TimingTasksConfig:
+    """定时任务配置文件结构"""
+    task_counter: int                          # 任务计数器
+    tasks: Dict[str, TimingTaskData] = None    # 任务字典
+    
+    def __post_init__(self):
+        """初始化后处理"""
+        if self.tasks is None:
+            self.tasks = {}
+
+
+@dataclass
 class AppSettings:
     """应用设置数据结构"""
     window_geometry: Optional[str] = None    # 窗口几何信息
@@ -204,6 +257,10 @@ class AppSettings:
 TaskDict = Dict[str, ReforgeTask]
 ItemCoordinateDict = Dict[str, ItemCoordinate] 
 TimingTaskDict = Dict[str, TimingTask]
+
+# JSON配置相关类型别名
+ReforgeTaskDataDict = Dict[str, ReforgeTaskData]
+TimingTaskDataDict = Dict[str, TimingTaskData]
 
 
 # 常量定义
@@ -270,6 +327,112 @@ def create_reforge_task(task_id: str, name: str, loop_count: int, interval: floa
 def create_item_info(category: str = None) -> ItemInfo:
     """创建物品信息的工厂函数"""
     return ItemInfo(category=category)
+
+
+def create_reforge_tasks_config(task_counter: int = 0) -> ReforgeTasksConfig:
+    """创建洗练任务配置的工厂函数"""
+    return ReforgeTasksConfig(task_counter=task_counter)
+
+
+def create_timing_tasks_config(task_counter: int = 0) -> TimingTasksConfig:
+    """创建定时任务配置的工厂函数"""
+    return TimingTasksConfig(task_counter=task_counter)
+
+
+def dict_to_reforge_task_data(data: dict) -> ReforgeTaskData:
+    """将字典转换为ReforgeTaskData对象"""
+    return ReforgeTaskData(
+        id=data['id'],
+        name=data['name'],
+        loop_count=data['loop_count'],
+        interval=data['interval'],
+        status=data.get('status', '已停止'),
+        running=data.get('running', False),
+        execution_steps=data.get('execution_steps', [])
+    )
+
+
+def reforge_task_data_to_dict(task: ReforgeTaskData) -> dict:
+    """将ReforgeTaskData对象转换为字典"""
+    return {
+        'id': task.id,
+        'name': task.name,
+        'loop_count': task.loop_count,
+        'interval': task.interval,
+        'status': task.status,
+        'running': task.running,
+        'execution_steps': task.execution_steps
+    }
+
+
+def dict_to_reforge_tasks_config(data: dict) -> ReforgeTasksConfig:
+    """将字典转换为ReforgeTasksConfig对象"""
+    config = ReforgeTasksConfig(task_counter=data.get('task_counter', 0))
+    
+    tasks_data = data.get('tasks', {})
+    for task_id, task_data in tasks_data.items():
+        config.tasks[task_id] = dict_to_reforge_task_data(task_data)
+    
+    return config
+
+
+def reforge_tasks_config_to_dict(config: ReforgeTasksConfig) -> dict:
+    """将ReforgeTasksConfig对象转换为字典"""
+    tasks_dict = {}
+    for task_id, task in config.tasks.items():
+        tasks_dict[task_id] = reforge_task_data_to_dict(task)
+    
+    return {
+        'task_counter': config.task_counter,
+        'tasks': tasks_dict
+    }
+
+
+def dict_to_timing_task_data(data: dict) -> TimingTaskData:
+    """将字典转换为TimingTaskData对象"""
+    return TimingTaskData(
+        id=data['id'],
+        key=data['key'],
+        interval=data['interval'],
+        active=data.get('active', True),
+        status=data.get('status', '已停止'),
+        running=data.get('running', False)
+    )
+
+
+def timing_task_data_to_dict(task: TimingTaskData) -> dict:
+    """将TimingTaskData对象转换为字典"""
+    return {
+        'id': task.id,
+        'key': task.key,
+        'interval': task.interval,
+        'active': task.active,
+        'status': task.status,
+        'running': task.running
+    }
+
+
+def dict_to_timing_tasks_config(data: dict) -> TimingTasksConfig:
+    """将字典转换为TimingTasksConfig对象"""
+    config = TimingTasksConfig(task_counter=data.get('task_counter', 0))
+    
+    tasks_data = data.get('tasks', {})
+    for task_id, task_data in tasks_data.items():
+        config.tasks[task_id] = dict_to_timing_task_data(task_data)
+    
+    return config
+
+
+def timing_tasks_config_to_dict(config: TimingTasksConfig) -> dict:
+    """将TimingTasksConfig对象转换为字典"""
+    tasks_dict = {}
+    for task_id, task in config.tasks.items():
+        tasks_dict[task_id] = timing_task_data_to_dict(task)
+    
+    return {
+        'task_counter': config.task_counter,
+        'tasks': tasks_dict
+    }
 
 
 def validate_execution_step(step_data: dict) -> bool:

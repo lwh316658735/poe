@@ -575,13 +575,13 @@ class UIComponents:
         
         # 添加所有任务，并恢复选中状态
         for task_id, task in tasks.items():
-            active_text = "是" if task.get('active', True) else "否"
+            active_text = "是" if getattr(task, 'active', True) else "否"
             item_id = self.task_tree.insert('', 'end', values=(
                 task_id,
-                task['key'],
-                task['interval'],
+                getattr(task, 'key', ''),
+                getattr(task, 'interval', 0),
                 active_text,
-                task['status']
+                getattr(task, 'status', '已停止')
             ))
             
             # 如果是之前选中的任务，重新选中它
@@ -600,16 +600,18 @@ class UIComponents:
         
         # 添加所有任务，并恢复选中状态
         for task_id, task in tasks.items():
-            loop_text = "无限" if task['loop_count'] == 0 else str(task['loop_count'])
+            loop_text = "无限" if task.loop_count == 0 else str(task.loop_count)
+            # 根据is_running状态显示任务状态
+            status = '运行中' if task.is_running else '已停止'
             item_id = self.reforge_task_tree.insert('', 'end', values=(
-                task['name'],
+                task.name,
                 loop_text,
-                task['interval'],
-                task['status']
+                task.interval,
+                status
             ))
             
-            # 如果是之前选中的任务，重新选中它 - 修复数字任务名称问题
-            if selected_task_name and str(task['name']) == str(selected_task_name):
+            # 如果是之前选中的任务，重新选中它
+            if selected_task_name and str(task.name) == str(selected_task_name):
                 self.reforge_task_tree.selection_set(item_id)
                 self.reforge_task_tree.focus(item_id)
     

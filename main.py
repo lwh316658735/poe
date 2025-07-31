@@ -11,6 +11,10 @@ import time
 import os
 import keyboard
 
+# 设置pyautogui参数以提高点击速度
+pyautogui.FAILSAFE = True
+pyautogui.PAUSE = 0  # 取消自动延时，使用我们自己的间隔控制
+
 # 导入自定义模块
 from data_parser import DataParser
 from window_manager import WindowManager
@@ -278,7 +282,7 @@ class MouseKeyboardSimulator:
     def left_continuous_click_worker(self):
         """左键连续点击工作线程"""
         try:
-            # 按下Ctrl键
+            # 按下Ctrl键并获取间隔
             interval = self.get_left_click_interval()
             pyautogui.keyDown('ctrl')       
             while self.continuous_left_clicking:
@@ -297,9 +301,9 @@ class MouseKeyboardSimulator:
     def right_continuous_click_worker(self):
         """右键连续点击工作线程"""
         try:
+            interval = self.get_right_click_interval()
             while self.continuous_right_clicking:
                 pyautogui.rightClick()
-                interval = self.get_right_click_interval()
                 time.sleep(interval / 1000.0)
         except Exception as e:
             self.update_status(f"右键连点出错: {str(e)}")

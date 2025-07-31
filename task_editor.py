@@ -1143,7 +1143,7 @@ class TaskEditor:
         or_h_scrollbar.grid(row=1, column=0, sticky=(tk.W, tk.E))
         
         # 格式说明
-        format_label = ttk.Label(include_frame, text="格式: 词缀名 操作符 数值 (例: 更多通货 >= 170)", 
+        format_label = ttk.Label(include_frame, text="格式: 词缀名 操作符 数值 (例: 更多通货 >= 170, 物品数量 >= 120, 物品稀有度 >= 80)", 
                                 font=('Microsoft YaHei', 8), foreground='gray')
         format_label.grid(row=2, column=0, columnspan=2, sticky=(tk.W,), pady=(5, 0))
         

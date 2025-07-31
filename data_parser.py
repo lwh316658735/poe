@@ -307,6 +307,28 @@ class DataParser:
         print(f"Regular affixes - AND: {and_satisfied}, OR: {or_satisfied}")
         print(f"Map attributes - AND: {map_and_result}, OR: {map_or_result}")
         
+        # 打印地图特殊属性值（用于调试）
+        if data.get('category') == "地图":
+            map_attrs = []
+            more_maps = self._safe_int(data.get('more_maps', 0))
+            more_scarabs = self._safe_int(data.get('more_scarabs', 0))
+            more_currency = self._safe_int(data.get('more_currency', 0))
+            item_quantity = self._safe_int(data.get('item_quantity', 0))
+            item_rarity = self._safe_int(data.get('item_rarity', 0))
+            
+            if more_maps > 0:
+                map_attrs.append(f"更多地图: {more_maps}%")
+            if more_scarabs > 0:
+                map_attrs.append(f"更多圣甲虫: {more_scarabs}%")
+            if more_currency > 0:
+                map_attrs.append(f"更多通货: {more_currency}%")
+            if item_quantity > 0:
+                map_attrs.append(f"物品数量: {item_quantity}%")
+            if item_rarity > 0:
+                map_attrs.append(f"物品稀有度: {item_rarity}%")
+            if map_attrs:
+                print(f"地图特殊属性: {', '.join(map_attrs)}")
+        
         return result
     
     def _check_regular_affixes(self, data, affixes, condition_type):
@@ -360,11 +382,11 @@ class DataParser:
     
     def _is_map_special_attribute(self, condition):
         """判断是否为地图特殊属性"""
-        map_attributes = ["更多地图", "更多圣甲虫", "更多通货"]
+        map_attributes = ["更多地图", "更多圣甲虫", "更多通货", "物品数量", "物品稀有度"]
         return any(attr in condition for attr in map_attributes)
     
     def _check_map_special_attributes(self, data, and_affixes, or_affixes):
-        """检查地图特殊属性（更多地图、更多圣甲虫、更多通货）"""
+        """检查地图特殊属性（更多地图、更多圣甲虫、更多通货、物品数量、物品稀有度）"""
         if data.get('category') != "地图":
             return True, True
             
@@ -372,7 +394,9 @@ class DataParser:
         map_values = {
             "更多地图": self._safe_int(data.get('more_maps', 0)),
             "更多圣甲虫": self._safe_int(data.get('more_scarabs', 0)),
-            "更多通货": self._safe_int(data.get('more_currency', 0))
+            "更多通货": self._safe_int(data.get('more_currency', 0)),
+            "物品数量": self._safe_int(data.get('item_quantity', 0)),
+            "物品稀有度": self._safe_int(data.get('item_rarity', 0))
         }
         
         # 检查AND条件
@@ -426,6 +450,10 @@ class DataParser:
     
     def _evaluate_condition(self, current_value, operator, target_value):
         """评估条件表达式"""
+        # 确保current_value不是None
+        if current_value is None:
+            return False
+            
         operators = {
             ">": lambda x, y: x > y,
             "<": lambda x, y: x < y,
@@ -437,7 +465,10 @@ class DataParser:
         }
         
         if operator in operators:
-            return operators[operator](current_value, target_value)
+            try:
+                return operators[operator](current_value, target_value)
+            except (TypeError, ValueError):
+                return False
         return False
     
     def _safe_int(self, value):

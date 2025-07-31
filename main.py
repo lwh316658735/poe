@@ -21,6 +21,7 @@ from window_manager import WindowManager
 from task_manager import TaskManager
 from ui_components import UIComponents
 from task_editor import TaskEditor
+from data_structures import ReforgeTask, ExecutionStep
 
 
 class MouseKeyboardSimulator:

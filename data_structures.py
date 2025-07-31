@@ -1,0 +1,293 @@
+# -*- coding: utf-8 -*-
+"""
+数据结构定义模块
+定义了POE自动化工具中使用的所有数据结构和类型定义
+"""
+
+from typing import Dict, List, Any, Optional, Union, Literal
+from dataclasses import dataclass
+from enum import Enum
+
+
+class StepType(Enum):
+    """步骤类型枚举"""
+    DELAY = "delay"
+    MOUSE_MOVE = "mouse_move" 
+    CLICK = "click"
+    KEYBOARD = "keyboard"
+    LOOP_START = "loop_start"
+    LOOP_END = "loop_end"
+    REFORGE_ITEM = "reforge_item"
+
+
+class ClickType(Enum):
+    """点击类型枚举"""
+    LEFT = "左键点击"
+    RIGHT = "右键点击"
+    MIDDLE = "中键点击"
+
+
+class KeyboardAction(Enum):
+    """键盘操作类型枚举"""
+    PRESS = "press"        # 完整按键 (按下+松开)
+    KEY_DOWN = "keydown"   # 按下并保持
+    KEY_UP = "keyup"       # 松开按键
+
+
+class MouseMoveType(Enum):
+    """鼠标移动类型枚举"""
+    ITEM = "item"          # 移动到物品位置
+    COORDINATE = "coordinate"  # 移动到指定坐标
+
+
+@dataclass
+class DelayParams:
+    """延迟参数"""
+    delay_ms: int  # 延迟时间(毫秒)
+
+
+@dataclass
+class MouseMoveParams:
+    """鼠标移动参数"""
+    type: str  # "item" 或 "coordinate"
+    item_name: Optional[str] = None  # 物品名称(当type为item时)
+    x: Optional[int] = None  # X坐标(当type为coordinate时)
+    y: Optional[int] = None  # Y坐标(当type为coordinate时)
+
+
+@dataclass
+class ClickParams:
+    """点击参数"""
+    click_type: str  # "左键点击", "右键点击", "中键点击"
+
+
+@dataclass
+class KeyboardParams:
+    """键盘操作参数"""
+    action: str  # "press", "keydown", "keyup"
+    key: str     # 按键名称
+
+
+@dataclass
+class LoopStartParams:
+    """循环开始参数"""
+    loop_count: int    # 循环次数，0表示无限循环
+    interval: float    # 每次循环间隔时间(秒)
+
+
+@dataclass
+class ReforgeItemParams:
+    """洗物品参数"""
+    include_affixes: List[str]  # 包含词缀列表
+    exclude_affixes: List[str]  # 排除词缀列表
+
+
+# 参数类型联合
+StepParams = Union[
+    DelayParams,
+    MouseMoveParams, 
+    ClickParams,
+    KeyboardParams,
+    LoopStartParams,
+    ReforgeItemParams,
+    Dict[str, Any]  # 兼容现有字典格式
+]
+
+
+@dataclass
+class ExecutionStep:
+    """执行步骤数据结构"""
+    step: int                    # 步骤编号
+    type: str                   # 步骤类型 (StepType的值)
+    params: StepParams          # 步骤参数
+    description: str            # 步骤描述
+
+
+@dataclass
+class ReforgeTask:
+    """洗练任务数据结构"""
+    id: str                         # 任务ID
+    name: str                       # 任务名称  
+    loop_count: int                 # 执行循环次数
+    interval: float                 # 循环间隔时间(秒)
+    execution_steps: List[ExecutionStep]  # 执行步骤列表
+    created_time: Optional[str] = None     # 创建时间
+    modified_time: Optional[str] = None    # 修改时间
+    is_active: bool = True                 # 是否激活
+
+
+@dataclass 
+class ItemCoordinate:
+    """物品坐标数据结构"""
+    x: int          # POE窗口内相对X坐标
+    y: int          # POE窗口内相对Y坐标
+    screen_x: int   # 屏幕绝对X坐标
+    screen_y: int   # 屏幕绝对Y坐标
+
+
+@dataclass
+class TimingTask:
+    """定时任务数据结构"""
+    name: str           # 任务名称
+    hotkey: str         # 快捷键
+    task_type: str      # 任务类型
+    is_active: bool     # 是否激活
+
+
+@dataclass
+class AppSettings:
+    """应用设置数据结构"""
+    window_geometry: Optional[str] = None    # 窗口几何信息
+    poe_window_title: str = "Path of Exile"  # POE窗口标题
+    default_delay: int = 100                 # 默认延迟(毫秒)
+    auto_save: bool = True                   # 自动保存
+    debug_mode: bool = False                 # 调试模式
+
+
+# 类型别名定义
+TaskDict = Dict[str, ReforgeTask]
+ItemCoordinateDict = Dict[str, ItemCoordinate] 
+TimingTaskDict = Dict[str, TimingTask]
+
+
+# 常量定义
+DEFAULT_STEP_TYPES = [
+    "delay",
+    "mouse_move", 
+    "click",
+    "keyboard",
+    "loop_start",
+    "loop_end", 
+    "reforge_item"
+]
+
+DEFAULT_CLICK_TYPES = [
+    "左键点击",
+    "右键点击", 
+    "中键点击"
+]
+
+DEFAULT_KEYBOARD_ACTIONS = [
+    "完整按键 (按下+松开)",
+    "按下并保持",
+    "松开按键"
+]
+
+# 键盘操作显示名称到实际值的映射
+KEYBOARD_ACTION_MAPPING = {
+    "完整按键 (按下+松开)": "press",
+    "按下并保持": "keydown",
+    "松开按键": "keyup"
+}
+
+# 反向映射
+KEYBOARD_ACTION_REVERSE_MAPPING = {
+    v: k for k, v in KEYBOARD_ACTION_MAPPING.items()
+}
+
+
+def create_execution_step(step_num: int, step_type: str, params: dict, description: str) -> ExecutionStep:
+    """创建执行步骤的工厂函数"""
+    return ExecutionStep(
+        step=step_num,
+        type=step_type,
+        params=params,
+        description=description
+    )
+
+
+def create_reforge_task(task_id: str, name: str, loop_count: int, interval: float, 
+                       execution_steps: List[ExecutionStep] = None) -> ReforgeTask:
+    """创建洗练任务的工厂函数"""
+    if execution_steps is None:
+        execution_steps = []
+    
+    return ReforgeTask(
+        id=task_id,
+        name=name,
+        loop_count=loop_count,
+        interval=interval,
+        execution_steps=execution_steps
+    )
+
+
+def validate_execution_step(step_data: dict) -> bool:
+    """验证执行步骤数据的有效性"""
+    required_fields = ['step', 'type', 'params', 'description']
+    
+    # 检查必需字段
+    for field in required_fields:
+        if field not in step_data:
+            return False
+    
+    # 检查步骤类型是否有效
+    if step_data['type'] not in DEFAULT_STEP_TYPES:
+        return False
+    
+    # 根据步骤类型验证参数
+    step_type = step_data['type']
+    params = step_data['params']
+    
+    if step_type == 'delay':
+        return 'delay_ms' in params and isinstance(params['delay_ms'], int)
+    elif step_type == 'mouse_move':
+        return 'type' in params and params['type'] in ['item', 'coordinate']
+    elif step_type == 'click':
+        return 'click_type' in params and params['click_type'] in DEFAULT_CLICK_TYPES
+    elif step_type == 'keyboard':
+        return 'action' in params and 'key' in params
+    elif step_type == 'loop_start':
+        return 'loop_count' in params and 'interval' in params
+    elif step_type == 'reforge_item':
+        return 'include_affixes' in params and 'exclude_affixes' in params
+    
+    return True
+
+
+def validate_reforge_task(task_data: dict) -> bool:
+    """验证洗练任务数据的有效性"""
+    required_fields = ['id', 'name', 'loop_count', 'interval', 'execution_steps']
+    
+    # 检查必需字段
+    for field in required_fields:
+        if field not in task_data:
+            return False
+    
+    # 验证执行步骤
+    for step in task_data['execution_steps']:
+        if not validate_execution_step(step):
+            return False
+    
+    return True
+
+
+# 示例数据结构用法
+if __name__ == "__main__":
+    # 创建示例执行步骤
+    delay_step = create_execution_step(
+        step_num=1,
+        step_type="delay", 
+        params={"delay_ms": 100},
+        description="延迟 100 毫秒"
+    )
+    
+    click_step = create_execution_step(
+        step_num=2,
+        step_type="click",
+        params={"click_type": "左键点击"},
+        description="左键点击"
+    )
+    
+    # 创建示例任务
+    task = create_reforge_task(
+        task_id="task_001",
+        name="示例洗练任务",
+        loop_count=10,
+        interval=1.0,  
+        execution_steps=[delay_step, click_step]
+    )
+    
+    print("示例任务创建成功:")
+    print(f"任务名称: {task.name}")
+    print(f"循环次数: {task.loop_count}")
+    print(f"执行步骤数: {len(task.execution_steps)}")

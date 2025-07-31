@@ -5,6 +5,12 @@
 """
 import tkinter as tk
 from tkinter import ttk, messagebox
+from typing import Dict, List, Optional, Union
+from data_structures import (
+    ExecutionStep, ReforgeTask, StepType, ClickType,
+    create_execution_step, DEFAULT_CLICK_TYPES,
+    KEYBOARD_ACTION_MAPPING, KEYBOARD_ACTION_REVERSE_MAPPING
+)
 
 
 class TaskEditor:
@@ -17,10 +23,10 @@ class TaskEditor:
         self.refresh_callback = refresh_callback
         
         # 编辑相关变量
-        self.edit_window = None
-        self.current_edit_task = None
-        self.execution_steps = []
-        self.step_counter = 0
+        self.edit_window: Optional[tk.Toplevel] = None
+        self.current_edit_task: Optional[Union[ReforgeTask, dict]] = None
+        self.execution_steps: List[Union[ExecutionStep, dict]] = []
+        self.step_counter: int = 0
         
     def open_task_create_window(self):
         """打开任务创建窗口"""
@@ -551,7 +557,7 @@ class TaskEditor:
         
         click_type_var = tk.StringVar(value=current_click_type)
         click_type_combo = ttk.Combobox(main_frame, textvariable=click_type_var, 
-                                       values=["左键点击", "右键点击", "中键点击"],
+                                       values=DEFAULT_CLICK_TYPES,
                                        state="readonly", width=20, font=("Microsoft YaHei", 10))
         click_type_combo.grid(row=1, column=1, sticky=(tk.W, tk.E), padx=(10, 0), pady=(0, 8))
         
@@ -639,15 +645,9 @@ class TaskEditor:
         ttk.Label(main_frame, text="操作类型:", font=("Microsoft YaHei", 10)).grid(
             row=1, column=0, sticky=tk.W, pady=(0, 8))
         
-        # 中文到英文的映射
-        action_display_to_value = {
-            "完整按键 (按下+松开)": "press",
-            "按下并保持": "keydown", 
-            "松开按键": "keyup"
-        }
-        
-        # 英文到中文的映射
-        action_value_to_display = {v: k for k, v in action_display_to_value.items()}
+        # 使用数据结构中定义的映射
+        action_display_to_value = KEYBOARD_ACTION_MAPPING
+        action_value_to_display = KEYBOARD_ACTION_REVERSE_MAPPING
         
         action_var = tk.StringVar(value=action_value_to_display.get(current_action, "完整按键 (按下+松开)"))
         action_combo = ttk.Combobox(main_frame, textvariable=action_var, 

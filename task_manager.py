@@ -10,6 +10,12 @@ import os
 import pyautogui
 import pyperclip
 from tkinter import messagebox
+from typing import Dict, List, Optional
+from data_structures import (
+    ReforgeTask, ExecutionStep, TimingTask, ItemCoordinate,
+    create_reforge_task, create_execution_step,
+    validate_reforge_task, validate_execution_step
+)
 
 
 class TaskManager:
@@ -21,21 +27,21 @@ class TaskManager:
         self.update_status = update_status_callback
         
         # 定时任务相关
-        self.tasks = {}  # 存储所有定时任务
-        self.task_counter = 0  # 任务ID计数器
-        self.running_tasks = {}  # 正在运行的任务
+        self.tasks: Dict[str, TimingTask] = {}  # 存储所有定时任务
+        self.task_counter: int = 0  # 任务ID计数器
+        self.running_tasks: Dict[str, threading.Thread] = {}  # 正在运行的任务
         
         # 洗练任务相关
-        self.reforge_tasks = {}  # 存储洗练任务
-        self.reforge_task_counter = 0
-        self.current_running_task = None
+        self.reforge_tasks: Dict[str, ReforgeTask] = {}  # 存储洗练任务
+        self.reforge_task_counter: int = 0
+        self.current_running_task: Optional[threading.Thread] = None
         
         # 按键状态跟踪
-        self.pressed_keys = set()
+        self.pressed_keys: set = set()
         
         # 物品坐标数据
-        self.item_coordinates = {}
-        self.current_resolution = None  # 当前分辨率
+        self.item_coordinates: Dict[str, ItemCoordinate] = {}
+        self.current_resolution: Optional[tuple] = None  # 当前分辨率
         
     def get_resolution_file_path(self, width=None, height=None):
         """获取基于分辨率的物品坐标文件路径"""
@@ -300,29 +306,45 @@ class TaskManager:
     
     # =========================== 洗练任务管理 ===========================
     
-    def add_reforge_task(self, name, loop_count, interval, execution_steps):
+    def add_reforge_task(self, name: str, loop_count: int, interval: float, execution_steps: List[dict]) -> str:
         """添加洗练任务"""
         if not name.strip():
             raise ValueError("任务名称不能为空")
         
         # 检查名称是否重复
         for task in self.reforge_tasks.values():
-            if task['name'] == name.strip():
-                raise ValueError("任务名称已存在")
+            if hasattr(task, 'name'):
+                if task.name == name.strip():
+                    raise ValueError("任务名称已存在")
+            else:
+                # 兼容旧格式
+                if task.get('name') == name.strip():
+                    raise ValueError("任务名称已存在")
         
         # 创建新任务
         self.reforge_task_counter += 1
-        task_id = self.reforge_task_counter
+        task_id = str(self.reforge_task_counter)
         
-        task = {
-            'id': task_id,
-            'name': name.strip(),
-            'loop_count': loop_count,
-            'interval': interval,
-            'status': '已停止',
-            'running': False,
-            'execution_steps': execution_steps.copy()
-        }
+        # 转换执行步骤为新格式
+        steps = []
+        for step_data in execution_steps:
+            if isinstance(step_data, dict):
+                step = ExecutionStep(
+                    step=step_data.get('step', 0),
+                    type=step_data.get('type', ''),
+                    params=step_data.get('params', {}),
+                    description=step_data.get('description', '')
+                )
+                steps.append(step)
+        
+        # 创建任务对象
+        task = create_reforge_task(
+            task_id=task_id,
+            name=name.strip(),
+            loop_count=loop_count,
+            interval=interval,
+            execution_steps=steps
+        )
         
         self.reforge_tasks[task_id] = task
         self.save_reforge_tasks()
@@ -448,15 +470,44 @@ class TaskManager:
             
             # 转换任务数据为可序列化的格式
             for task_id, task in self.reforge_tasks.items():
-                tasks_data['tasks'][str(task_id)] = {
-                    'id': task['id'],
-                    'name': task['name'],
-                    'loop_count': task['loop_count'],
-                    'interval': task['interval'],
-                    'status': '已停止',  # 保存时不保存运行状态
-                    'running': False,
-                    'execution_steps': task['execution_steps']
-                }
+                # 兼容新旧格式
+                if hasattr(task, 'id'):
+                    # 新格式 - ReforgeTask对象
+                    execution_steps = []
+                    for step in task.execution_steps:
+                        if hasattr(step, 'step'):
+                            # ExecutionStep对象转为字典
+                            step_dict = {
+                                'step': step.step,
+                                'type': step.type,
+                                'params': step.params if isinstance(step.params, dict) else step.params.__dict__,
+                                'description': step.description
+                            }
+                        else:
+                            # 已经是字典格式
+                            step_dict = step
+                        execution_steps.append(step_dict)
+                    
+                    tasks_data['tasks'][str(task_id)] = {
+                        'id': task.id,
+                        'name': task.name,
+                        'loop_count': task.loop_count,
+                        'interval': task.interval,
+                        'status': '已停止',  # 保存时不保存运行状态
+                        'running': False,
+                        'execution_steps': execution_steps
+                    }
+                else:
+                    # 旧格式 - 字典
+                    tasks_data['tasks'][str(task_id)] = {
+                        'id': task['id'],
+                        'name': task['name'],
+                        'loop_count': task['loop_count'],
+                        'interval': task['interval'],
+                        'status': '已停止',  # 保存时不保存运行状态
+                        'running': False,
+                        'execution_steps': task['execution_steps']
+                    }
             
             # 写入文件
             with open("洗练任务.json", "w", encoding="utf-8") as f:
@@ -480,9 +531,11 @@ class TaskManager:
             # 恢复任务计数器
             self.reforge_task_counter = tasks_data.get('task_counter', 0)
             
-            # 加载任务数据
+            # 加载任务数据 - 保持向后兼容
             for task_id_str, task_data in tasks_data.get('tasks', {}).items():
-                task_id = int(task_id_str)
+                task_id = task_id_str  # 使用字符串ID
+                
+                # 暂时使用旧格式，逐步迁移到新格式
                 task = {
                     'id': task_data['id'],
                     'name': task_data['name'],
@@ -654,13 +707,26 @@ class TaskManager:
         loop_stack = []  # 循环栈，用于处理嵌套循环
         
         while step_index < len(execution_steps):
-            if not task['running']:  # 检查任务是否被停止
-                break         
+            # 兼容新旧格式检查任务运行状态
+            if hasattr(task, 'is_active'):
+                if not task.is_active:  # 新格式
+                    break
+            elif not task.get('running', False):  # 旧格式
+                break
+                
             step_info = execution_steps[step_index]
-            step_num = step_info['step']
-            step_type = step_info['type']
-            params = step_info['params']
-            description = step_info['description']
+            
+            # 兼容新旧格式获取步骤信息
+            if hasattr(step_info, 'step'):
+                step_num = step_info.step
+                step_type = step_info.type
+                params = step_info.params
+                description = step_info.description
+            else:
+                step_num = step_info.get('step', step_index + 1)
+                step_type = step_info.get('type', '')
+                params = step_info.get('params', {})
+                description = step_info.get('description', '')
             
             self.update_status(f"【步骤{step_num}/{total_steps}】{description}")
             

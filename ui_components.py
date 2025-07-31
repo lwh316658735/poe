@@ -226,20 +226,21 @@ class UIComponents:
         list_frame = ttk.LabelFrame(item_frame, text="洗练任务列表", padding="10")
         list_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
         
-        # 创建Treeview显示任务列表
+        # 创建Treeview显示任务列表 - 美化设计
         columns = ('任务名称', '循环次数', '间隔', '状态')
-        self.reforge_task_tree = ttk.Treeview(list_frame, columns=columns, show='headings', height=10)
+        self.reforge_task_tree = ttk.Treeview(list_frame, columns=columns, show='headings', height=12)
         
-        # 设置列标题和宽度
-        self.reforge_task_tree.heading('任务名称', text='任务名称')
-        self.reforge_task_tree.heading('循环次数', text='循环次数')
-        self.reforge_task_tree.heading('间隔', text='间隔(秒)')
-        self.reforge_task_tree.heading('状态', text='状态')
+        # 设置美化的列标题和宽度
+        self.reforge_task_tree.heading('任务名称', text='📋 任务名称', anchor='w')
+        self.reforge_task_tree.heading('循环次数', text='🔄 循环次数', anchor='center')
+        self.reforge_task_tree.heading('间隔', text='⏱️ 间隔(秒)', anchor='center')
+        self.reforge_task_tree.heading('状态', text='📊 状态', anchor='center')
         
-        self.reforge_task_tree.column('任务名称', width=200)
-        self.reforge_task_tree.column('循环次数', width=80)
-        self.reforge_task_tree.column('间隔', width=80)
-        self.reforge_task_tree.column('状态', width=80)
+        # 优化列宽度分配
+        self.reforge_task_tree.column('任务名称', width=220, minwidth=150)
+        self.reforge_task_tree.column('循环次数', width=100, minwidth=80, anchor='center')
+        self.reforge_task_tree.column('间隔', width=100, minwidth=80, anchor='center')
+        self.reforge_task_tree.column('状态', width=100, minwidth=80, anchor='center')
         
         self.reforge_task_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
@@ -251,33 +252,55 @@ class UIComponents:
         reforge_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
         self.reforge_task_tree.configure(yscrollcommand=reforge_scrollbar.set)
         
-        # 任务操作按钮区域
-        button_frame = ttk.Frame(item_frame)
-        button_frame.grid(row=2, column=0, columnspan=2, pady=(5, 0))
+        # 任务操作按钮区域 - 美化布局
+        button_frame = ttk.LabelFrame(item_frame, text="任务操作", padding="10")
+        button_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(10, 0))
         
-        ttk.Button(button_frame, text="添加任务", command=self.callbacks['add_reforge_task']).grid(row=0, column=0, padx=5)
-        ttk.Button(button_frame, text="编辑任务", command=self.callbacks['edit_selected_task']).grid(row=0, column=1, padx=5)
-        ttk.Button(button_frame, text="启动选中任务", command=self.callbacks['start_selected_task']).grid(row=0, column=2, padx=5)
-        ttk.Button(button_frame, text="删除选中任务", command=self.callbacks['delete_selected_reforge_task']).grid(row=0, column=3, padx=5)
+        # 创建两行按钮布局，更美观
+        # 第一行：基本操作
+        ttk.Button(button_frame, text="➕ 添加任务", command=self.callbacks['add_reforge_task'], 
+                  width=15).grid(row=0, column=0, padx=8, pady=5, sticky=tk.W+tk.E)
+        ttk.Button(button_frame, text="✏️ 编辑任务", command=self.callbacks['edit_selected_task'], 
+                  width=15).grid(row=0, column=1, padx=8, pady=5, sticky=tk.W+tk.E)
         
-        # 洗练任务快捷键控制区域
-        reforge_hotkey_frame = ttk.LabelFrame(item_frame, text="快捷键控制", padding="10")
+        # 第二行：运行控制
+        ttk.Button(button_frame, text="▶️ 启动选中任务", command=self.callbacks['start_selected_task'], 
+                  width=15).grid(row=1, column=0, padx=8, pady=5, sticky=tk.W+tk.E)
+        ttk.Button(button_frame, text="🗑️ 删除选中任务", command=self.callbacks['delete_selected_reforge_task'], 
+                  width=15).grid(row=1, column=1, padx=8, pady=5, sticky=tk.W+tk.E)
+        
+        # 配置列权重让按钮均匀分布
+        button_frame.columnconfigure(0, weight=1)
+        button_frame.columnconfigure(1, weight=1)
+        
+        # 洗练任务快捷键控制区域 - 美化布局
+        reforge_hotkey_frame = ttk.LabelFrame(item_frame, text="⌨️ 快捷键控制", padding="15")
         reforge_hotkey_frame.grid(row=3, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(10, 0))
         
-        ttk.Label(reforge_hotkey_frame, text="启动/停止快捷键:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
+        # 使用网格布局让控件更整齐
+        ttk.Label(reforge_hotkey_frame, text="启动/停止快捷键:", font=("Microsoft YaHei", 10)).grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
         self.reforge_hotkey_var = tk.StringVar()
-        self.reforge_hotkey_entry = ttk.Entry(reforge_hotkey_frame, textvariable=self.reforge_hotkey_var, width=15)
-        self.reforge_hotkey_entry.grid(row=0, column=1, padx=(0, 10))
+        self.reforge_hotkey_entry = ttk.Entry(reforge_hotkey_frame, textvariable=self.reforge_hotkey_var, 
+                                            width=18, font=("Arial", 10))
+        self.reforge_hotkey_entry.grid(row=0, column=1, padx=(0, 15))
         self.reforge_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.reforge_hotkey_var, self.reforge_hotkey_entry))
         self.reforge_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
         self.reforge_hotkey_entry.bind('<KeyPress>', lambda e: "break")
         
-        ttk.Button(reforge_hotkey_frame, text="设置快捷键", command=self.callbacks['set_reforge_hotkey']).grid(row=0, column=2, padx=5)
+        ttk.Button(reforge_hotkey_frame, text="🔧 设置快捷键", command=self.callbacks['set_reforge_hotkey'], 
+                  width=12).grid(row=0, column=2, padx=(0, 15))
         
-        # 快捷键状态显示
-        ttk.Label(reforge_hotkey_frame, text="状态:").grid(row=0, column=3, sticky=tk.W, padx=(10, 5))
+        # 状态显示 - 美化
+        status_frame = ttk.Frame(reforge_hotkey_frame)
+        status_frame.grid(row=0, column=3, sticky=tk.W)
+        
+        ttk.Label(status_frame, text="状态:", font=("Microsoft YaHei", 9)).pack(side=tk.LEFT, padx=(0, 5))
         self.reforge_hotkey_status_var = tk.StringVar(value="未设置")
-        ttk.Label(reforge_hotkey_frame, textvariable=self.reforge_hotkey_status_var, foreground="blue").grid(row=0, column=4, padx=(0, 10))
+        ttk.Label(status_frame, textvariable=self.reforge_hotkey_status_var, 
+                 foreground="green", font=("Microsoft YaHei", 9, "bold")).pack(side=tk.LEFT)
+        
+        # 配置列权重
+        reforge_hotkey_frame.columnconfigure(1, weight=1)
         
         # 配置网格权重
         item_frame.columnconfigure(0, weight=1)
@@ -565,8 +588,8 @@ class UIComponents:
                 task['status']
             ))
             
-            # 如果是之前选中的任务，重新选中它
-            if selected_task_name and task['name'] == selected_task_name:
+            # 如果是之前选中的任务，重新选中它 - 修复数字任务名称问题
+            if selected_task_name and str(task['name']) == str(selected_task_name):
                 self.reforge_task_tree.selection_set(item_id)
                 self.reforge_task_tree.focus(item_id)
     

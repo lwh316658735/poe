@@ -91,7 +91,7 @@ class MouseKeyboardSimulator:
         self.ui = UIComponents(root, self.ui_callbacks)
         
         # 创建任务编辑器
-        self.task_editor = TaskEditor(root, self.task_manager, self.update_status)
+        self.task_editor = TaskEditor(root, self.task_manager, self.update_status, self.refresh_all_lists)
         
         # 启动坐标更新
         self.start_coordinate_update()
@@ -432,10 +432,10 @@ class MouseKeyboardSimulator:
             messagebox.showwarning("警告", "请先选择要编辑的任务")
             return
         
-        # 找到对应的任务ID
+        # 找到对应的任务ID - 修复数字任务名称问题
         task_id = None
         for tid, task in self.task_manager.reforge_tasks.items():
-            if task['name'] == task_name:
+            if str(task['name']) == str(task_name):
                 task_id = tid
                 break
         
@@ -449,10 +449,10 @@ class MouseKeyboardSimulator:
             messagebox.showwarning("警告", "请先选择要启动的任务")
             return
         
-        # 找到对应的任务ID
+        # 找到对应的任务ID - 修复数字任务名称问题
         task_id = None
         for tid, task in self.task_manager.reforge_tasks.items():
-            if task['name'] == task_name:
+            if str(task['name']) == str(task_name):
                 task_id = tid
                 break
         
@@ -471,10 +471,10 @@ class MouseKeyboardSimulator:
             messagebox.showwarning("警告", "请先选择要删除的任务")
             return
         
-        # 找到对应的任务ID
+        # 找到对应的任务ID - 修复数字任务名称问题
         task_id = None
         for tid, task in self.task_manager.reforge_tasks.items():
-            if task['name'] == task_name:
+            if str(task['name']) == str(task_name):
                 task_id = tid
                 break
         
@@ -510,10 +510,10 @@ class MouseKeyboardSimulator:
         if not task_name:
             return
         
-        # 找到对应的任务ID
+        # 找到对应的任务ID - 修复数字任务名称问题
         task_id = None
         for tid, task in self.task_manager.reforge_tasks.items():
-            if task['name'] == task_name:
+            if str(task['name']) == str(task_name):
                 task_id = tid
                 break
         
@@ -559,10 +559,10 @@ class MouseKeyboardSimulator:
                 self.update_status("请先选择洗练任务")
                 return
             
-            # 找到对应的任务ID
+            # 找到对应的任务ID - 修复数字任务名称问题
             task_id = None
             for tid, task in self.task_manager.reforge_tasks.items():
-                if task['name'] == task_name:
+                if str(task['name']) == str(task_name):
                     task_id = tid
                     break
             

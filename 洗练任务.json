@@ -1,5 +1,5 @@
 {
-  "task_counter": 2,
+  "task_counter": 9,
   "tasks": {
     "1": {
       "id": 1,
@@ -22,9 +22,9 @@
           "step": 2,
           "type": "delay",
           "params": {
-            "delay_ms": 200
+            "delay_ms": 30
           },
-          "description": "延迟 200 毫秒"
+          "description": "延迟 30 毫秒"
         },
         {
           "step": 3,

@@ -10,10 +10,11 @@ from tkinter import ttk, messagebox
 class TaskEditor:
     """任务编辑器类，负责任务的创建和编辑界面"""
     
-    def __init__(self, parent, task_manager, update_status_callback):
+    def __init__(self, parent, task_manager, update_status_callback, refresh_callback=None):
         self.parent = parent
         self.task_manager = task_manager
         self.update_status = update_status_callback
+        self.refresh_callback = refresh_callback
         
         # 编辑相关变量
         self.edit_window = None
@@ -103,6 +104,11 @@ class TaskEditor:
             # 创建任务
             task_id = self.task_manager.add_reforge_task(task_name, loop_count, interval, [])
             self.update_status(f"洗练任务 {task_name} 创建成功")
+            
+            # 刷新任务列表
+            if self.refresh_callback:
+                self.refresh_callback()
+                
             dialog.destroy()
         
         ttk.Button(button_frame, text="创建", command=create_task).pack(side=tk.LEFT, padx=(0, 10))
@@ -244,14 +250,12 @@ class TaskEditor:
         self.step_counter += 1
         
         if function_type == "delay":
-            # 延迟功能
-            delay_ms = 100  # 默认延迟
-            step = {
-                'step': self.step_counter,
-                'type': 'delay',
-                'params': {'delay_ms': delay_ms},
-                'description': f'延迟 {delay_ms} 毫秒'
-            }
+            # 延迟功能 - 使用对话框设置
+            dialog_result = self.create_delay_dialog()
+            if dialog_result is None:
+                self.step_counter -= 1
+                return
+            step = dialog_result
             
         elif function_type == "mouse_move":
             # 鼠标移动功能
@@ -507,6 +511,93 @@ class TaskEditor:
         
         ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
         ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+        
+        dialog.wait_window()
+        return result[0]
+    
+    def create_delay_dialog(self, current_delay=100):
+        """创建延迟设置对话框"""
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title("延迟设置")
+        size = "380x280"
+        dialog.geometry(size)
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        dialog.resizable(False, False)
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 190
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 125
+        dialog.geometry(f"{size}+{x}+{y}")
+        
+        # 主框架
+        main_frame = ttk.Frame(dialog, padding="30")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        main_frame.columnconfigure(0, weight=1)
+        
+        # 标题 - 完全居中
+        title_label = ttk.Label(main_frame, text="设置延迟时间", font=("Microsoft YaHei", 14, "bold"))
+        title_label.grid(row=0, column=0, pady=(0, 25))
+        
+        # 输入区域框架
+        input_frame = ttk.Frame(main_frame)
+        input_frame.grid(row=1, column=0, pady=(0, 20))
+        
+        # 延迟时间输入 - 水平居中
+        ttk.Label(input_frame, text="延迟时间(毫秒):", font=("Microsoft YaHei", 11)).pack(pady=(0, 8))
+        delay_var = tk.StringVar(value=str(current_delay))
+        delay_entry = ttk.Entry(input_frame, textvariable=delay_var, width=20, font=("Arial", 11), justify='center')
+        delay_entry.pack()
+        delay_entry.focus()
+        delay_entry.select_range(0, tk.END)
+        
+        # 说明文字 - 居中
+        info_label = ttk.Label(main_frame, text="建议范围: 50 - 5000 毫秒", font=("Microsoft YaHei", 9), foreground="#666666")
+        info_label.grid(row=2, column=0, pady=(0, 25))
+        
+        result = [None]
+        
+        def confirm():
+            try:
+                delay_ms = int(delay_var.get())
+                if delay_ms < 1:
+                    messagebox.showerror("错误", "延迟时间必须大于0毫秒")
+                    return
+                if delay_ms > 60000:
+                    messagebox.showerror("错误", "延迟时间不能超过60秒(60000毫秒)")
+                    return
+                
+                result[0] = {
+                    'step': self.step_counter,
+                    'type': 'delay',
+                    'params': {'delay_ms': delay_ms},
+                    'description': f'延迟 {delay_ms} 毫秒'
+                }
+                dialog.destroy()
+                
+            except ValueError:
+                messagebox.showerror("错误", "请输入有效的数值")
+        
+        # 按钮框架 - 居中显示
+        button_frame = ttk.Frame(main_frame)
+        button_frame.grid(row=3, column=0, pady=(15, 0))
+        
+        # 创建更美观的按钮样式
+        style = ttk.Style()
+        style.configure('Accent.TButton', font=('Microsoft YaHei', 10))
+        
+        confirm_btn = ttk.Button(button_frame, text="✓ 确定", command=confirm, 
+                                style='Accent.TButton', width=15)
+        cancel_btn = ttk.Button(button_frame, text="✕ 取消", command=dialog.destroy, 
+                               width=15)
+        
+        confirm_btn.pack(side=tk.LEFT, padx=(0, 15), pady=5)
+        cancel_btn.pack(side=tk.LEFT, pady=5)
+        
+        # 绑定回车键和ESC键
+        delay_entry.bind('<Return>', lambda e: confirm())
+        dialog.bind('<Escape>', lambda e: dialog.destroy())
         
         dialog.wait_window()
         return result[0]
@@ -815,58 +906,18 @@ class TaskEditor:
     def edit_delay_step(self, step_index):
         """编辑延迟步骤"""
         step = self.execution_steps[step_index]
+        current_delay = step['params']['delay_ms']
         
-        # 创建编辑对话框
-        dialog = tk.Toplevel(self.edit_window)
-        dialog.title("编辑延迟")
-        dialog.geometry("280x130")
-        dialog.transient(self.edit_window)
-        dialog.grab_set()
-        
-        # 居中显示
-        dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 140
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 65
-        dialog.geometry(f"280x130+{x}+{y}")
-        
-        main_frame = ttk.Frame(dialog, padding="20")
-        main_frame.pack(fill=tk.BOTH, expand=True)
-        
-        # 延迟时间输入
-        ttk.Label(main_frame, text="延迟时间(毫秒):").grid(row=0, column=0, sticky=tk.W, pady=(0, 10))
-        delay_var = tk.StringVar(value=str(step['params']['delay_ms']))
-        delay_entry = ttk.Entry(main_frame, textvariable=delay_var, width=15)
-        delay_entry.grid(row=0, column=1, pady=(0, 10))
-        delay_entry.focus()
-        delay_entry.select_range(0, tk.END)
-        
-        def confirm():
-            try:
-                delay_ms = int(delay_var.get())
-                if delay_ms < 1:
-                    messagebox.showerror("错误", "延迟时间必须大于0")
-                    return
-                
-                # 更新步骤
-                step['params']['delay_ms'] = delay_ms
-                step['description'] = f"延迟 {delay_ms} 毫秒"
-                
-                # 刷新显示
-                self.refresh_execution_list()
-                self.update_status(f"已修改延迟为 {delay_ms} 毫秒")
-                dialog.destroy()
-                
-            except ValueError:
-                messagebox.showerror("错误", "请输入有效的数值")
-        
-        button_frame = ttk.Frame(main_frame)
-        button_frame.grid(row=1, column=0, columnspan=2, pady=(10, 0))
-        
-        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
-        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
-        
-        # 绑定回车键
-        delay_entry.bind('<Return>', lambda e: confirm())
+        # 使用统一的延迟对话框
+        dialog_result = self.create_delay_dialog(current_delay)
+        if dialog_result is not None:
+            # 更新步骤
+            step['params']['delay_ms'] = dialog_result['params']['delay_ms']
+            step['description'] = dialog_result['description']
+            
+            # 刷新显示
+            self.refresh_execution_list()
+            self.update_status(f"已修改延迟为 {dialog_result['params']['delay_ms']} 毫秒")
     
     def batch_edit_delays(self):
         """批量修改所有延迟参数"""
@@ -1103,6 +1154,10 @@ class TaskEditor:
         
         # 保存到文件
         self.task_manager.save_reforge_tasks()
+        
+        # 刷新任务列表
+        if self.refresh_callback:
+            self.refresh_callback()
         
         messagebox.showinfo("成功", "任务保存成功")
         self.update_status(f"任务 {task_name} 保存成功")

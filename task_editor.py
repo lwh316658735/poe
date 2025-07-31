@@ -1590,7 +1590,7 @@ class TaskEditor:
         # 创建批量添加延迟对话框
         dialog = tk.Toplevel(self.edit_window)
         dialog.title("批量添加延迟")
-        dialog.geometry("500x400")
+        dialog.geometry("500x600")
         dialog.transient(self.edit_window)
         dialog.grab_set()
         
@@ -1598,7 +1598,7 @@ class TaskEditor:
         dialog.update_idletasks()
         x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 250
         y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 200
-        dialog.geometry(f"500x400+{x}+{y}")
+        dialog.geometry(f"500x600+{x}+{y}")
         
         main_frame = ttk.Frame(dialog, padding="20")
         main_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
@@ -1677,7 +1677,8 @@ class TaskEditor:
                     
                     indices_to_add.append(index)
                 
-                # 添加延迟步骤
+                # 添加延迟步骤（从高索引到低索引，避免索引变化问题）
+                # indices_to_add已经是从高到低的顺序，直接使用
                 for index in indices_to_add:
                     # 创建延迟步骤
                     delay_step = {
@@ -1689,9 +1690,7 @@ class TaskEditor:
                     
                     # 在指定位置后插入延迟步骤
                     insert_position = index + 1
-                    # 调整插入位置（考虑之前插入的步骤）
-                    actual_position = insert_position + added_count
-                    self.execution_steps.insert(actual_position, delay_step)
+                    self.execution_steps.insert(insert_position, delay_step)
                     added_count += 1
                 
                 # 重新编号所有步骤

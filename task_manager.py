@@ -262,7 +262,7 @@ class TaskManager:
                 }
             
             # 写入文件
-            with open("定时任务.json", "w", encoding="utf-8") as f:
+            with open("./configs/定时任务.json", "w", encoding="utf-8") as f:
                 json.dump(tasks_data, f, ensure_ascii=False, indent=2)
                 
         except Exception as e:
@@ -271,10 +271,10 @@ class TaskManager:
     def load_tasks(self):
         """从文件加载定时任务"""
         try:
-            if not os.path.exists("定时任务.json"):
+            if not os.path.exists("./configs/定时任务.json"):
                 return
                 
-            with open("定时任务.json", "r", encoding="utf-8") as f:
+            with open("./configs/定时任务.json", "r", encoding="utf-8") as f:
                 tasks_data = json.load(f)
             
             # 清空现有任务
@@ -494,7 +494,7 @@ class TaskManager:
                 }
             
             # 写入文件
-            with open("洗练任务.json", "w", encoding="utf-8") as f:
+            with open("./configs/洗练任务.json", "w", encoding="utf-8") as f:
                 json.dump(tasks_data, f, ensure_ascii=False, indent=2)
                 
         except Exception as e:
@@ -503,10 +503,10 @@ class TaskManager:
     def load_reforge_tasks(self):
         """从文件加载洗练任务"""
         try:
-            if not os.path.exists("洗练任务.json"):
+            if not os.path.exists("./configs/洗练任务.json"):
                 return 0
                 
-            with open("洗练任务.json", "r", encoding="utf-8") as f:
+            with open("./configs/洗练任务.json", "r", encoding="utf-8") as f:
                 tasks_data = json.load(f)
             
             # 清空现有任务

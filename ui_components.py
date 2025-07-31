@@ -126,7 +126,7 @@ class UIComponents:
         self.task_key_entry.grid(row=0, column=1, padx=(0, 10))
         
         ttk.Label(create_frame, text="间隔(毫秒):").grid(row=0, column=2, sticky=tk.W, padx=(0, 5))
-        self.task_interval_var = tk.StringVar(value="1000")
+        self.task_interval_var = tk.StringVar(value="100")
         self.task_interval_entry = ttk.Entry(create_frame, textvariable=self.task_interval_var, width=10)
         self.task_interval_entry.grid(row=0, column=3, padx=(0, 10))
         
@@ -575,13 +575,13 @@ class UIComponents:
         
         # 添加所有任务，并恢复选中状态
         for task_id, task in tasks.items():
-            active_text = "是" if getattr(task, 'active', True) else "否"
+            active_text = "是" if task.get('active', True) else "否"
             item_id = self.task_tree.insert('', 'end', values=(
                 task_id,
-                getattr(task, 'key', ''),
-                getattr(task, 'interval', 0),
+                task.get('key', ''),
+                task.get('interval', 0),
                 active_text,
-                getattr(task, 'status', '已停止')
+                task.get('status', '已停止')
             ))
             
             # 如果是之前选中的任务，重新选中它

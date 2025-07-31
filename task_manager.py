@@ -35,10 +35,35 @@ class TaskManager:
         
         # 物品坐标数据
         self.item_coordinates = {}
+        self.current_resolution = None  # 当前分辨率
         
-    def load_item_coordinates(self, file_path="物品.txt"):
+    def get_resolution_file_path(self, width=None, height=None):
+        """获取基于分辨率的物品坐标文件路径"""
+        # 确保配置目录存在
+        config_dir = "configs"
+        if not os.path.exists(config_dir):
+            os.makedirs(config_dir)
+        
+        if width is None or height is None:
+            # 获取当前POE窗口分辨率
+            width, height = self.window_manager.get_poe_resolution()
+            if width is None or height is None:
+                # 如果无法获取分辨率，使用默认文件
+                return os.path.join(config_dir, "物品-default.txt")
+        
+        return os.path.join(config_dir, f"物品-{width}x{height}.txt")
+    
+    def load_item_coordinates(self, file_path=None):
         """加载物品坐标数据"""
         try:
+            if file_path is None:
+                file_path = self.get_resolution_file_path()
+            
+            # 记录当前分辨率
+            width, height = self.window_manager.get_poe_resolution()
+            if width and height:
+                self.current_resolution = f"{width}x{height}"
+            
             self.item_coordinates = {}
             if os.path.exists(file_path):
                 with open(file_path, 'r', encoding='utf-8') as f:
@@ -55,8 +80,26 @@ class TaskManager:
                                         self.item_coordinates[item_name] = (x, y)
                                     except ValueError:
                                         continue
+            else:
+                # 如果文件不存在，初始化默认物品
+                self.initialize_default_items(file_path)
         except Exception as e:
-            print(f"加载物品坐标失败: {str(e)}")
+            self.update_status(f"加载物品坐标失败: {str(e)}")
+    
+    def initialize_default_items(self, file_path):
+        """初始化默认物品列表"""
+        item_names = [
+            "通货框", "蜕变石", "改造石", "剥离石", "机会石", "崇高石", "富豪石",
+            "点金石", "混沌石", "祝福石", "增幅石", "神圣石", "远古石", "重铸石", "瓦尔宝珠"
+        ]
+        
+        try:
+            with open(file_path, 'w', encoding='utf-8') as f:
+                for item_name in item_names:
+                    f.write(f"{item_name} 0,0\n")
+                    self.item_coordinates[item_name] = (0, 0)
+        except Exception as e:
+            self.update_status(f"创建默认物品坐标文件失败: {str(e)}")
     
     # =========================== 定时任务管理 ===========================
     

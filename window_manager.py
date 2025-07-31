@@ -108,7 +108,7 @@ class WindowManager:
         if self._poe_check_counter >= 10 or not self.poe_hwnd:
             self._poe_check_counter = 0
             if not self.find_poe_window():
-                poe_coord_var.set("X: -, Y: - (未找到POE)")
+                poe_coord_var.set("POE坐标: X: -, Y: - (未找到POE)")
                 return
         
         # 获取窗口客户区位置
@@ -123,13 +123,40 @@ class WindowManager:
                 
                 # 检查鼠标是否在客户区内
                 if 0 <= relative_x <= client_width and 0 <= relative_y <= client_height:
-                    poe_coord_var.set(f"X: {relative_x}, Y: {relative_y}")
+                    poe_coord_var.set(f"POE坐标: X: {relative_x}, Y: {relative_y}")
                 else:
-                    poe_coord_var.set(f"X: {relative_x}, Y: {relative_y} (客户区外)")
+                    poe_coord_var.set(f"POE坐标: X: {relative_x}, Y: {relative_y} (客户区外)")
             else:
-                poe_coord_var.set("X: -, Y: - (客户区错误)")
+                poe_coord_var.set("POE坐标: X: -, Y: - (客户区错误)")
         else:
-            poe_coord_var.set("X: -, Y: - (未找到POE)")
+            poe_coord_var.set("POE坐标: X: -, Y: - (未找到POE)")
+    
+    def get_poe_resolution(self):
+        """获取POE窗口客户区分辨率"""
+        if not self.poe_hwnd:
+            if not self.find_poe_window():
+                return None, None
+        
+        client_rect = self.get_client_rect(self.poe_hwnd)
+        if client_rect:
+            client_x, client_y, client_width, client_height = client_rect
+            return client_width, client_height
+        else:
+            return None, None
+    
+    def is_valid_resolution(self, width, height):
+        """检查分辨率是否有效"""
+        if width is None or height is None:
+            return False
+        
+        # 检查分辨率是否在合理范围内
+        # POE最小分辨率约为800x600，最大不超过8K分辨率
+        if width < 800 or height < 600:
+            return False
+        if width > 7680 or height > 4320:  # 8K分辨率
+            return False
+        
+        return True
     
     def poe_to_screen_coordinates(self, poe_x, poe_y):
         """将POE相对坐标转换为屏幕绝对坐标"""

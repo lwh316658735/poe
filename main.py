@@ -77,8 +77,8 @@ class MouseKeyboardSimulator:
             'start_selected_task': self.start_selected_task,
             'delete_selected_reforge_task': self.delete_selected_reforge_task,
             'stop_current_task': self.stop_current_task,
-            'on_item_selected': self.on_item_selected,
             'save_item_coordinates': self.save_item_coordinates,
+            'apply_current_resolution_config': self.apply_current_resolution_config,
             'set_coord_hotkey': self.set_coord_hotkey,
             'print_all_processes': self.print_all_processes,
             'debug_find_poe': self.debug_find_poe,
@@ -133,20 +133,6 @@ class MouseKeyboardSimulator:
     
     def load_item_list(self):
         """加载物品列表"""
-        item_names = [
-            "通货框", "蜕变石", "改造石", "剥离石", "机会石", "崇高石", "富豪石",
-            "点金石", "混沌石", "祝福石", "增幅石", "神圣石", "远古石", "重铸石", "瓦尔宝珠"
-        ]
-        
-        # 初始化物品坐标文件（如果不存在）
-        if not os.path.exists("物品.txt"):
-            try:
-                with open("物品.txt", 'w', encoding='utf-8') as f:
-                    for item_name in item_names:
-                        f.write(f"{item_name} 0,0\n")
-            except Exception as e:
-                self.update_status(f"创建物品坐标文件失败: {str(e)}")
-        
         # 更新UI显示
         self.ui.refresh_item_list(self.task_manager.item_coordinates)
     
@@ -156,9 +142,8 @@ class MouseKeyboardSimulator:
             try:
                 # 获取鼠标坐标
                 x, y = pyautogui.position()
-                self.ui.coord_var.set(f"X: {x}, Y: {y}")
                 
-                # 更新POE坐标
+                # 更新POE坐标到状态栏
                 self.window_manager.update_poe_coordinates(x, y, self.ui.poe_coord_var)
                 
             except Exception as e:
@@ -603,24 +588,98 @@ class MouseKeyboardSimulator:
     
     # =========================== 物品坐标功能 ===========================
     
-    def on_item_selected(self, event):
-        """物品选择事件"""
+    def set_item_coordinate(self):
+        """设置物品坐标"""
         item_name = self.ui.item_var.get()
-        if item_name in self.task_manager.item_coordinates:
-            x, y = self.task_manager.item_coordinates[item_name]
-            self.ui.current_item_coord_var.set(f"X: {x}, Y: {y}")
-        else:
-            self.ui.current_item_coord_var.set("X: -, Y: -")
-    def save_item_coordinates(self):
-        """保存物品坐标到文件"""
+        if not item_name:
+            messagebox.showwarning("警告", "请先选择物品")
+            return
+        
         try:
-            with open("物品.txt", 'w', encoding='utf-8') as f:
+            # 获取POE窗口分辨率并检查有效性
+            width, height = self.window_manager.get_poe_resolution()
+            if not self.window_manager.is_valid_resolution(width, height):
+                messagebox.showerror("错误", 
+                    f"POE窗口分辨率无效 ({width}x{height})\n"
+                    "请确保POE窗口大小在合理范围内 (800x600 - 7680x4320)")
+                return
+            
+            # 获取当前鼠标位置（POE相对坐标）
+            screen_x, screen_y = pyautogui.position()
+            
+            # 获取POE窗口信息
+            if not self.window_manager.poe_hwnd:
+                if not self.window_manager.find_poe_window():
+                    messagebox.showerror("错误", "未找到POE窗口")
+                    return
+            
+            client_rect = self.window_manager.get_client_rect(self.window_manager.poe_hwnd)
+            if not client_rect:
+                messagebox.showerror("错误", "获取POE窗口客户区失败")
+                return
+            
+            client_x, client_y, client_width, client_height = client_rect
+            
+            # 计算POE相对坐标
+            poe_x = screen_x - client_x
+            poe_y = screen_y - client_y
+            
+            # 检查坐标是否在客户区内
+            if 0 <= poe_x <= client_width and 0 <= poe_y <= client_height:
+                self.task_manager.item_coordinates[item_name] = (poe_x, poe_y)
+                self.update_status(f"已设置 {item_name} 坐标: ({poe_x}, {poe_y}) [分辨率: {width}x{height}]")
+                self.refresh_all_lists()
+            else:
+                messagebox.showwarning("警告", "鼠标位置不在POE客户区内")
+                
+        except Exception as e:
+            messagebox.showerror("错误", f"设置坐标失败: {str(e)}")
+    
+    def save_item_coordinates(self):
+        """保存物品坐标到当前分辨率对应的文件"""
+        try:
+            # 获取POE窗口分辨率并检查有效性
+            width, height = self.window_manager.get_poe_resolution()
+            if not self.window_manager.is_valid_resolution(width, height):
+                messagebox.showerror("错误", 
+                    f"POE窗口分辨率无效 ({width}x{height})\n"
+                    "无法保存坐标配置，请确保POE窗口大小在合理范围内")
+                return
+            
+            file_path = self.task_manager.get_resolution_file_path()
+            with open(file_path, 'w', encoding='utf-8') as f:
                 for item_name, (x, y) in self.task_manager.item_coordinates.items():
                     f.write(f"{item_name} {x},{y}\n")
             
-            self.update_status("物品坐标已保存")
+            resolution = self.task_manager.current_resolution or "default"
+            self.update_status(f"物品坐标已保存到 {resolution} 配置")
         except Exception as e:
             messagebox.showerror("错误", f"保存坐标失败: {str(e)}")
+    
+    def apply_current_resolution_config(self):
+        """应用当前分辨率配置"""
+        try:
+            width, height = self.window_manager.get_poe_resolution()
+            if not self.window_manager.is_valid_resolution(width, height):
+                messagebox.showerror("错误", 
+                    f"POE窗口分辨率无效 ({width}x{height})\n"
+                    "无法应用配置，请确保POE窗口大小在合理范围内 (800x600 - 7680x4320)")
+                return
+            
+            # 重新加载当前分辨率的配置
+            self.task_manager.load_item_coordinates()
+            self.refresh_all_lists()
+            
+            resolution = f"{width}x{height}"
+            file_path = self.task_manager.get_resolution_file_path(width, height)
+            
+            if os.path.exists(file_path):
+                self.update_status(f"已应用 {resolution} 分辨率配置")
+            else:
+                self.update_status(f"已创建新的 {resolution} 分辨率配置")
+                
+        except Exception as e:
+            messagebox.showerror("错误", f"应用配置失败: {str(e)}")
     
     def set_coord_hotkey(self):
         """设置坐标快捷键"""
@@ -658,6 +717,8 @@ class MouseKeyboardSimulator:
         try:
             if self.ui.item_var.get():
                 self.set_item_coordinate()
+            else:
+                self.update_status("请先选择一个物品")
         except Exception as e:
             self.update_status(f"坐标快捷键执行失败: {str(e)}")
     

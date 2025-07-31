@@ -297,15 +297,10 @@ class UIComponents:
         self.item_var = tk.StringVar()
         self.item_combobox = ttk.Combobox(coord_frame, textvariable=self.item_var, width=12, state="readonly")
         self.item_combobox.grid(row=0, column=1, padx=(0, 5))
-        self.item_combobox.bind('<<ComboboxSelected>>', self.callbacks['on_item_selected'])
-        
-        # 当前坐标显示
-        ttk.Label(coord_frame, text="当前坐标:").grid(row=0, column=2, sticky=tk.W, padx=(5, 0))
-        self.current_item_coord_var = tk.StringVar(value="X: -, Y: -")
-        ttk.Label(coord_frame, textvariable=self.current_item_coord_var, foreground="blue").grid(row=0, column=3, padx=(0, 0))
         
         # 设置坐标按钮
-        ttk.Button(coord_frame, text="保存坐标", command=self.callbacks['save_item_coordinates']).grid(row=0, column=4, padx=3)
+        ttk.Button(coord_frame, text="保存坐标", command=self.callbacks['save_item_coordinates']).grid(row=0, column=2, padx=3)
+        ttk.Button(coord_frame, text="应用分辨率配置", command=self.callbacks['apply_current_resolution_config']).grid(row=0, column=3, padx=3)
         
         # 快捷键设置区域 - 第二行
         ttk.Label(coord_frame, text="快捷键:").grid(row=1, column=0, sticky=tk.W, padx=(0, 5), pady=(5, 0))
@@ -356,21 +351,9 @@ class UIComponents:
         settings_frame = ttk.Frame(self.notebook, padding="10")
         self.notebook.add(settings_frame, text="设置")
         
-        # 坐标显示区域
-        coord_frame = ttk.LabelFrame(settings_frame, text="鼠标坐标", padding="10")
-        coord_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
-        
-        ttk.Label(coord_frame, text="屏幕坐标:").grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
-        self.coord_var = tk.StringVar(value="X: -, Y: -")
-        ttk.Label(coord_frame, textvariable=self.coord_var, foreground="blue", font=("Arial", 12)).grid(row=0, column=1, sticky=tk.W)
-        
-        ttk.Label(coord_frame, text="POE坐标:").grid(row=1, column=0, sticky=tk.W, padx=(0, 10))
-        self.poe_coord_var = tk.StringVar(value="X: -, Y: -")
-        ttk.Label(coord_frame, textvariable=self.poe_coord_var, foreground="green", font=("Arial", 12)).grid(row=1, column=1, sticky=tk.W)
-        
         # 应用设置区域
         app_frame = ttk.LabelFrame(settings_frame, text="应用设置", padding="10")
-        app_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        app_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
         
         ttk.Label(app_frame, text="程序状态:").grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
         self.app_status_var = tk.StringVar(value="已就绪")
@@ -414,9 +397,18 @@ class UIComponents:
         self.status_frame = ttk.Frame(self.root)
         self.status_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), padx=5, pady=(0, 5))
         
+        # 状态信息
         self.status_var = tk.StringVar(value="程序已启动")
         status_label = ttk.Label(self.status_frame, textvariable=self.status_var, foreground="blue")
         status_label.grid(row=0, column=0, sticky=tk.W)
+        
+        # POE坐标显示
+        self.poe_coord_var = tk.StringVar(value="POE坐标: X: -, Y: -")
+        poe_coord_label = ttk.Label(self.status_frame, textvariable=self.poe_coord_var, foreground="green")
+        poe_coord_label.grid(row=0, column=1, sticky=tk.E, padx=(10, 0))
+        
+        # 配置状态栏网格权重
+        self.status_frame.columnconfigure(0, weight=1)
         
         # 配置根窗口的网格权重
         self.root.columnconfigure(0, weight=1)

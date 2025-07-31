@@ -24,52 +24,95 @@ class TaskEditor:
         
     def open_task_create_window(self):
         """打开任务创建窗口"""
-        # 创建简单的任务创建对话框
+        # 创建美化的任务创建对话框
         dialog = tk.Toplevel(self.parent)
         dialog.title("创建洗练任务")
-        dialog.geometry("450x320")
+        dialog.geometry("480x570")
         dialog.transient(self.parent)
         dialog.grab_set()
+        dialog.resizable(False, False)
         
         # 居中显示
         dialog.update_idletasks()
-        x = (dialog.winfo_screenwidth() // 2) - (450 // 2)
-        y = (dialog.winfo_screenheight() // 2) - (320 // 2)
-        dialog.geometry(f"450x320+{x}+{y}")
+        x = (dialog.winfo_screenwidth() // 2) - (480 // 2)
+        y = (dialog.winfo_screenheight() // 2) - (420 // 2)
+        dialog.geometry(f"480x570+{x}+{y}")
         
-        # 主框架
-        main_frame = ttk.Frame(dialog, padding="20")
+        # 主框架 - 美化设计
+        main_frame = ttk.Frame(dialog, padding="25")
         main_frame.pack(fill=tk.BOTH, expand=True)
         
+        # 配置网格权重
+        main_frame.grid_columnconfigure(1, weight=1)
+        
+        # 标题 - 居中美化
+        title_label = ttk.Label(main_frame, text="创建洗练任务", font=("Microsoft YaHei", 14, "bold"))
+        title_label.grid(row=0, column=0, columnspan=2, pady=(0, 25))
+        
+        # 基本设置框架
+        basic_frame = ttk.LabelFrame(main_frame, text="📝 基本设置", padding="15")
+        basic_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 15))
+        basic_frame.grid_columnconfigure(1, weight=1)
+        
         # 任务名称
-        ttk.Label(main_frame, text="任务名称:").grid(row=0, column=0, sticky=tk.W, padx=(0, 10), pady=(0, 10))
+        ttk.Label(basic_frame, text="任务名称:", font=("Microsoft YaHei", 10)).grid(
+            row=0, column=0, sticky=tk.W, padx=(0, 15), pady=(0, 10))
         task_name_var = tk.StringVar()
-        task_name_entry = ttk.Entry(main_frame, textvariable=task_name_var, width=25)
-        task_name_entry.grid(row=0, column=1, pady=(0, 10))
+        task_name_entry = ttk.Entry(basic_frame, textvariable=task_name_var, width=25, font=("Arial", 10))
+        task_name_entry.grid(row=0, column=1, sticky=(tk.W, tk.E), pady=(0, 10))
         task_name_entry.focus()
         
+        # 执行设置框架
+        exec_frame = ttk.LabelFrame(main_frame, text="⚙️ 执行设置", padding="15")
+        exec_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 15))
+        exec_frame.grid_columnconfigure(1, weight=1)
+        
         # 循环次数
-        ttk.Label(main_frame, text="循环次数:").grid(row=1, column=0, sticky=tk.W, padx=(0, 10), pady=(0, 10))
+        ttk.Label(exec_frame, text="循环次数:", font=("Microsoft YaHei", 10)).grid(
+            row=0, column=0, sticky=tk.W, padx=(0, 15), pady=(0, 8))
         loop_count_var = tk.StringVar(value="1")
-        loop_count_spinbox = ttk.Spinbox(main_frame, from_=1, to=9999, textvariable=loop_count_var, width=23)
-        loop_count_spinbox.grid(row=1, column=1, pady=(0, 10))
+        loop_count_spinbox = ttk.Spinbox(exec_frame, from_=1, to=9999, textvariable=loop_count_var, 
+                                        width=20, font=("Arial", 10))
+        loop_count_spinbox.grid(row=0, column=1, sticky=(tk.W, tk.E), pady=(0, 8))
         
         # 间隔时间
-        ttk.Label(main_frame, text="间隔时间(秒):").grid(row=2, column=0, sticky=tk.W, padx=(0, 10), pady=(0, 10))
+        ttk.Label(exec_frame, text="间隔时间(秒):", font=("Microsoft YaHei", 10)).grid(
+            row=1, column=0, sticky=tk.W, padx=(0, 15), pady=(0, 8))
         interval_var = tk.StringVar(value="1.0")
-        interval_spinbox = ttk.Spinbox(main_frame, from_=0.1, to=60.0, increment=0.1, textvariable=interval_var, width=23)
-        interval_spinbox.grid(row=2, column=1, pady=(0, 10))
+        interval_spinbox = ttk.Spinbox(exec_frame, from_=0.1, to=60.0, increment=0.1, 
+                                      textvariable=interval_var, width=20, font=("Arial", 10))
+        interval_spinbox.grid(row=1, column=1, sticky=(tk.W, tk.E), pady=(0, 8))
         
-        # 说明文本
-        info_text = tk.Text(main_frame, height=6, width=50, wrap=tk.WORD)
-        info_text.grid(row=3, column=0, columnspan=2, pady=(10, 20), sticky=(tk.W, tk.E))
-        info_text.insert(tk.END, "创建任务后，双击任务列表中的任务可以编辑具体的执行步骤。\n\n")
-        info_text.insert(tk.END, "执行步骤可以包括:\n• 延迟操作\n• 鼠标移动和点击\n• 键盘操作\n• 循环控制\n• 洗物品操作")
+        # 提示说明
+        ttk.Label(exec_frame, text="💡 间隔时间为每次完整洗练循环后的等待时间", 
+                 font=("Microsoft YaHei", 8), foreground="#666666").grid(
+                 row=2, column=0, columnspan=2, pady=(5, 0))
+        
+        # 使用说明框架
+        info_frame = ttk.LabelFrame(main_frame, text="📖 使用说明", padding="15")
+        info_frame.grid(row=3, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 20))
+        info_frame.grid_columnconfigure(0, weight=1)
+        
+        # 说明文本 - 美化版本
+        info_text = tk.Text(info_frame, height=5, wrap=tk.WORD, relief='flat', 
+                           font=("Microsoft YaHei", 9), bg='#f8f9fa', fg='#495057')
+        info_text.grid(row=0, column=0, sticky=(tk.W, tk.E))
+        
+        info_content = """✨ 创建任务后，双击任务列表中的任务可以编辑具体的执行步骤
+
+🔧 可添加的执行步骤包括：
+  • 延迟操作 - 控制执行节奏
+  • 鼠标移动和点击 - 定位和交互
+  • 键盘操作 - 按键控制
+  • 循环控制 - 重复执行部分步骤
+  • 洗物品操作 - 检查物品词缀条件"""
+        
+        info_text.insert(tk.END, info_content)
         info_text.config(state=tk.DISABLED)
         
-        # 按钮框架
+        # 按钮框架 - 美化居中
         button_frame = ttk.Frame(main_frame)
-        button_frame.grid(row=4, column=0, columnspan=2, pady=(10, 0))
+        button_frame.grid(row=4, column=0, columnspan=2, pady=(15, 0))
         
         def create_task():
             task_name = task_name_var.get().strip()
@@ -111,8 +154,20 @@ class TaskEditor:
                 
             dialog.destroy()
         
-        ttk.Button(button_frame, text="创建", command=create_task).pack(side=tk.LEFT, padx=(0, 10))
-        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+        # 美化按钮
+        style = ttk.Style()
+        style.configure('Accent.TButton', font=('Microsoft YaHei', 10))
+        
+        create_btn = ttk.Button(button_frame, text="🚀 创建任务", command=create_task, 
+                               style='Accent.TButton', width=15)
+        cancel_btn = ttk.Button(button_frame, text="❌ 取消", command=dialog.destroy, width=15)
+        
+        create_btn.pack(side=tk.LEFT, padx=(0, 15))
+        cancel_btn.pack(side=tk.LEFT)
+        
+        # 绑定快捷键
+        dialog.bind('<Return>', lambda e: create_task())
+        dialog.bind('<Escape>', lambda e: dialog.destroy())
     
     def open_task_edit_window(self, task_id):
         """打开任务编辑窗口"""
@@ -466,57 +521,183 @@ class TaskEditor:
         dialog.wait_window()
         return result[0]
     
-    def create_keyboard_dialog(self):
-        """创建键盘操作对话框"""
+    def create_keyboard_dialog(self, current_params=None):
+        """创建统一的键盘操作对话框，支持添加和编辑"""
+        is_edit_mode = current_params is not None
+        title = "编辑键盘操作" if is_edit_mode else "键盘操作设置"
+        
         dialog = tk.Toplevel(self.edit_window)
-        dialog.title("键盘操作设置")
-        dialog.geometry("420x220")
+        dialog.title(title)
+        dialog.geometry("400x320")
         dialog.transient(self.edit_window)
         dialog.grab_set()
+        dialog.resizable(False, False)
         
         # 居中显示
         dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 210
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 110
-        dialog.geometry(f"420x220+{x}+{y}")
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 160
+        dialog.geometry(f"400x320+{x}+{y}")
         
-        main_frame = ttk.Frame(dialog, padding="20")
+        # 主框架 - 简洁设计
+        main_frame = ttk.Frame(dialog, padding="25")
         main_frame.pack(fill=tk.BOTH, expand=True)
         
-        # 操作类型
-        ttk.Label(main_frame, text="操作类型:").grid(row=0, column=0, sticky=tk.W, pady=(0, 10))
-        action_var = tk.StringVar(value="press")
-        ttk.Combobox(main_frame, textvariable=action_var, values=["press", "keydown", "keyup"], 
-                     state="readonly", width=15).grid(row=0, column=1, pady=(0, 10))
+        # 配置主框架的网格权重
+        main_frame.grid_columnconfigure(1, weight=1)
         
-        # 按键
-        ttk.Label(main_frame, text="按键:").grid(row=1, column=0, sticky=tk.W, pady=(0, 10))
-        key_var = tk.StringVar()
-        ttk.Entry(main_frame, textvariable=key_var, width=15).grid(row=1, column=1, pady=(0, 10))
+        # 标题 - 简洁居中
+        title_label = ttk.Label(main_frame, text="键盘操作设置", font=("Microsoft YaHei", 12, "bold"))
+        title_label.grid(row=0, column=0, columnspan=2, pady=(0, 25))
+        
+        # 获取当前参数
+        current_action = "press"
+        current_key = ""
+        if current_params:
+            current_action = current_params.get('action', 'press')
+            current_key = current_params.get('key', '')
+        
+        # 操作类型设置 - 中文描述
+        ttk.Label(main_frame, text="操作类型:", font=("Microsoft YaHei", 10)).grid(
+            row=1, column=0, sticky=tk.W, pady=(0, 8))
+        
+        # 中文到英文的映射
+        action_display_to_value = {
+            "完整按键 (按下+松开)": "press",
+            "按下并保持": "keydown", 
+            "松开按键": "keyup"
+        }
+        
+        # 英文到中文的映射
+        action_value_to_display = {v: k for k, v in action_display_to_value.items()}
+        
+        action_var = tk.StringVar(value=action_value_to_display.get(current_action, "完整按键 (按下+松开)"))
+        action_combo = ttk.Combobox(main_frame, textvariable=action_var, 
+                                   values=list(action_display_to_value.keys()),
+                                   state="readonly", width=25, font=("Microsoft YaHei", 10))
+        action_combo.grid(row=1, column=1, sticky=(tk.W, tk.E), padx=(10, 0), pady=(0, 15))
+        
+        # 按键设置 - 默认键盘监听
+        ttk.Label(main_frame, text="按键:", font=("Microsoft YaHei", 10)).grid(
+            row=2, column=0, sticky=tk.W, pady=(0, 8))
+        
+        key_var = tk.StringVar(value=current_key.upper())
+        key_entry = ttk.Entry(main_frame, textvariable=key_var, width=20, font=("Arial", 11),
+                             justify='center', state='readonly')
+        key_entry.grid(row=2, column=1, sticky=(tk.W, tk.E), padx=(10, 0), pady=(0, 8))
+        
+        # 状态显示
+        status_var = tk.StringVar()
+        status_label = ttk.Label(main_frame, textvariable=status_var, 
+                               font=("Microsoft YaHei", 9), foreground="#666666")
+        status_label.grid(row=3, column=0, columnspan=2, pady=(5, 20))
+        
+        # 键盘监听功能 - 默认开启
+        is_listening = [True]  # 默认开启监听
+        
+        def update_status():
+            if is_listening[0]:
+                status_var.set("⌨️ 请按下要设置的按键...")
+                key_entry.configure(state='readonly')
+            else:
+                status_var.set("✓ 按键已设置，可点击输入框重新录入")
+                key_entry.configure(state='normal')
+        
+        def on_key_press(event):
+            if is_listening[0]:
+                # 获取按键名称
+                key_name = event.keysym
+                if key_name and key_name not in ['Return', 'Escape']:  # 排除确定和取消键
+                    key_var.set(key_name.upper())
+                    is_listening[0] = False
+                    update_status()
+                return "break"  # 阻止事件传播
+        
+        def on_key_entry_click(event):
+            # 点击输入框重新开始监听
+            if not is_listening[0]:
+                is_listening[0] = True
+                update_status()
+                dialog.focus_set()
+        
+        # 绑定事件
+        dialog.bind('<KeyPress>', on_key_press)
+        key_entry.bind('<Button-1>', on_key_entry_click)
+        
+        # 初始化状态
+        if not current_key:  # 如果没有当前按键，开启监听
+            update_status()
+            dialog.focus_set()
+        else:  # 如果有当前按键，显示已设置状态
+            is_listening[0] = False
+            update_status()
         
         result = [None]
         
         def confirm():
-            action = action_var.get()
-            key = key_var.get().strip().lower()
-            if not key:
-                messagebox.showerror("错误", "请输入按键")
+            # 如果正在监听，停止监听但不关闭对话框
+            if is_listening[0]:
+                if not key_var.get().strip():
+                    messagebox.showwarning("提示", "请先按下一个按键")
+                    return
+                is_listening[0] = False
+                update_status()
                 return
             
-            action_desc = {"press": "按键", "keydown": "按下", "keyup": "松开"}
-            result[0] = {
-                'step': self.step_counter,
-                'type': 'keyboard',
-                'params': {'action': action, 'key': key},
-                'description': f'{action_desc[action]} {key.upper()}'
-            }
+            action_display = action_var.get()
+            action = action_display_to_value.get(action_display, 'press')
+            key = key_var.get().strip().lower()
+            
+            if not key:
+                messagebox.showerror("错误", "请设置按键")
+                return
+            
+            action_desc_map = {"press": "按键", "keydown": "按下", "keyup": "松开"}
+            
+            if is_edit_mode:
+                result[0] = {
+                    'params': {'action': action, 'key': key},
+                    'description': f'{action_desc_map[action]} {key.upper()}'
+                }
+            else:
+                result[0] = {
+                    'step': self.step_counter,
+                    'type': 'keyboard',
+                    'params': {'action': action, 'key': key},
+                    'description': f'{action_desc_map[action]} {key.upper()}'
+                }
             dialog.destroy()
         
+        # 按钮框架 - 简洁居中
         button_frame = ttk.Frame(main_frame)
-        button_frame.grid(row=2, column=0, columnspan=2, pady=(10, 0))
+        button_frame.grid(row=4, column=0, columnspan=2, pady=(10, 0))
         
-        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
-        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+        confirm_btn = ttk.Button(button_frame, text="确定", command=confirm, width=12)
+        cancel_btn = ttk.Button(button_frame, text="取消", command=dialog.destroy, width=12)
+        
+        confirm_btn.pack(side=tk.LEFT, padx=(0, 10))
+        cancel_btn.pack(side=tk.LEFT)
+        
+        # 绑定快捷键 - 智能处理监听状态
+        def on_return(e):
+            if is_listening[0]:
+                # 监听状态下Enter键不做处理，让键盘监听接管
+                return "break"
+            else:
+                confirm()
+            return "break"
+        
+        def on_escape(e):
+            if is_listening[0]:
+                # 监听状态下Esc取消监听
+                is_listening[0] = False
+                update_status()
+            else:
+                dialog.destroy()
+            return "break"
+        
+        dialog.bind('<Return>', on_return)
+        dialog.bind('<Escape>', on_escape)
         
         dialog.wait_window()
         return result[0]
@@ -992,6 +1173,8 @@ class TaskEditor:
             self.edit_reforge_item_step(step_index)
         elif step['type'] == 'loop_start':
             self.edit_loop_start_step(step_index)
+        elif step['type'] == 'keyboard':
+            self.edit_keyboard_step(step_index)
         else:
             messagebox.showinfo("提示", f"步骤类型 '{step['type']}' 暂不支持编辑")
     
@@ -1029,6 +1212,28 @@ class TaskEditor:
             interval = result['params']['interval']
             count_desc = "无限次" if count == 0 else f"{count}次"
             self.update_status(f"已修改循环设置为 {count_desc}, 间隔 {interval}秒")
+            return True
+        
+        return False
+    
+    def edit_keyboard_step(self, step_index):
+        """编辑键盘操作步骤"""
+        step = self.execution_steps[step_index]
+        current_params = step['params']
+        
+        # 使用统一的键盘对话框
+        result = self.create_keyboard_dialog(current_params)
+        
+        if result:
+            # 更新步骤
+            self.execution_steps[step_index]['params'] = result['params']
+            self.execution_steps[step_index]['description'] = result['description']
+            self.refresh_execution_list()
+            
+            action = result['params']['action']
+            key = result['params']['key']
+            action_desc_map = {"press": "按键", "keydown": "按下", "keyup": "松开"}
+            self.update_status(f"已修改键盘操作为 {action_desc_map[action]} {key.upper()}")
             return True
         
         return False

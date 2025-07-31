@@ -23,8 +23,8 @@ class MouseKeyboardSimulator:
     def __init__(self, root):
         self.root = root
         self.root.title("流放之路工具")
-        self.root.geometry("800x700")
-        self.root.minsize(800, 700)
+        self.root.geometry("800x900")
+        self.root.minsize(800, 900)
         
         # 设置界面风格
         style = ttk.Style()

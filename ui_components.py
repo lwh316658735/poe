@@ -109,6 +109,7 @@ class UIComponents:
         # 配置网格权重
         automation_frame.columnconfigure(0, weight=1)
         automation_frame.columnconfigure(1, weight=1)
+        automation_frame.rowconfigure(2, weight=1)  # 让定时任务框架能填充空间
     
     def create_task_control(self, parent):
         """创建定时任务控制界面"""
@@ -136,26 +137,31 @@ class UIComponents:
         
         ttk.Button(create_frame, text="添加任务", command=self.callbacks['add_task']).grid(row=0, column=6, padx=5)
         
-        # 任务列表区域
-        list_frame = ttk.Frame(task_frame)
+        # 任务列表区域 - 增强填充效果
+        list_frame = ttk.LabelFrame(task_frame, text="📋 定时任务列表", padding="12")
         list_frame.grid(row=1, column=0, columnspan=4, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 5))
         
-        # 创建Treeview显示任务列表
+        # 配置列表框架的网格权重，使其能够填充空间
+        list_frame.columnconfigure(0, weight=1)
+        list_frame.rowconfigure(0, weight=1)
+        
+        # 创建Treeview显示任务列表 - 美化设计并增加高度
         columns = ('ID', '按键', '间隔', '激活', '状态')
-        self.task_tree = ttk.Treeview(list_frame, columns=columns, show='headings', height=6)
+        self.task_tree = ttk.Treeview(list_frame, columns=columns, show='headings', height=12)
         
-        # 设置列标题和宽度
-        self.task_tree.heading('ID', text='ID')
-        self.task_tree.heading('按键', text='按键')
-        self.task_tree.heading('间隔', text='间隔(ms)')
-        self.task_tree.heading('激活', text='激活')
-        self.task_tree.heading('状态', text='状态')
+        # 设置美化的列标题和宽度
+        self.task_tree.heading('ID', text='🆔 ID', anchor='center')
+        self.task_tree.heading('按键', text='⌨️ 按键', anchor='center')
+        self.task_tree.heading('间隔', text='⏱️ 间隔(ms)', anchor='center')
+        self.task_tree.heading('激活', text='✅ 激活', anchor='center')
+        self.task_tree.heading('状态', text='📊 状态', anchor='center')
         
-        self.task_tree.column('ID', width=50)
-        self.task_tree.column('按键', width=80)
-        self.task_tree.column('间隔', width=80)
-        self.task_tree.column('激活', width=60)
-        self.task_tree.column('状态', width=80)
+        # 优化列宽度分配，增加总宽度利用率
+        self.task_tree.column('ID', width=80, minwidth=50, anchor='center')
+        self.task_tree.column('按键', width=120, minwidth=80, anchor='center')
+        self.task_tree.column('间隔', width=120, minwidth=80, anchor='center')
+        self.task_tree.column('激活', width=100, minwidth=60, anchor='center')
+        self.task_tree.column('状态', width=120, minwidth=80, anchor='center')
         
         self.task_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
@@ -174,24 +180,31 @@ class UIComponents:
         ttk.Button(button_frame, text="删除选中", command=self.callbacks['delete_selected_task']).grid(row=0, column=0, padx=5)
         ttk.Button(button_frame, text="清空所有", command=self.callbacks['clear_all_tasks']).grid(row=0, column=1, padx=5)
         
-        # 快捷键控制区域
-        hotkey_control_frame = ttk.LabelFrame(task_frame, text="快捷键控制", padding="10")
-        hotkey_control_frame.grid(row=3, column=0, columnspan=4, sticky=(tk.W, tk.E), pady=(10, 0))
+        # 快捷键控制区域 - 紧凑布局
+        hotkey_control_frame = ttk.LabelFrame(task_frame, text="⌨️ 快捷键控制", padding="10")
+        hotkey_control_frame.grid(row=3, column=0, columnspan=4, sticky=(tk.W, tk.E), pady=(8, 0))
         
-        ttk.Label(hotkey_control_frame, text="启动/停止快捷键:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
+        ttk.Label(hotkey_control_frame, text="快捷键:", font=("Microsoft YaHei", 9)).grid(row=0, column=0, sticky=tk.W, padx=(0, 8))
         self.task_control_hotkey_var = tk.StringVar()
-        self.task_control_hotkey_entry = ttk.Entry(hotkey_control_frame, textvariable=self.task_control_hotkey_var, width=15)
+        self.task_control_hotkey_entry = ttk.Entry(hotkey_control_frame, textvariable=self.task_control_hotkey_var, 
+                                                  width=12, font=("Arial", 9))
         self.task_control_hotkey_entry.grid(row=0, column=1, padx=(0, 10))
         self.task_control_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.task_control_hotkey_var, self.task_control_hotkey_entry))
         self.task_control_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
         self.task_control_hotkey_entry.bind('<KeyPress>', lambda e: "break")
         
-        ttk.Button(hotkey_control_frame, text="设置快捷键", command=self.callbacks['set_task_control_hotkey']).grid(row=0, column=2, padx=5)
+        ttk.Button(hotkey_control_frame, text="🔧 设置", command=self.callbacks['set_task_control_hotkey'], 
+                  width=8).grid(row=0, column=2, padx=(0, 10))
         
-        # 快捷键状态显示
-        ttk.Label(hotkey_control_frame, text="状态:").grid(row=0, column=3, sticky=tk.W, padx=(10, 5))
+        # 紧凑的状态显示
+        ttk.Label(hotkey_control_frame, text="状态:", font=("Microsoft YaHei", 9)).grid(row=0, column=3, sticky=tk.W, padx=(0, 5))
         self.task_control_hotkey_status_var = tk.StringVar(value="未设置")
-        ttk.Label(hotkey_control_frame, textvariable=self.task_control_hotkey_status_var, foreground="blue").grid(row=0, column=4, padx=(0, 10))
+        ttk.Label(hotkey_control_frame, textvariable=self.task_control_hotkey_status_var, 
+                 foreground="green", font=("Microsoft YaHei", 9, "bold")).grid(row=0, column=4, sticky=tk.W)
+        
+        # 配置定时任务框架的网格权重
+        task_frame.columnconfigure(0, weight=1)
+        task_frame.rowconfigure(1, weight=1)  # 让任务列表框架能填充空间
     
     def create_reforge_tab(self):
         """创建物品洗练Tab页"""

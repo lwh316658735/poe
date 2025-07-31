@@ -324,44 +324,101 @@ class TaskEditor:
         self.refresh_execution_list()
         self.update_status(f"已添加功能: {step['description']}")
     
-    def create_mouse_move_dialog(self):
-        """创建鼠标移动对话框"""
+    def create_mouse_move_dialog(self, current_params=None):
+        """创建统一的鼠标移动对话框"""
         dialog = tk.Toplevel(self.edit_window)
-        dialog.title("鼠标移动设置")
-        dialog.geometry("480x320")
+        dialog.title("🖱️ 鼠标移动设置")
+        dialog.geometry("520x400")
         dialog.transient(self.edit_window)
         dialog.grab_set()
+        dialog.resizable(False, False)
         
         # 居中显示
         dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 240
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 160
-        dialog.geometry(f"480x320+{x}+{y}")
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 260
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 200
+        dialog.geometry(f"520x400+{x}+{y}")
         
-        main_frame = ttk.Frame(dialog, padding="20")
+        # 主框架
+        main_frame = ttk.Frame(dialog, padding="25")
         main_frame.pack(fill=tk.BOTH, expand=True)
+        main_frame.columnconfigure(0, weight=1)
         
-        # 移动类型选择
-        ttk.Label(main_frame, text="移动类型:").grid(row=0, column=0, sticky=tk.W, pady=(0, 10))
-        move_type_var = tk.StringVar(value="item")
-        ttk.Radiobutton(main_frame, text="移动到物品", variable=move_type_var, value="item").grid(row=1, column=0, sticky=tk.W)
-        ttk.Radiobutton(main_frame, text="移动到坐标", variable=move_type_var, value="coordinate").grid(row=2, column=0, sticky=tk.W, pady=(5, 10))
+        # 标题
+        title_label = ttk.Label(main_frame, text="设置鼠标移动目标", font=("Microsoft YaHei", 14, "bold"))
+        title_label.grid(row=0, column=0, pady=(0, 20))
         
-        # 物品名称输入
-        ttk.Label(main_frame, text="物品名称:").grid(row=3, column=0, sticky=tk.W, pady=(0, 5))
-        item_name_var = tk.StringVar()
-        item_combobox = ttk.Combobox(main_frame, textvariable=item_name_var, width=25)
+        # 移动类型选择框架
+        type_frame = ttk.LabelFrame(main_frame, text="🎯 移动类型", padding="15")
+        type_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), pady=(0, 15))
+        type_frame.columnconfigure(0, weight=1)
+        
+        # 获取当前参数
+        current_type = "item"
+        current_item = ""
+        current_x = 0
+        current_y = 0
+        
+        if current_params:
+            current_type = current_params.get('type', 'item')
+            current_item = current_params.get('item_name', '')
+            current_x = current_params.get('x', 0)
+            current_y = current_params.get('y', 0)
+        
+        move_type_var = tk.StringVar(value=current_type)
+        
+        # 单选按钮 - 美化样式
+        item_radio_frame = ttk.Frame(type_frame)
+        item_radio_frame.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        ttk.Radiobutton(item_radio_frame, text="📦 移动到物品位置", variable=move_type_var, 
+                       value="item", style="TRadiobutton").pack(side=tk.LEFT)
+        
+        coord_radio_frame = ttk.Frame(type_frame)
+        coord_radio_frame.grid(row=1, column=0, sticky=(tk.W, tk.E))
+        
+        ttk.Radiobutton(coord_radio_frame, text="🎯 移动到指定坐标", variable=move_type_var, 
+                       value="coordinate", style="TRadiobutton").pack(side=tk.LEFT)
+        
+        # 物品选择框架
+        item_frame = ttk.LabelFrame(main_frame, text="📦 物品选择", padding="15")
+        item_frame.grid(row=2, column=0, sticky=(tk.W, tk.E), pady=(0, 15))
+        item_frame.columnconfigure(1, weight=1)
+        
+        ttk.Label(item_frame, text="物品名称:", font=("Microsoft YaHei", 10)).grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
+        item_name_var = tk.StringVar(value=current_item)
+        item_combobox = ttk.Combobox(item_frame, textvariable=item_name_var, width=30, font=("Arial", 10))
         item_combobox['values'] = list(self.task_manager.item_coordinates.keys())
-        item_combobox.grid(row=3, column=1, pady=(0, 5))
+        item_combobox.grid(row=0, column=1, sticky=(tk.W, tk.E))
         
-        # 坐标输入
-        ttk.Label(main_frame, text="X坐标:").grid(row=4, column=0, sticky=tk.W, pady=(0, 5))
-        x_var = tk.StringVar(value="0")
-        ttk.Entry(main_frame, textvariable=x_var, width=10).grid(row=4, column=1, sticky=tk.W, pady=(0, 5))
+        # 坐标设置框架
+        coord_frame = ttk.LabelFrame(main_frame, text="🎯 坐标设置", padding="15")
+        coord_frame.grid(row=3, column=0, sticky=(tk.W, tk.E), pady=(0, 20))
         
-        ttk.Label(main_frame, text="Y坐标:").grid(row=5, column=0, sticky=tk.W, pady=(0, 10))
-        y_var = tk.StringVar(value="0")
-        ttk.Entry(main_frame, textvariable=y_var, width=10).grid(row=5, column=1, sticky=tk.W, pady=(0, 10))
+        coord_input_frame = ttk.Frame(coord_frame)
+        coord_input_frame.pack()
+        
+        ttk.Label(coord_input_frame, text="X坐标:", font=("Microsoft YaHei", 10)).grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
+        x_var = tk.StringVar(value=str(current_x))
+        x_entry = ttk.Entry(coord_input_frame, textvariable=x_var, width=15, font=("Arial", 10), justify='center')
+        x_entry.grid(row=0, column=1, padx=(0, 20))
+        
+        ttk.Label(coord_input_frame, text="Y坐标:", font=("Microsoft YaHei", 10)).grid(row=0, column=2, sticky=tk.W, padx=(0, 10))
+        y_var = tk.StringVar(value=str(current_y))
+        y_entry = ttk.Entry(coord_input_frame, textvariable=y_var, width=15, font=("Arial", 10), justify='center')
+        y_entry.grid(row=0, column=3)
+        
+        # 动态显示/隐藏框架
+        def on_type_change(*args):
+            if move_type_var.get() == 'item':
+                item_frame.grid()
+                coord_frame.grid_remove()
+            else:
+                item_frame.grid_remove()
+                coord_frame.grid()
+        
+        move_type_var.trace('w', on_type_change)
+        on_type_change()  # 初始化显示
         
         result = [None]
         
@@ -390,16 +447,21 @@ class TaskEditor:
                         'description': f'移动鼠标到坐标 ({x}, {y})'
                     }
                 except ValueError:
-                    messagebox.showerror("错误", "请输入有效的坐标")
+                    messagebox.showerror("错误", "请输入有效的坐标数值")
                     return
             
             dialog.destroy()
         
+        # 按钮框架
         button_frame = ttk.Frame(main_frame)
-        button_frame.grid(row=6, column=0, columnspan=2, pady=(10, 0))
+        button_frame.grid(row=4, column=0, pady=(10, 0))
         
-        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
-        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
+        ttk.Button(button_frame, text="✓ 确定", command=confirm, width=15).pack(side=tk.LEFT, padx=(0, 15))
+        ttk.Button(button_frame, text="✕ 取消", command=dialog.destroy, width=15).pack(side=tk.LEFT)
+        
+        # 绑定键盘快捷键
+        dialog.bind('<Return>', lambda e: confirm())
+        dialog.bind('<Escape>', lambda e: dialog.destroy())
         
         dialog.wait_window()
         return result[0]
@@ -605,105 +667,19 @@ class TaskEditor:
     def edit_mouse_move_step(self, step_index):
         """编辑鼠标移动步骤"""
         step = self.execution_steps[step_index]
+        current_params = step['params']
         
-        # 创建编辑对话框
-        dialog = tk.Toplevel(self.edit_window)
-        dialog.title("编辑鼠标移动")
-        dialog.geometry("480x350")
-        dialog.transient(self.edit_window)
-        dialog.grab_set()
+        # 使用统一的鼠标移动对话框
+        result = self.create_mouse_move_dialog(current_params)
         
-        # 居中显示
-        dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 240
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 175
-        dialog.geometry(f"480x350+{x}+{y}")
+        if result:
+            # 更新步骤
+            self.execution_steps[step_index]['params'] = result['params']
+            self.execution_steps[step_index]['description'] = result['description']
+            self.refresh_execution_list()
+            return True
         
-        main_frame = ttk.Frame(dialog, padding="20")
-        main_frame.pack(fill=tk.BOTH, expand=True)
-        
-        # 移动类型选择
-        ttk.Label(main_frame, text="移动类型:").grid(row=0, column=0, sticky=tk.W, pady=(0, 10))
-        move_type_var = tk.StringVar(value=step['params'].get('type', 'coordinate'))
-        move_type_combo = ttk.Combobox(main_frame, textvariable=move_type_var, values=['coordinate', 'item'], state='readonly', width=20)
-        move_type_combo.grid(row=0, column=1, sticky=tk.W, pady=(0, 10))
-        
-        # 坐标/物品选择框架
-        coord_frame = ttk.LabelFrame(main_frame, text="坐标设置", padding="10")
-        coord_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
-        
-        # X坐标
-        ttk.Label(coord_frame, text="X坐标:").grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
-        x_var = tk.StringVar(value=str(step['params'].get('x', 0)))
-        x_entry = ttk.Entry(coord_frame, textvariable=x_var, width=10)
-        x_entry.grid(row=0, column=1, padx=(0, 20))
-        
-        # Y坐标
-        ttk.Label(coord_frame, text="Y坐标:").grid(row=0, column=2, sticky=tk.W, padx=(0, 10))
-        y_var = tk.StringVar(value=str(step['params'].get('y', 0)))
-        y_entry = ttk.Entry(coord_frame, textvariable=y_var, width=10)
-        y_entry.grid(row=0, column=3)
-        
-        # 物品选择框架
-        item_frame = ttk.LabelFrame(main_frame, text="物品设置", padding="10")
-        item_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
-        
-        # 物品名称
-        ttk.Label(item_frame, text="物品名称:").grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
-        item_var = tk.StringVar(value=step['params'].get('item_name', ''))
-        
-        # 获取物品列表
-        item_names = list(self.task_manager.item_coordinates.keys())
-        item_combo = ttk.Combobox(item_frame, textvariable=item_var, values=item_names, width=25)
-        item_combo.grid(row=0, column=1)
-        
-        def on_type_change(*args):
-            if move_type_var.get() == 'coordinate':
-                coord_frame.grid()
-                item_frame.grid_remove()
-            else:
-                coord_frame.grid_remove()
-                item_frame.grid()
-        
-        move_type_var.trace('w', on_type_change)
-        on_type_change()  # 初始化显示
-        
-        result = [False]
-        
-        def confirm():
-            try:
-                new_params = {'type': move_type_var.get()}
-                
-                if move_type_var.get() == 'coordinate':
-                    new_params['x'] = int(x_var.get())
-                    new_params['y'] = int(y_var.get())
-                    description = f"移动鼠标到坐标 ({new_params['x']}, {new_params['y']})"
-                else:
-                    new_params['item_name'] = item_var.get()
-                    if not new_params['item_name']:
-                        messagebox.showerror("错误", "请选择物品")
-                        return
-                    description = f"移动鼠标到物品 {new_params['item_name']}"
-                
-                # 更新步骤
-                self.execution_steps[step_index]['params'] = new_params
-                self.execution_steps[step_index]['description'] = description
-                
-                self.refresh_execution_list()
-                result[0] = True
-                dialog.destroy()
-                
-            except ValueError:
-                messagebox.showerror("错误", "请输入有效的坐标数值")
-        
-        button_frame = ttk.Frame(main_frame)
-        button_frame.grid(row=3, column=0, columnspan=2, pady=(10, 0))
-        
-        ttk.Button(button_frame, text="确定", command=confirm).pack(side=tk.LEFT, padx=(0, 10))
-        ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
-        
-        dialog.wait_window()
-        return result[0]
+        return False
     
     def edit_reforge_item_step(self, step_index):
         """编辑洗物品步骤"""

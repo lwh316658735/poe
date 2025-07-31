@@ -1320,7 +1320,7 @@ class MouseKeyboardSimulator:
     def left_continuous_click_worker(self):
         """左键连续点击工作线程"""
         interval = self.get_left_click_interval() / 1000.0  # 转换为秒
-        
+
         # 按下Ctrl键
         try:
             pyautogui.keyDown('ctrl')

@@ -24,7 +24,7 @@ class MouseKeyboardSimulator:
         self.root = root
         self.root.title("流放之路工具")
         self.root.geometry("800x900")
-        self.root.minsize(800, 900)
+        self.root.minsize(800, 700)
         
         # 设置界面风格
         style = ttk.Style()
@@ -279,11 +279,10 @@ class MouseKeyboardSimulator:
         """左键连续点击工作线程"""
         try:
             # 按下Ctrl键
-            pyautogui.keyDown('ctrl')
-            
+            interval = self.get_left_click_interval()
+            pyautogui.keyDown('ctrl')       
             while self.continuous_left_clicking:
                 pyautogui.click()
-                interval = self.get_left_click_interval()
                 time.sleep(interval / 1000.0)
         except Exception as e:
             self.update_status(f"左键连点出错: {str(e)}")

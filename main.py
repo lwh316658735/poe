@@ -45,7 +45,7 @@ class MouseKeyboardSimulator:
         )
         
         # 设置UI更新回调
-        self.task_manager._ui_update_callback = self.refresh_all_lists
+        self.task_manager._ui_update_callback = self.safe_refresh_ui
         
         # 连续点击控制变量
         self.continuous_left_clicking = False
@@ -146,9 +146,39 @@ class MouseKeyboardSimulator:
     
     def refresh_all_lists(self):
         """刷新所有列表显示"""
-        self.ui.refresh_task_list(self.task_manager.tasks)
-        self.ui.refresh_reforge_task_list(self.task_manager.reforge_tasks)
-        self.ui.refresh_item_list(self.task_manager.item_coordinates)
+        try:
+            self.ui.refresh_task_list(self.task_manager.tasks)
+            self.ui.refresh_reforge_task_list(self.task_manager.reforge_tasks)
+            self.ui.refresh_item_list(self.task_manager.item_coordinates)
+        except Exception as e:
+            print(f"刷新UI列表时出错: {e}")
+            # 尝试单独刷新每个列表
+            try:
+                self.ui.refresh_task_list(self.task_manager.tasks)
+            except Exception as task_error:
+                print(f"刷新任务列表失败: {task_error}")
+            
+            try:
+                self.ui.refresh_reforge_task_list(self.task_manager.reforge_tasks)
+            except Exception as reforge_error:
+                print(f"刷新洗练任务列表失败: {reforge_error}")
+            
+            try:
+                self.ui.refresh_item_list(self.task_manager.item_coordinates)
+            except Exception as item_error:
+                print(f"刷新物品列表失败: {item_error}")
+    
+    def safe_refresh_ui(self):
+        """线程安全的UI刷新方法"""
+        def update_ui():
+            self.refresh_all_lists()
+        
+        # 使用after方法在主线程中执行UI更新
+        try:
+            if hasattr(self, 'root') and self.root:
+                self.root.after(0, update_ui)
+        except Exception as e:
+            print(f"安全UI刷新失败: {e}")
     
     def load_item_list(self):
         """加载物品列表"""

@@ -381,15 +381,27 @@ class TaskManager:
                     self.update_status(f"⚠ POE窗口不在前台({status})，停止定时任务 {task_id}")
                     task['running'] = False
                     task['status'] = '已停止'
-                    # 触发UI更新
+                    # 延迟触发UI更新，避免线程冲突
                     if hasattr(self, '_ui_update_callback'):
-                        self._ui_update_callback()
+                        try:
+                            self._ui_update_callback()
+                        except Exception as ui_error:
+                            self.update_status(f"UI更新失败 (忽略): {str(ui_error)}")
                     break
                 
-                pyautogui.press(key)
+                # 执行按键操作
+                try:
+                    pyautogui.press(key)
+                except Exception as press_error:
+                    self.update_status(f"⚠ 任务 {task_id} 按键 '{key}' 执行失败: {str(press_error)}")
+                    # 按键失败不中断任务，继续下一次循环
+                
                 time.sleep(interval)
         except Exception as e:
-            self.update_status(f"任务 {task_id} 执行出错: {str(e)}")
+            self.update_status(f"⚠ 任务 {task_id} 执行出错: {str(e)}")
+            # 记录更详细的错误信息
+            import traceback
+            self.update_status(f"详细错误信息: {traceback.format_exc()}")
         finally:
             task['running'] = False
             task['status'] = '已停止'

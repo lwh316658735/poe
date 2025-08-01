@@ -819,8 +819,21 @@ class UIComponents:
         selected_task_id = self.get_selected_task_id()
         
         # 清空现有项
-        for item in self.task_tree.get_children():
-            self.task_tree.delete(item)
+        try:
+            for item in self.task_tree.get_children():
+                try:
+                    self.task_tree.delete(item)
+                except Exception as e:
+                    # 忽略删除不存在项目的错误
+                    print(f"删除TreeView项目时出错 (忽略): {e}")
+        except Exception as e:
+            # 如果获取children失败，清空整个TreeView
+            print(f"获取TreeView children时出错: {e}")
+            try:
+                # 尝试删除所有项目
+                self.task_tree.delete(*self.task_tree.get_children())
+            except:
+                pass
         
         # 添加所有任务，并恢复选中状态
         for task_id, task in tasks.items():

@@ -578,10 +578,19 @@ class TaskManager:
                 else:
                     self.update_status(f"========== 第 {current_loop} 次循环 (无限) ==========")
                 
+                # 不重置背包位置和标记，让它们在整个任务期间保持状态
+                
                 # 执行步骤序列
                 self.execute_steps_with_loops(execution_steps, task)
                 
                 if not task.is_running:
+                    break
+                
+                # 检查是否到达背包最后位置
+                if getattr(self, 'is_last_backpack_position_reached', False):
+                    self.update_status(f"   ✓ 背包已满，任务完成")
+                    # 重置标记
+                    self.is_last_backpack_position_reached = False
                     break
                 
                 # 循环间隔
@@ -983,6 +992,7 @@ class TaskManager:
                     # 使用当前背包位置（自动递增的位置）
                     grid_position = self.current_backpack_position
                 
+                
                 item_size = params.get('item_size', '1x1')
                 
                 self.update_status(f"   → 移动到背包位置: 第{grid_position}格 ({item_size})")
@@ -999,12 +1009,27 @@ class TaskManager:
                 pyautogui.moveTo(target_x, target_y)
                 self.update_status(f"   ✓ 鼠标移动到背包位置: ({target_x}, {target_y})")
                 
-                # 寻找下一个可用位置
-                next_position = self.get_next_backpack_position(grid_position, item_size)
+                # 检查当前位置是否是最后一个可用位置
+                is_last_position = self.is_last_backpack_position(grid_position, item_size)
                 
-                # 更新下一个背包位置
-                self.current_backpack_position = next_position
-                self.update_status(f"   → 下次将使用第{next_position}格")
+                if is_last_position:
+                    # 当前是最后一个位置，标记状态
+                    self.update_status(f"   → 当前是最后一个背包位置（第{grid_position}格），循环将在完成后停止")
+                    # 设置一个属性标记这是最后一个背包位置
+                    self.is_last_backpack_position_reached = True
+                    # 不要更新 current_backpack_position，避免重复执行
+                else:
+                    # 还有下一个位置，寻找并更新
+                    next_position = self.get_next_backpack_position(grid_position, item_size)
+                    if next_position:
+                        self.current_backpack_position = next_position
+                        self.update_status(f"   → 下次将使用第{next_position}格")
+                        # 重置最后位置标记
+                        self.is_last_backpack_position_reached = False
+                    else:
+                        # 理论上不应该到这里，因为上面已经检查了是否是最后位置
+                        self.update_status(f"   ⚠ 警告：位置计算异常，无法找到下一个位置")
+                        self.is_last_backpack_position_reached = True
                 
             else:
                 self.update_status(f"   ⚠ 未知步骤类型: {step_type}")
@@ -1072,7 +1097,7 @@ class TaskManager:
             return None
     
     def get_next_backpack_position(self, current_position, item_size_str):
-        """获取下一个可用的背包位置（支持循环使用）"""
+        """获取下一个可用的背包位置"""
         try:
             # 解析物品大小
             width, height = map(int, item_size_str.split('x'))
@@ -1098,13 +1123,43 @@ class TaskManager:
                     if pos > current_position:
                         return pos
             
-            # 如果没有找到合适的位置，从第1格重新开始（循环使用）
-            self.update_status(f"   → 背包已到末尾，从第1格重新开始")
-            return 1
+            # 如果没有找到合适的位置，返回None表示背包已满
+            return None
             
         except Exception as e:
             self.update_status(f"   ✗ 计算下一个背包位置失败: {str(e)}")
-            return 1  # 异常时也返回第1格
+            return None
+    
+    def is_last_backpack_position(self, current_position, item_size_str):
+        """检查当前位置是否是最后一个可用的背包位置"""
+        try:
+            # 解析物品大小
+            width, height = map(int, item_size_str.split('x'))
+            bag_width = self.inventory_config.get('width', 12)
+            bag_height = self.inventory_config.get('height', 5)
+            
+            # 计算所有可用位置中的最大位置
+            max_position = 0
+            for col in range(bag_width):
+                # 检查这一列是否能容纳物品的宽度
+                if col + width > bag_width:
+                    break
+                
+                # 在这一列中遍历所有可能的行位置
+                for row in range(bag_height):
+                    # 检查这一行是否能容纳物品的高度
+                    if row + height > bag_height:
+                        break
+                    
+                    # 计算当前位置的格子编号（先列后行）
+                    pos = col * bag_height + row + 1
+                    max_position = max(max_position, pos)
+            
+            return current_position == max_position
+            
+        except Exception as e:
+            self.update_status(f"   ✗ 检查最后背包位置失败: {str(e)}")
+            return False
     
     def release_all_pressed_keys(self):
         """释放所有当前按下的按键"""
@@ -1195,8 +1250,18 @@ class TaskManager:
                 
                 loop_info = loop_stack[-1]
                 
+                # 检查是否到达背包最后位置
+                should_stop_for_backpack = getattr(self, 'is_last_backpack_position_reached', False)
+                
                 # 检查是否需要继续循环
-                if loop_info['is_infinite'] or loop_info['current_count'] < loop_info['max_count']:
+                if should_stop_for_backpack:
+                    # 背包已到达最后位置，停止循环
+                    self.update_status(f"   ✓ 背包已满，循环完成 (共{loop_info['current_count']}次)")
+                    # 重置标记
+                    self.is_last_backpack_position_reached = False
+                    loop_stack.pop()
+                    step_index += 1
+                elif loop_info['is_infinite'] or loop_info['current_count'] < loop_info['max_count']:
                     # 等待循环间隔
                     if loop_info['interval'] > 0:
                         self.update_status(f"   → 循环间隔等待 {loop_info['interval']}秒...")

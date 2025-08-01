@@ -1,0 +1,2 @@
+$env:ANTHROPIC_BASE_URL="https://api.claudemax.com/"
+$env:ANTHROPIC_API_KEY="sk-ant-oat01-9f94dde8282690e51cee92a02fbbc1c9d5300a555c47eda0fd67f9ff3988de0b"

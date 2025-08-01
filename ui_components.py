@@ -218,6 +218,7 @@ class UIComponents:
         # 创建子Tab页面
         self.create_item_reforge_tab()
         self.create_currency_settings_tab()
+        self.create_other_settings_tab()
         
         # 配置网格权重
         reforge_frame.columnconfigure(0, weight=1)
@@ -388,6 +389,49 @@ class UIComponents:
         # 配置网格权重
         currency_frame.columnconfigure(0, weight=1)
         currency_frame.rowconfigure(1, weight=1)
+    
+    def create_other_settings_tab(self):
+        """创建其他设置子Tab页"""
+        other_frame = ttk.Frame(self.reforge_notebook, padding="10")
+        self.reforge_notebook.add(other_frame, text="其他设置")
+        
+        # 背包设置区域
+        inventory_frame = ttk.LabelFrame(other_frame, text="背包设置", padding="10")
+        inventory_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        # 背包每一格大小设置
+        ttk.Label(inventory_frame, text="每格大小(像素):").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
+        self.inventory_cell_size_var = tk.StringVar(value="30")
+        self.inventory_cell_size_spinbox = ttk.Spinbox(inventory_frame, from_=20, to=100, increment=5,
+                                                     textvariable=self.inventory_cell_size_var, width=8)
+        self.inventory_cell_size_spinbox.grid(row=0, column=1, padx=(0, 20))
+        
+        # 背包横向格子数量
+        ttk.Label(inventory_frame, text="横向格子数:").grid(row=0, column=2, sticky=tk.W, padx=(0, 5))
+        self.inventory_width_var = tk.StringVar(value="12")
+        self.inventory_width_spinbox = ttk.Spinbox(inventory_frame, from_=1, to=20, increment=1,
+                                                  textvariable=self.inventory_width_var, width=8)
+        self.inventory_width_spinbox.grid(row=0, column=3, padx=(0, 20))
+        
+        # 背包竖向格子数量
+        ttk.Label(inventory_frame, text="竖向格子数:").grid(row=1, column=0, sticky=tk.W, padx=(0, 5), pady=(10, 0))
+        self.inventory_height_var = tk.StringVar(value="5")
+        self.inventory_height_spinbox = ttk.Spinbox(inventory_frame, from_=1, to=20, increment=1,
+                                                   textvariable=self.inventory_height_var, width=8)
+        self.inventory_height_spinbox.grid(row=1, column=1, padx=(0, 20), pady=(10, 0))
+        
+        # 保存按钮
+        ttk.Button(inventory_frame, text="保存配置", 
+                  command=self.callbacks.get('save_inventory_config', lambda: None)).grid(row=1, column=2, 
+                                                                                         padx=5, pady=(10, 0))
+        
+        # 加载按钮
+        ttk.Button(inventory_frame, text="加载配置", 
+                  command=self.callbacks.get('load_inventory_config', lambda: None)).grid(row=1, column=3, 
+                                                                                         padx=5, pady=(10, 0))
+        
+        # 配置网格权重
+        other_frame.columnconfigure(0, weight=1)
     
     def create_settings_tab(self):
         """创建设置Tab页"""

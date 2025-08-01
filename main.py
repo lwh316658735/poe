@@ -89,7 +89,9 @@ class MouseKeyboardSimulator:
             'debug_find_poe': self.debug_find_poe,
             'update_status': self.update_status,
             'edit_reforge_task_double_click': self.edit_reforge_task_double_click,
-            'set_reforge_hotkey': self.set_reforge_hotkey
+            'set_reforge_hotkey': self.set_reforge_hotkey,
+            'save_inventory_config': self.save_inventory_config,
+            'load_inventory_config': self.load_inventory_config
         }
         
         # 创建UI组件
@@ -118,6 +120,9 @@ class MouseKeyboardSimulator:
         # 加载物品坐标
         self.task_manager.load_item_coordinates()
         
+        # 加载背包配置
+        self.task_manager.load_inventory_config()
+        
         # 加载任务数据
         task_count = self.task_manager.load_tasks()
         reforge_task_count = self.task_manager.load_reforge_tasks()
@@ -127,6 +132,9 @@ class MouseKeyboardSimulator:
         
         # 加载物品列表到UI
         self.load_item_list()
+        
+        # 加载背包配置到UI
+        self.load_inventory_config_to_ui()
         
         if task_count > 0:
             self.update_status(f"已加载 {task_count} 个定时任务")
@@ -143,6 +151,16 @@ class MouseKeyboardSimulator:
         """加载物品列表"""
         # 更新UI显示
         self.ui.refresh_item_list(self.task_manager.item_coordinates)
+    
+    def load_inventory_config_to_ui(self):
+        """加载背包配置到UI"""
+        try:
+            config = self.task_manager.inventory_config
+            self.ui.inventory_cell_size_var.set(str(config['cell_size']))
+            self.ui.inventory_width_var.set(str(config['width']))
+            self.ui.inventory_height_var.set(str(config['height']))
+        except Exception as e:
+            print(f"加载背包配置到UI失败: {e}")
     
     def start_coordinate_update(self):
         """启动坐标更新定时器"""
@@ -228,8 +246,14 @@ class MouseKeyboardSimulator:
             # 重新加载适合当前分辨率的物品坐标文件
             self.task_manager.load_item_coordinates()
             
+            # 重新加载适合当前分辨率的背包配置文件
+            self.task_manager.load_inventory_config()
+            
             # 刷新UI中的物品列表显示
             self.load_item_list()
+            
+            # 刷新UI中的背包配置显示
+            self.load_inventory_config_to_ui()
             
             # 获取当前分辨率信息
             width, height = self.window_manager.get_poe_resolution()
@@ -802,6 +826,64 @@ class MouseKeyboardSimulator:
                 self.update_status("请先选择一个物品")
         except Exception as e:
             self.update_status(f"坐标快捷键执行失败: {str(e)}")
+    
+    # =========================== 背包配置功能 ===========================
+    
+    def save_inventory_config(self):
+        """保存背包配置"""
+        try:
+            # 从UI获取配置值
+            cell_size = int(self.ui.inventory_cell_size_var.get())
+            width = int(self.ui.inventory_width_var.get())
+            height = int(self.ui.inventory_height_var.get())
+            
+            # 验证配置值的合理性
+            if cell_size < 20 or cell_size > 100:
+                messagebox.showerror("错误", "每格大小应在20-100像素之间")
+                return
+            
+            if width < 1 or width > 20:
+                messagebox.showerror("错误", "横向格子数应在1-20之间")
+                return
+                
+            if height < 1 or height > 20:
+                messagebox.showerror("错误", "竖向格子数应在1-20之间")
+                return
+            
+            # 更新TaskManager中的配置
+            self.task_manager.inventory_config = {
+                'cell_size': cell_size,
+                'width': width,
+                'height': height
+            }
+            
+            # 保存到文件
+            if self.task_manager.save_inventory_config():
+                messagebox.showinfo("成功", "背包配置已保存")
+            else:
+                messagebox.showerror("错误", "保存背包配置失败")
+                
+        except ValueError:
+            messagebox.showerror("错误", "请输入有效的数字")
+        except Exception as e:
+            messagebox.showerror("错误", f"保存背包配置失败: {str(e)}")
+    
+    def load_inventory_config(self):
+        """加载背包配置"""
+        try:
+            # 加载配置
+            if self.task_manager.load_inventory_config():
+                # 更新UI显示
+                config = self.task_manager.inventory_config
+                self.ui.inventory_cell_size_var.set(str(config['cell_size']))
+                self.ui.inventory_width_var.set(str(config['width']))
+                self.ui.inventory_height_var.set(str(config['height']))
+                messagebox.showinfo("成功", "背包配置已加载")
+            else:
+                messagebox.showerror("错误", "加载背包配置失败")
+                
+        except Exception as e:
+            messagebox.showerror("错误", f"加载背包配置失败: {str(e)}")
     
     # =========================== 调试功能 ===========================
     

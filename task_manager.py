@@ -43,6 +43,13 @@ class TaskManager:
         self.item_coordinates: Dict[str, ItemCoordinate] = {}
         self.current_resolution: Optional[tuple] = None  # 当前分辨率
         
+        # 背包配置数据
+        self.inventory_config: Dict[str, int] = {
+            'cell_size': 30,
+            'width': 12,
+            'height': 5
+        }
+        
     def get_resolution_file_path(self, width=None, height=None):
         """获取基于分辨率的物品坐标文件路径"""
         # 确保配置目录存在
@@ -121,6 +128,70 @@ class TaskManager:
                     self.item_coordinates[item_name] = (0, 0)
         except Exception as e:
             self.update_status(f"创建默认物品坐标文件失败: {str(e)}")
+    
+    def get_inventory_config_file_path(self, width=None, height=None):
+        """获取基于分辨率的背包配置文件路径"""
+        # 确保配置目录存在
+        config_dir = "configs"
+        if not os.path.exists(config_dir):
+            os.makedirs(config_dir)
+        
+        if width is None or height is None:
+            # 获取当前POE窗口分辨率
+            width, height = self.window_manager.get_poe_resolution()
+            if width is None or height is None:
+                # 如果无法获取分辨率，使用默认文件
+                return os.path.join(config_dir, "背包-default.json")
+        
+        return os.path.join(config_dir, f"背包-{width}x{height}.json")
+    
+    def save_inventory_config(self):
+        """保存背包配置到当前分辨率对应的文件"""
+        try:
+            file_path = self.get_inventory_config_file_path()
+            with open(file_path, 'w', encoding='utf-8') as f:
+                json.dump(self.inventory_config, f, ensure_ascii=False, indent=2)
+            
+            # 获取分辨率信息用于状态提示
+            width, height = self.window_manager.get_poe_resolution()
+            resolution = f"{width}x{height}" if width and height else "default"
+            self.update_status(f"背包配置已保存到 {resolution} 配置")
+            return True
+        except Exception as e:
+            self.update_status(f"保存背包配置失败: {str(e)}")
+            return False
+    
+    def load_inventory_config(self):
+        """加载背包配置数据"""
+        try:
+            file_path = self.get_inventory_config_file_path()
+            
+            if os.path.exists(file_path):
+                with open(file_path, 'r', encoding='utf-8') as f:
+                    loaded_config = json.load(f)
+                    # 验证配置数据的完整性
+                    if all(key in loaded_config for key in ['cell_size', 'width', 'height']):
+                        self.inventory_config = loaded_config
+                    else:
+                        # 配置不完整，使用默认值并补充缺失项
+                        for key, default_value in {'cell_size': 30, 'width': 12, 'height': 5}.items():
+                            if key not in loaded_config:
+                                loaded_config[key] = default_value
+                        self.inventory_config = loaded_config
+                        # 重新保存补充后的配置
+                        self.save_inventory_config()
+            else:
+                # 文件不存在，创建默认配置文件
+                self.save_inventory_config()
+            
+            # 获取分辨率信息用于状态提示
+            width, height = self.window_manager.get_poe_resolution()
+            resolution = f"{width}x{height}" if width and height else "default"
+            self.update_status(f"背包配置已加载 {resolution} 配置")
+            return True
+        except Exception as e:
+            self.update_status(f"加载背包配置失败: {str(e)}")
+            return False
     
     # =========================== 定时任务管理 ===========================
     

@@ -272,10 +272,9 @@ class TaskEditor:
         ttk.Button(function_frame, text="鼠标移动", command=lambda: self.add_function("mouse_move")).grid(row=1, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="鼠标点击", command=lambda: self.add_function("click")).grid(row=2, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="键盘操作", command=lambda: self.add_function("keyboard")).grid(row=3, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="开始循环", command=lambda: self.add_function("loop_start")).grid(row=4, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="停止循环", command=lambda: self.add_function("loop_end")).grid(row=5, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="洗物品", command=lambda: self.add_function("reforge_item")).grid(row=6, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="放置物品", command=lambda: self.add_function("place_item")).grid(row=7, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="循环块", command=lambda: self.add_function("loop")).grid(row=4, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="洗物品", command=lambda: self.add_function("reforge_item")).grid(row=5, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="放置物品", command=lambda: self.add_function("place_item")).grid(row=6, column=0, pady=2, sticky=(tk.W, tk.E))
         
         function_frame.columnconfigure(0, weight=1)
         
@@ -388,8 +387,31 @@ class TaskEditor:
                 return
             step = dialog
             
+        elif function_type == "loop":
+            # 循环块 - 使用新的合并对话框
+            dialog = self.create_loop_dialog()
+            if dialog is None:
+                self.step_counter -= 1
+                return
+            
+            # 添加开始循环步骤
+            loop_start_step = dialog['loop_start']
+            loop_start_step['step'] = self.step_counter
+            self.execution_steps.append(loop_start_step)
+            self.step_counter += 1
+            
+            # 添加结束循环步骤
+            loop_end_step = dialog['loop_end']
+            loop_end_step['step'] = self.step_counter
+            self.execution_steps.append(loop_end_step)
+            
+            # 刷新列表并显示状态
+            self.refresh_execution_list()
+            self.update_status(f"已添加循环块: {loop_start_step['description']}")
+            return
+            
         elif function_type == "loop_start":
-            # 开始循环
+            # 开始循环 (保留旧功能用于兼容性)
             dialog = self.create_loop_start_dialog()
             if dialog is None:
                 self.step_counter -= 1
@@ -397,7 +419,7 @@ class TaskEditor:
             step = dialog
             
         elif function_type == "loop_end":
-            # 停止循环
+            # 停止循环 (保留旧功能用于兼容性)
             step = {
                 'step': self.step_counter,
                 'type': 'loop_end',
@@ -419,7 +441,7 @@ class TaskEditor:
                 'step': self.step_counter,
                 'type': 'place_item',
                 'params': {},
-                'description': '放置物品 (Ctrl+Shift+左键点击)'
+                'description': '放置物品'
             }
             
         else:
@@ -953,6 +975,198 @@ class TaskEditor:
         dialog.wait_window()
         return result[0]
     
+    def create_loop_dialog(self, current_loop_start_params=None, current_loop_end_params=None):
+        """创建合并的循环编辑对话框，支持添加和编辑循环块"""
+        is_edit_mode = current_loop_start_params is not None
+        title = "编辑循环块" if is_edit_mode else "添加循环块"
+        
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title(title)
+        dialog.geometry("450x600")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        dialog.resizable(False, False)
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 300
+        dialog.geometry(f"450x600+{x}+{y}")
+        
+        # 主框架
+        main_frame = ttk.Frame(dialog, padding="25")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        main_frame.grid_columnconfigure(1, weight=1)
+        
+        # 标题
+        title_label = ttk.Label(main_frame, text="循环块设置", font=("Microsoft YaHei", 16, "bold"))
+        title_label.grid(row=0, column=0, columnspan=2, pady=(0, 25))
+        
+        # 获取当前参数
+        current_count = 1
+        current_interval = 0.1
+        current_stop_on_condition = False
+        if current_loop_start_params:
+            current_count = current_loop_start_params.get('loop_count', 1)
+            current_interval = current_loop_start_params.get('interval', 0.1)
+            current_stop_on_condition = current_loop_start_params.get('stop_on_condition_met', False)
+        
+        # 循环次数设置
+        ttk.Label(main_frame, text="循环次数:", font=("Microsoft YaHei", 11)).grid(
+            row=1, column=0, sticky=tk.W, pady=(0, 8))
+        
+        loop_count_var = tk.StringVar(value=str(current_count))
+        loop_count_spinbox = ttk.Spinbox(main_frame, from_=0, to=9999, textvariable=loop_count_var, 
+                                        width=20, font=("Arial", 11))
+        loop_count_spinbox.grid(row=1, column=1, sticky=(tk.W, tk.E), padx=(10, 0), pady=(0, 8))
+        
+        # 循环次数说明
+        count_info = ttk.Label(main_frame, text="(0 表示无限循环)", 
+                              font=("Microsoft YaHei", 9), foreground="#666666")
+        count_info.grid(row=2, column=0, columnspan=2, pady=(0, 15))
+        
+        # 间隔时间设置
+        ttk.Label(main_frame, text="间隔时间(秒):", font=("Microsoft YaHei", 11)).grid(
+            row=3, column=0, sticky=tk.W, pady=(0, 8))
+        
+        interval_var = tk.StringVar(value=str(current_interval))
+        interval_spinbox = ttk.Spinbox(main_frame, from_=0.0, to=60.0, increment=0.1, 
+                                      textvariable=interval_var, width=20, font=("Arial", 11))
+        interval_spinbox.grid(row=3, column=1, sticky=(tk.W, tk.E), padx=(10, 0), pady=(0, 8))
+        
+        # 间隔说明
+        interval_info = ttk.Label(main_frame, text="(每次循环间的等待时间)", 
+                                 font=("Microsoft YaHei", 9), foreground="#666666")
+        interval_info.grid(row=4, column=0, columnspan=2, pady=(0, 20))
+        
+        # 高级选项标题
+        advanced_title = ttk.Label(main_frame, text="高级选项", font=("Microsoft YaHei", 12, "bold"))
+        advanced_title.grid(row=5, column=0, columnspan=2, pady=(10, 15))
+        
+        # 符合条件时停止循环选项
+        stop_condition_var = tk.BooleanVar(value=current_stop_on_condition)
+        stop_condition_cb = ttk.Checkbutton(main_frame, 
+                                           text="符合条件时停止循环",
+                                           variable=stop_condition_var)
+        stop_condition_cb.grid(row=6, column=0, columnspan=2, sticky=tk.W, pady=(0, 10))
+        
+        # 选项说明
+        condition_info = ttk.Label(main_frame, 
+                                  text="勾选后，当循环内的洗物品操作成功时会提前停止循环",
+                                  font=("Microsoft YaHei", 9), 
+                                  foreground="#666666",
+                                  wraplength=380)
+        condition_info.grid(row=7, column=0, columnspan=2, pady=(0, 20))
+        
+        # 预览区域
+        preview_frame = ttk.LabelFrame(main_frame, text="预览", padding="10")
+        preview_frame.grid(row=8, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(10, 20))
+        preview_frame.grid_columnconfigure(0, weight=1)
+        
+        preview_text = tk.Text(preview_frame, height=8, width=50, font=("Consolas", 9), 
+                              state=tk.DISABLED, wrap=tk.WORD, bg="#f8f8f8")
+        preview_text.grid(row=0, column=0, sticky=(tk.W, tk.E))
+        
+        def update_preview():
+            try:
+                count = int(loop_count_var.get())
+                interval = float(interval_var.get())
+                stop_on_condition = stop_condition_var.get()
+                
+                count_desc = "无限次" if count == 0 else f"{count}次"
+                stop_desc = "符合条件时停止" if stop_on_condition else "执行完整循环"
+                
+                preview_content = f"""将添加以下步骤：
+
+1. 开始循环
+   - 循环次数: {count_desc}
+   - 间隔时间: {interval}秒
+   - 停止条件: {stop_desc}
+
+2. [这里可以添加循环内的操作步骤]
+
+3. 停止循环 (自动添加)
+
+说明: 循环开始和结束将自动配对添加"""
+                
+                preview_text.config(state=tk.NORMAL)
+                preview_text.delete(1.0, tk.END)
+                preview_text.insert(1.0, preview_content)
+                preview_text.config(state=tk.DISABLED)
+            except:
+                pass
+        
+        # 绑定预览更新
+        loop_count_var.trace('w', lambda *args: update_preview())
+        interval_var.trace('w', lambda *args: update_preview())
+        stop_condition_var.trace('w', lambda *args: update_preview())
+        
+        # 初始更新预览
+        update_preview()
+        
+        result = [None]
+        
+        def confirm():
+            try:
+                loop_count = int(loop_count_var.get())
+                interval = float(interval_var.get())
+                stop_on_condition = stop_condition_var.get()
+                
+                if loop_count < 0:
+                    messagebox.showerror("错误", "循环次数不能为负数")
+                    return
+                
+                if interval < 0:
+                    messagebox.showerror("错误", "间隔时间不能为负数")
+                    return
+                
+                count_desc = "无限次" if loop_count == 0 else f"{loop_count}次"
+                stop_desc = f", {('符合条件时停止' if stop_on_condition else '完整执行')}"
+                
+                result[0] = {
+                    'loop_start': {
+                        'step': self.step_counter,
+                        'type': 'loop_start',
+                        'params': {
+                            'loop_count': loop_count, 
+                            'interval': interval,
+                            'stop_on_condition_met': stop_on_condition
+                        },
+                        'description': f'开始循环 ({count_desc}, 间隔:{interval}秒{stop_desc})'
+                    },
+                    'loop_end': {
+                        'step': self.step_counter + 1,
+                        'type': 'loop_end',
+                        'params': {},
+                        'description': '停止循环'
+                    }
+                }
+                dialog.destroy()
+                
+            except ValueError:
+                messagebox.showerror("错误", "请输入有效的数值")
+        
+        # 按钮框架
+        button_frame = ttk.Frame(main_frame)
+        button_frame.grid(row=9, column=0, columnspan=2, pady=(20, 0))
+        
+        confirm_btn = ttk.Button(button_frame, text="确定", command=confirm, width=12)
+        cancel_btn = ttk.Button(button_frame, text="取消", command=dialog.destroy, width=12)
+        
+        confirm_btn.pack(side=tk.LEFT, padx=(0, 10))
+        cancel_btn.pack(side=tk.LEFT)
+        
+        # 绑定快捷键
+        dialog.bind('<Return>', lambda e: confirm())
+        dialog.bind('<Escape>', lambda e: dialog.destroy())
+        
+        # 设置焦点
+        loop_count_spinbox.focus()
+        loop_count_spinbox.select_range(0, tk.END)
+        
+        dialog.wait_window()
+        return result[0]
+    
     def create_delay_dialog(self, current_delay=100):
         """创建延迟设置对话框"""
         dialog = tk.Toplevel(self.edit_window)
@@ -1474,24 +1688,98 @@ class TaskEditor:
         return False
     
     def edit_loop_start_step(self, step_index):
-        """编辑循环开始步骤"""
+        """编辑循环开始步骤 - 提供两种编辑方式"""
         step = self.execution_steps[step_index]
         step_info = self.get_step_info(step)
         current_params = step_info['params']
         
-        # 使用统一的循环对话框
-        result = self.create_loop_start_dialog(current_params)
+        # 查找对应的loop_end
+        loop_end_index = self.find_matching_loop_end_index(step_index)
+        
+        if loop_end_index != -1:
+            # 找到了匹配的loop_end，使用合并的循环块编辑
+            result = self.edit_loop_block(step_index, loop_end_index)
+            return result
+        else:
+            # 没有找到匹配的loop_end，使用传统的单独编辑
+            result = self.create_loop_start_dialog(current_params)
+            
+            if result:
+                # 更新步骤 - 兼容ExecutionStep对象和字典格式
+                step = self.execution_steps[step_index]
+                if hasattr(step, 'params'):
+                    # ExecutionStep对象
+                    step.params = result['params']
+                    step.description = result['description']
+                else:
+                    # 字典格式
+                    self.execution_steps[step_index]['params'] = result['params']
+                    self.execution_steps[step_index]['description'] = result['description']
+                
+                self.refresh_execution_list()
+                
+                count = result['params']['loop_count']
+                interval = result['params']['interval']
+                count_desc = "无限次" if count == 0 else f"{count}次"
+                self.update_status(f"已修改循环设置为 {count_desc}, 间隔 {interval}秒")
+                return True
+            
+            return False
+    
+    def find_matching_loop_end_index(self, loop_start_index):
+        """查找与loop_start匹配的loop_end索引"""
+        nested_level = 0
+        for i in range(loop_start_index + 1, len(self.execution_steps)):
+            step = self.execution_steps[i]
+            step_info = self.get_step_info(step)
+            if step_info['type'] == 'loop_start':
+                nested_level += 1
+            elif step_info['type'] == 'loop_end':
+                if nested_level == 0:
+                    return i
+                nested_level -= 1
+        return -1
+    
+    def edit_loop_block(self, loop_start_index, loop_end_index):
+        """编辑整个循环块"""
+        loop_start_step = self.execution_steps[loop_start_index]
+        loop_start_info = self.get_step_info(loop_start_step)
+        current_params = loop_start_info['params']
+        
+        # 使用合并的循环对话框进行编辑
+        result = self.create_loop_dialog(current_params)
         
         if result:
-            # 更新步骤
-            self.execution_steps[step_index]['params'] = result['params']
-            self.execution_steps[step_index]['description'] = result['description']
+            # 更新开始循环步骤
+            loop_start_params = result['loop_start']['params']
+            loop_start_description = result['loop_start']['description']
+            
+            # 检查是否为ExecutionStep对象还是字典
+            loop_start_step = self.execution_steps[loop_start_index]
+            if hasattr(loop_start_step, 'params'):
+                # ExecutionStep对象，直接修改属性
+                loop_start_step.params = loop_start_params
+                loop_start_step.description = loop_start_description
+            else:
+                # 字典格式，使用字典赋值
+                self.execution_steps[loop_start_index]['params'] = loop_start_params
+                self.execution_steps[loop_start_index]['description'] = loop_start_description
+            
+            # 更新结束循环步骤描述
+            loop_end_step = self.execution_steps[loop_end_index]
+            if hasattr(loop_end_step, 'description'):
+                # ExecutionStep对象
+                loop_end_step.description = result['loop_end']['description']
+            else:
+                # 字典格式
+                self.execution_steps[loop_end_index]['description'] = result['loop_end']['description']
+            
             self.refresh_execution_list()
             
-            count = result['params']['loop_count']
-            interval = result['params']['interval']
+            count = loop_start_params['loop_count']
+            interval = loop_start_params['interval']
             count_desc = "无限次" if count == 0 else f"{count}次"
-            self.update_status(f"已修改循环设置为 {count_desc}, 间隔 {interval}秒")
+            self.update_status(f"已修改循环块设置为 {count_desc}, 间隔 {interval}秒")
             return True
         
         return False

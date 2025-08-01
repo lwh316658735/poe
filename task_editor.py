@@ -1075,7 +1075,7 @@ class TaskEditor:
         
         dialog = tk.Toplevel(self.edit_window)
         dialog.title(title)
-        size = "650x580"
+        size = "650x600"
         dialog.geometry(size)
         dialog.transient(self.edit_window)
         dialog.grab_set()
@@ -1103,7 +1103,7 @@ class TaskEditor:
         include_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
         include_frame.grid_columnconfigure(0, weight=1)
         include_frame.grid_columnconfigure(1, weight=1)
-        include_frame.grid_rowconfigure(1, weight=1)
+        include_frame.grid_rowconfigure(1, weight=1)  # 文本框行（AND和OR都在row=1）
         
         # AND词缀框架
         and_label = ttk.Label(include_frame, text="AND词缀 (所有必须满足, 一行一个)", font=('Microsoft YaHei', 9))
@@ -1123,9 +1123,22 @@ class TaskEditor:
         and_v_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
         and_h_scrollbar.grid(row=1, column=0, sticky=(tk.W, tk.E))
         
-        # OR词缀框架
-        or_label = ttk.Label(include_frame, text="OR词缀 (满足一个即可, 一行一个)", font=('Microsoft YaHei', 9))
-        or_label.grid(row=0, column=1, sticky=(tk.W,), padx=(5, 0))
+        # OR词缀框架 - 标签和数量设置在同一行
+        or_header_frame = ttk.Frame(include_frame)
+        or_header_frame.grid(row=0, column=1, sticky=(tk.W, tk.E), padx=(5, 0))
+        
+        or_label = ttk.Label(or_header_frame, text="OR词缀 (一行一个)", font=('Microsoft YaHei', 9))
+        or_label.pack(side=tk.LEFT)
+        
+        # OR词缀满足数量设置 - 右对齐
+        or_count_frame = ttk.Frame(or_header_frame)
+        or_count_frame.pack(side=tk.RIGHT)
+        
+        ttk.Label(or_count_frame, text="需满足:", font=('Microsoft YaHei', 8)).pack(side=tk.LEFT)
+        or_min_count_var = tk.IntVar(value=1)  # 默认满足1个即可
+        or_count_spinbox = ttk.Spinbox(or_count_frame, from_=1, to=20, width=5, textvariable=or_min_count_var)
+        or_count_spinbox.pack(side=tk.LEFT, padx=(2, 2))
+        ttk.Label(or_count_frame, text="个", font=('Microsoft YaHei', 8)).pack(side=tk.LEFT)
         
         or_text_frame = ttk.Frame(include_frame)
         or_text_frame.grid(row=1, column=1, sticky=(tk.W, tk.E), padx=(5, 0))
@@ -1153,10 +1166,13 @@ class TaskEditor:
                 # 新格式：IncludeAffixesParams结构
                 and_affixes = existing_include.get('and_affixes', [])
                 or_affixes = existing_include.get('or_affixes', [])
+                or_min_count = existing_include.get('or_min_count', 1)
                 if and_affixes:
                     and_text.insert(tk.END, '\n'.join(and_affixes))
                 if or_affixes:
                     or_text.insert(tk.END, '\n'.join(or_affixes))
+                # 设置OR满足数量
+                or_min_count_var.set(or_min_count)
             elif isinstance(existing_include, list):
                 # 旧格式：简单列表，全部放入AND框
                 if existing_include:
@@ -1223,18 +1239,21 @@ class TaskEditor:
             or_affixes = [line.strip() for line in or_lines if line.strip()]
             exclude_affixes = [line.strip() for line in exclude_lines if line.strip()]
             
-            # 获取停止循环设置
+            # 获取停止循环设置和OR满足数量
             stop_on_match = stop_on_match_var.get()
+            or_min_count = or_min_count_var.get()
             
             # 使用新的IncludeAffixesParams结构
             include_affixes_params = {
                 'and_affixes': and_affixes,
-                'or_affixes': or_affixes
+                'or_affixes': or_affixes,
+                'or_min_count': or_min_count
             }
             
             total_include_count = len(and_affixes) + len(or_affixes)
             stop_text = "停止" if stop_on_match else "继续"
-            description = f'洗物品 (AND:{len(and_affixes)} OR:{len(or_affixes)} 排除:{len(exclude_affixes)} 符合时:{stop_text})'
+            or_desc = f"OR:{len(or_affixes)}" if or_min_count == 1 else f"OR:{len(or_affixes)}需{or_min_count}个"
+            description = f'洗物品 (AND:{len(and_affixes)} {or_desc} 排除:{len(exclude_affixes)} 符合时:{stop_text})'
             
             if is_edit_mode:
                 result[0] = {

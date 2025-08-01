@@ -282,30 +282,30 @@ class DataParser:
         and_results, and_satisfied = self._check_regular_affixes(data, and_affixes, "include")
         
         # 检查普通词缀的OR条件
-        or_results, or_satisfied, or_map_only = self._check_regular_affixes_or(data, or_affixes, "include")
+        or_min_count = include_affixes.get('or_min_count', 1)
+        or_results, or_satisfied, or_map_only = self._check_regular_affixes_or(data, or_affixes, "include", or_min_count)
         
         # 合并结果
         result["include_results"] = and_results + or_results
-        result["meet_include_criteria"] = and_satisfied and (or_satisfied or or_map_only)
+        # 如果没有OR条件，则只需要满足AND条件
+        if not or_affixes:
+            result["meet_include_criteria"] = and_satisfied
+        else:
+            result["meet_include_criteria"] = and_satisfied and or_satisfied
         
         # 检查排除词缀条件
         exclude_results, exclude_satisfied = self._check_regular_affixes(data, exclude_affixes, "exclude")
         result["exclude_results"] = exclude_results
         result["meet_exclude_criteria"] = exclude_satisfied
         
-        # 检查地图特殊属性（更多地图、更多圣甲虫、更多通货）
-        map_and_result, map_or_result = self._check_map_special_attributes(data, and_affixes, or_affixes)
-        
-        # 计算最终结果
+        # 计算最终结果（地图特殊属性已经在普通词缀检查中处理了）
         result["overall_match"] = (
             result["meet_include_criteria"] and 
-            result["meet_exclude_criteria"] and 
-            map_and_result and 
-            map_or_result
+            result["meet_exclude_criteria"]
         )
         
         print(f"Regular affixes - AND: {and_satisfied}, OR: {or_satisfied}")
-        print(f"Map attributes - AND: {map_and_result}, OR: {map_or_result}")
+        print(f"Final result - Include: {result['meet_include_criteria']}, Exclude: {result['meet_exclude_criteria']}, Overall: {result['overall_match']}")
         
         # 打印地图特殊属性值（用于调试）
         if data.get('category') == "地图":
@@ -351,7 +351,7 @@ class DataParser:
         
         return results, satisfied
     
-    def _check_regular_affixes_or(self, data, affixes, condition_type):
+    def _check_regular_affixes_or(self, data, affixes, condition_type, min_count=1):
         """检查普通词缀条件（OR逻辑）"""
         results = []
         satisfied = True
@@ -361,22 +361,58 @@ class DataParser:
             return results, satisfied, map_only
             
         satisfied = False  # OR条件默认不满足
+        matched_count = 0  # 匹配的条件数量
         
         for condition in affixes:
-            # 跳过地图特殊属性
             if self._is_map_special_attribute(condition):
-                continue
+                # 地图特殊属性通过地图属性检查
+                map_values = {
+                    "更多地图": self._safe_int(data.get('more_maps', 0)),
+                    "更多圣甲虫": self._safe_int(data.get('more_scarabs', 0)),
+                    "更多通货": self._safe_int(data.get('more_currency', 0)),
+                    "物品数量": self._safe_int(data.get('item_quantity', 0)),
+                    "物品稀有度": self._safe_int(data.get('item_rarity', 0))
+                }
                 
-            map_only = False  # 找到了非地图特殊属性
-            result = self.check_affix_condition(data, condition, condition_type)
-            results.append(result)
-            
-            if result["matched"]:
-                satisfied = True  # OR条件只需要一个匹配
+                try:
+                    parts = condition.split()
+                    if len(parts) >= 3:
+                        attr_name = parts[0]
+                        operator = parts[1]
+                        target_value = int(parts[2])
+                        
+                        if attr_name in map_values:
+                            current_value = map_values[attr_name]
+                            map_result = self._evaluate_condition(current_value, operator, target_value)
+                            # 创建完整的result结构
+                            message = f"{attr_name}: {current_value} {operator} {target_value} → {'✓' if map_result else '✗'}"
+                            result = {
+                                "matched": map_result, 
+                                "condition": condition,
+                                "message": message,
+                                "affix_name": attr_name
+                            }
+                            results.append(result)
+                            
+                            if map_result:
+                                matched_count += 1
+                except (ValueError, IndexError):
+                    pass
+            else:
+                map_only = False  # 找到了非地图特殊属性
+                result = self.check_affix_condition(data, condition, condition_type)
+                results.append(result)
+                
+                if result["matched"]:
+                    matched_count += 1
         
-        # 如果只有地图特殊属性，则OR条件满足
-        if map_only:
+        # 检查是否满足最小匹配数量要求
+        if matched_count >= min_count:
             satisfied = True
+        else:
+            satisfied = False
+            
+        print(f"OR条件检查: 匹配数量 {matched_count}/{len(affixes)}, 需要 {min_count}, 满足: {satisfied}")
             
         return results, satisfied, map_only
     

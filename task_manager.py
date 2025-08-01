@@ -50,6 +50,9 @@ class TaskManager:
             'height': 5
         }
         
+        # 背包位置跟踪
+        self.current_backpack_position: int = 1  # 当前背包位置
+        
     def get_resolution_file_path(self, width=None, height=None):
         """获取基于分辨率的物品坐标文件路径"""
         # 确保配置目录存在
@@ -504,6 +507,9 @@ class TaskManager:
             
             self.update_status(f"开始执行洗练任务: {task_name}")
             
+            # 重置背包位置计数器，每个任务开始时从头开始
+            self.current_backpack_position = 1
+            
             # 执行任务循环
             current_loop = 0
             while task.is_running:
@@ -809,6 +815,45 @@ class TaskManager:
                 self.pressed_keys.discard('ctrl')
                 self.update_status(f"   ✓ 松开 Ctrl+Shift")
                 
+            elif step_type == "backpack_position":
+                # 背包位置：移动鼠标到指定的背包格子位置
+                # 首次执行时使用配置中的位置，后续执行时使用自动递增的位置
+                if params.get('grid_position') and self.current_backpack_position == 1:
+                    # 如果步骤中指定了起始位置且当前是默认位置，使用指定位置
+                    grid_position = params.get('grid_position')
+                    self.current_backpack_position = grid_position
+                else:
+                    # 使用当前背包位置（自动递增的位置）
+                    grid_position = self.current_backpack_position
+                
+                item_size = params.get('item_size', '1x1')
+                
+                self.update_status(f"   → 移动到背包位置: 第{grid_position}格 ({item_size})")
+                
+                # 计算背包位置坐标
+                position = self.calculate_backpack_position(grid_position, item_size)
+                if position is None:
+                    self.update_status(f"   ✗ 无法计算背包位置")
+                    return False
+                
+                target_x, target_y = position
+                
+                # 移动鼠标到目标位置
+                pyautogui.moveTo(target_x, target_y)
+                self.update_status(f"   ✓ 鼠标移动到背包位置: ({target_x}, {target_y})")
+                
+                # 寻找下一个可用位置
+                next_position = self.get_next_backpack_position(grid_position, item_size)
+                
+                if next_position:
+                    self.current_backpack_position = next_position
+                    self.update_status(f"   → 下次将使用第{next_position}格")
+                else:
+                    self.update_status(f"   ⚠ 背包已满，无法找到下一个可用位置，任务将停止")
+                    # 停止任务执行
+                    self.stop_all_tasks()
+                    return True  # 返回True表示需要停止任务
+                
             else:
                 self.update_status(f"   ⚠ 未知步骤类型: {step_type}")
                 
@@ -816,6 +861,97 @@ class TaskManager:
             self.update_status(f"   ✗ 步骤执行失败: {str(e)}")
         
         return False  # 默认返回False，表示正常执行
+    
+    def calculate_backpack_position(self, grid_position, item_size_str):
+        """计算背包位置的屏幕坐标（通过POE坐标转换）"""
+        try:
+            # 获取背包第一格的位置（POE相对坐标）
+            if "背包第一格" not in self.item_coordinates:
+                self.update_status("   ⚠ 未找到背包第一格位置配置，请在位置设置中配置")
+                return None
+            
+            first_slot_coord = self.item_coordinates["背包第一格"]
+            # 处理不同的坐标格式
+            if hasattr(first_slot_coord, 'x'):
+                # ItemCoordinate对象格式
+                first_poe_x, first_poe_y = first_slot_coord.x, first_slot_coord.y
+            else:
+                # 元组格式（POE相对坐标）
+                first_poe_x, first_poe_y = first_slot_coord
+            
+            # 解析物品大小
+            width, height = map(int, item_size_str.split('x'))
+            
+            # 获取背包配置
+            cell_size = self.inventory_config.get('cell_size', 30)
+            bag_width = self.inventory_config.get('width', 12)
+            bag_height = self.inventory_config.get('height', 5)
+            
+            # 将格子位置转换为行列坐标（先列后行的索引方式）
+            col = (grid_position - 1) // bag_height
+            row = (grid_position - 1) % bag_height
+            
+            # 检查是否超出背包范围
+            if row >= bag_height or col >= bag_width:
+                self.update_status(f"   ⚠ 背包位置超出范围: 第{grid_position}格")
+                return None
+            
+            # 检查物品是否会超出背包边界
+            if col + width > bag_width or row + height > bag_height:
+                self.update_status(f"   ⚠ 物品大小{item_size_str}在第{grid_position}格会超出背包边界")
+                return None
+            
+            # 计算POE相对坐标
+            target_poe_x = first_poe_x + col * cell_size + (width * cell_size) // 2
+            target_poe_y = first_poe_y + row * cell_size + (height * cell_size) // 2
+            
+            # 将POE坐标转换为屏幕坐标
+            screen_x, screen_y = self.window_manager.poe_to_screen_coordinates(target_poe_x, target_poe_y)
+            
+            if screen_x is not None and screen_y is not None:
+                self.update_status(f"   ✓ 背包位置计算: 第{grid_position}格 POE坐标({target_poe_x}, {target_poe_y}) -> 屏幕坐标({screen_x}, {screen_y})")
+                return (screen_x, screen_y)
+            else:
+                self.update_status(f"   ⚠ POE坐标({target_poe_x}, {target_poe_y})转换失败，请确保POE窗口已打开")
+                return None
+            
+        except Exception as e:
+            self.update_status(f"   ✗ 计算背包位置失败: {str(e)}")
+            return None
+    
+    def get_next_backpack_position(self, current_position, item_size_str):
+        """获取下一个可用的背包位置"""
+        try:
+            # 解析物品大小
+            width, height = map(int, item_size_str.split('x'))
+            bag_width = self.inventory_config.get('width', 12)
+            bag_height = self.inventory_config.get('height', 5)
+            
+            # 按列遍历寻找下一个可用位置（先列后行）
+            for col in range(bag_width):
+                # 检查这一列是否能容纳物品的宽度
+                if col + width > bag_width:
+                    break
+                
+                # 在这一列中遍历所有可能的行位置
+                for row in range(bag_height):
+                    # 检查这一行是否能容纳物品的高度
+                    if row + height > bag_height:
+                        break
+                    
+                    # 计算当前位置的格子编号（先列后行）
+                    pos = col * bag_height + row + 1
+                    
+                    # 只返回大于当前位置的格子
+                    if pos > current_position:
+                        return pos
+            
+            # 如果没有找到合适的位置，返回None
+            return None
+            
+        except Exception as e:
+            self.update_status(f"   ✗ 计算下一个背包位置失败: {str(e)}")
+            return None
     
     def release_all_pressed_keys(self):
         """释放所有当前按下的按键"""

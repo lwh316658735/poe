@@ -26,6 +26,28 @@ def get_data_directories():
             data_dirs.append(item)
     return data_dirs
 
+def copy_exe_to_target(exe_path, target_dir="release"):
+    """复制exe文件到指定目录"""
+    try:
+        # 创建目标目录
+        if not os.path.exists(target_dir):
+            os.makedirs(target_dir)
+            print(f"创建目录: {target_dir}")
+        
+        # 复制文件
+        target_path = os.path.join(target_dir, os.path.basename(exe_path))
+        shutil.copy2(exe_path, target_path)
+        print(f"已复制到: {target_path}")
+        
+        # 显示目标文件信息
+        if os.path.exists(target_path):
+            file_size = os.path.getsize(target_path) / (1024 * 1024)
+            print(f"目标文件大小: {file_size:.1f} MB")
+            return target_path
+    except Exception as e:
+        print(f"复制文件失败: {e}")
+        return None
+
 def main():
     """主函数"""
     print("=== 流放之路工具多文件打包程序 ===")
@@ -132,6 +154,16 @@ def main():
             
             print("\n你可以将 dist 目录中的文件分发给其他用户")
             print("注意: 用户不需要安装Python即可运行")
+            
+            # 复制exe文件到指定目录
+            print("\n=== 复制文件到发布目录 ===")
+            target_path = copy_exe_to_target(exe_path,"D:\流放之路工具")
+            if target_path:
+                print(f"✅ 文件已成功复制到发布目录")
+                print(f"发布路径: {os.path.abspath(target_path)}")
+            else:
+                print("⚠️  文件复制失败，但主程序仍在 dist 目录中")
+                
         else:
             print("警告: 可执行文件未找到")
             

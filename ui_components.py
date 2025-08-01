@@ -6,6 +6,7 @@ UI组件模块
 import tkinter as tk
 from tkinter import ttk, messagebox
 import keyboard
+from version import get_version_info, get_version_string, get_latest_changes
 
 
 class UIComponents:
@@ -446,8 +447,58 @@ class UIComponents:
         self.app_status_var = tk.StringVar(value="已就绪")
         ttk.Label(app_frame, textvariable=self.app_status_var, foreground="green").grid(row=0, column=1, sticky=tk.W)
         
+        # 版本信息区域
+        version_frame = ttk.LabelFrame(settings_frame, text="版本信息", padding="10")
+        version_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        # 获取版本信息
+        version_info = get_version_info()
+        
+        # 版本号
+        ttk.Label(version_frame, text="版本:").grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
+        ttk.Label(version_frame, text=get_version_string(), font=("Arial", 10, "bold"), 
+                 foreground="blue").grid(row=0, column=1, sticky=tk.W)
+        
+        # 构建日期
+        ttk.Label(version_frame, text="构建日期:").grid(row=1, column=0, sticky=tk.W, padx=(0, 10), pady=(5, 0))
+        ttk.Label(version_frame, text=version_info["build_date"]).grid(row=1, column=1, sticky=tk.W, pady=(5, 0))
+        
+        # 作者
+        ttk.Label(version_frame, text="作者:").grid(row=2, column=0, sticky=tk.W, padx=(0, 10), pady=(5, 0))
+        ttk.Label(version_frame, text=version_info["author"]).grid(row=2, column=1, sticky=tk.W, pady=(5, 0))
+        
+        # 描述
+        ttk.Label(version_frame, text="描述:").grid(row=3, column=0, sticky=tk.NW, padx=(0, 10), pady=(5, 0))
+        desc_label = ttk.Label(version_frame, text=version_info["description"], wraplength=400)
+        desc_label.grid(row=3, column=1, sticky=tk.W, pady=(5, 0))
+        
+        # 更新日志区域
+        changelog_frame = ttk.LabelFrame(settings_frame, text="最新更新", padding="10")
+        changelog_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
+        
+        # 创建滚动文本框显示更新内容
+        changelog_text = tk.Text(changelog_frame, width=60, height=10, wrap=tk.WORD, 
+                               font=("Microsoft YaHei", 9), state=tk.NORMAL)
+        changelog_scrollbar = ttk.Scrollbar(changelog_frame, orient=tk.VERTICAL, command=changelog_text.yview)
+        changelog_text.configure(yscrollcommand=changelog_scrollbar.set)
+        
+        # 插入更新内容
+        changes = get_latest_changes()
+        changelog_text.delete(1.0, tk.END)
+        for change in changes:
+            changelog_text.insert(tk.END, f"{change}\n")
+        
+        # 设置为只读
+        changelog_text.configure(state=tk.DISABLED)
+        
+        changelog_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        changelog_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        
         # 配置网格权重
+        changelog_frame.columnconfigure(0, weight=1)
+        changelog_frame.rowconfigure(0, weight=1)
         settings_frame.columnconfigure(0, weight=1)
+        settings_frame.rowconfigure(2, weight=1)
     
     def create_debug_tab(self):
         """创建调试工具Tab页"""
@@ -622,7 +673,7 @@ class UIComponents:
                     ("日志文件", "*.log"),
                     ("所有文件", "*.*")
                 ],
-                initialfile=default_filename
+                initialname=default_filename
             )
             
             if file_path:

@@ -1002,14 +1002,9 @@ class TaskManager:
                 # 寻找下一个可用位置
                 next_position = self.get_next_backpack_position(grid_position, item_size)
                 
-                if next_position:
-                    self.current_backpack_position = next_position
-                    self.update_status(f"   → 下次将使用第{next_position}格")
-                else:
-                    self.update_status(f"   ⚠ 背包已满，无法找到下一个可用位置，任务将停止")
-                    # 停止任务执行
-                    self.stop_all_tasks()
-                    return True  # 返回True表示需要停止任务
+                # 更新下一个背包位置
+                self.current_backpack_position = next_position
+                self.update_status(f"   → 下次将使用第{next_position}格")
                 
             else:
                 self.update_status(f"   ⚠ 未知步骤类型: {step_type}")
@@ -1077,7 +1072,7 @@ class TaskManager:
             return None
     
     def get_next_backpack_position(self, current_position, item_size_str):
-        """获取下一个可用的背包位置"""
+        """获取下一个可用的背包位置（支持循环使用）"""
         try:
             # 解析物品大小
             width, height = map(int, item_size_str.split('x'))
@@ -1103,12 +1098,13 @@ class TaskManager:
                     if pos > current_position:
                         return pos
             
-            # 如果没有找到合适的位置，返回None
-            return None
+            # 如果没有找到合适的位置，从第1格重新开始（循环使用）
+            self.update_status(f"   → 背包已到末尾，从第1格重新开始")
+            return 1
             
         except Exception as e:
             self.update_status(f"   ✗ 计算下一个背包位置失败: {str(e)}")
-            return None
+            return 1  # 异常时也返回第1格
     
     def release_all_pressed_keys(self):
         """释放所有当前按下的按键"""

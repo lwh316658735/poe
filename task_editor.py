@@ -770,7 +770,7 @@ class TaskEditor:
             if is_listening[0]:
                 # 获取按键名称
                 key_name = event.keysym
-                if key_name and key_name not in ['Return', 'Escape']:  # 排除确定和取消键
+                if key_name and key_name not in ['Escape']:  # 排除取消键，允许回车键
                     key_var.set(key_name.upper())
                     is_listening[0] = False
                     update_status()
@@ -844,7 +844,10 @@ class TaskEditor:
         # 绑定快捷键 - 智能处理监听状态
         def on_return(e):
             if is_listening[0]:
-                # 监听状态下Enter键不做处理，让键盘监听接管
+                # 监听状态下，将Return键设置为按键并停止监听
+                key_var.set("RETURN")
+                is_listening[0] = False
+                update_status()
                 return "break"
             else:
                 confirm()

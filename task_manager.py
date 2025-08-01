@@ -950,9 +950,9 @@ class TaskManager:
         """查找与loop_start匹配的loop_end索引"""
         nested_level = 0
         for i in range(loop_start_index + 1, len(execution_steps)):
-            if execution_steps[i]['type'] == 'loop_start':
+            if execution_steps[i].type == 'loop_start':
                 nested_level += 1
-            elif execution_steps[i]['type'] == 'loop_end':
+            elif execution_steps[i].type == 'loop_end':
                 if nested_level == 0:
                     return i
                 nested_level -= 1

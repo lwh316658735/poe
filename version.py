@@ -5,7 +5,7 @@
 """
 
 # 版本信息
-VERSION = "0.0.5"
+VERSION = "0.0.6"
 BUILD_DATE = "2025-08-31"
 AUTHOR = "lwh"
 DESCRIPTION = "POE自动化工具 - 支持定时任务、洗练任务、坐标管理等功能"

@@ -86,6 +86,7 @@ def copy_exe_to_target(exe_path: str, target_dir: str = "release") -> Optional[s
         target_path.mkdir(parents=True, exist_ok=True)
         print(f"创建目录: {target_path}")
         
+        
         exe_file = Path(exe_path)
         target_file = target_path / exe_file.name
         

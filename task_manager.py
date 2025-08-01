@@ -1074,6 +1074,53 @@ class TaskManager:
                         self.update_status(f"   ⚠ 警告：位置计算异常，无法找到下一个位置")
                         self.is_last_backpack_position_reached = True
                 
+            elif step_type == "item_detection":
+                # 物品检测：检查鼠标当前位置是否有物品
+                self.update_status(f"   → 开始物品检测...")
+                
+                # 1. 清空剪切板
+                pyperclip.copy("")
+                time.sleep(0.01)
+                self.update_status(f"   ✓ 清空剪切板")
+                
+                # 2. 按下 Ctrl+Alt+C 获取物品信息
+                pyautogui.keyDown('ctrl')
+                pyautogui.keyDown('alt')
+                pyautogui.press('c')
+                pyautogui.keyUp('alt')
+                pyautogui.keyUp('ctrl')
+                
+                # 3. 等待一小段时间让游戏响应
+                time.sleep(0.05)
+                
+                # 4. 检查剪切板是否有数据
+                try:
+                    clipboard_data = pyperclip.paste()
+                    has_item = bool(clipboard_data and clipboard_data.strip())
+                    
+                    if has_item:
+                        self.update_status(f"   ✓ 检测到物品，继续执行后续步骤")
+                        return False  # 继续执行
+                    else:
+                        self.update_status(f"   ⏭ 未检测到物品，跳过当前步骤进入下一次循环")
+                        # 设置跳过当前循环的标志
+                        if hasattr(self, 'current_loop_stack') and self.current_loop_stack:
+                            # 在内部循环中，设置跳过标志让循环跳到下一次
+                            self.skip_to_next_loop = True
+                            self.update_status(f"   → 已设置跳过标志，准备跳转到下一次循环")
+                        else:
+                            # 没有内部循环，直接设置外层任务跳过标志
+                            self.skip_to_next_task_loop = True
+                            self.update_status(f"   → 设置外层任务跳过标志，将跳过剩余步骤")
+                        return False  # 继续执行但会被循环逻辑捕获
+                            
+                except Exception as e:
+                    self.update_status(f"   ⚠ 物品检测异常: {str(e)}，跳过当前步骤")
+                    # 异常时也跳过当前步骤
+                    if hasattr(self, 'current_loop_stack') and self.current_loop_stack:
+                        self.skip_to_next_loop = True
+                    return False
+                
             else:
                 self.update_status(f"   ⚠ 未知步骤类型: {step_type}")
                 
@@ -1228,11 +1275,22 @@ class TaskManager:
         self.current_loop_stack = loop_stack
         # 初始化停止循环标志
         self.stop_current_loop = False
+        # 初始化跳过到下一次循环标志
+        self.skip_to_next_loop = False
+        # 初始化跳过到下一次任务循环标志
+        self.skip_to_next_task_loop = False
         
         while step_index < len(execution_steps):
             # 检查任务运行状态
             if not task.is_running:
                 break
+                
+            # 检查是否需要跳过到下一次任务循环
+            if hasattr(self, 'skip_to_next_task_loop') and self.skip_to_next_task_loop:
+                self.skip_to_next_task_loop = False  # 重置标志
+                remaining_steps = len(execution_steps) - step_index
+                self.update_status(f"   ⏭ 跳过剩余{remaining_steps}个步骤，结束当前任务循环")
+                break  # 结束当前步骤执行，回到外层任务循环
                 
             step_info = execution_steps[step_index]
             
@@ -1324,6 +1382,23 @@ class TaskManager:
             else:
                 # 普通步骤，直接执行
                 result = self.execute_step(step_type, params)
+                
+                # 检查跳过到下一次循环的标志
+                if hasattr(self, 'skip_to_next_loop') and self.skip_to_next_loop:
+                    self.skip_to_next_loop = False  # 重置标志
+                    if loop_stack:
+                        # 有活动循环，跳过当前循环剩余步骤，直接进入下一次循环
+                        loop_info = loop_stack[-1]
+                        remaining_steps = loop_info['end_index'] - step_index
+                        self.update_status(f"   ⏭ 跳过当前循环剩余步骤({remaining_steps}个)，进入下一次循环")
+                        # 直接跳到loop_end处理下一次循环
+                        step_index = loop_info['end_index']
+                        continue
+                    else:
+                        # 没有循环，继续下一步
+                        self.update_status(f"   → 没有活动循环，继续下一步")
+                        step_index += 1
+                        continue
                 
                 # 检查停止循环标志
                 if hasattr(self, 'stop_current_loop') and self.stop_current_loop:

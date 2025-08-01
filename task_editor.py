@@ -124,10 +124,10 @@ class TaskEditor:
         loop_count_spinbox.grid(row=0, column=1, sticky=(tk.W, tk.E), pady=(0, 8))
         
         # 间隔时间
-        ttk.Label(exec_frame, text="间隔时间(秒):", font=("Microsoft YaHei", 10)).grid(
+        ttk.Label(exec_frame, text="间隔时间(毫秒):", font=("Microsoft YaHei", 10)).grid(
             row=1, column=0, sticky=tk.W, padx=(0, 15), pady=(0, 8))
-        interval_var = tk.StringVar(value="1.0")
-        interval_spinbox = ttk.Spinbox(exec_frame, from_=0.1, to=60.0, increment=0.1, 
+        interval_var = tk.StringVar(value="1000")
+        interval_spinbox = ttk.Spinbox(exec_frame, from_=1, to=60000, increment=1, 
                                       textvariable=interval_var, width=20, font=("Arial", 10))
         interval_spinbox.grid(row=1, column=1, sticky=(tk.W, tk.E), pady=(0, 8))
         
@@ -184,10 +184,12 @@ class TaskEditor:
                 return
             
             try:
-                interval = float(interval_var.get())
-                if interval < 0.1:
-                    messagebox.showerror("错误", "间隔时间不能小于0.1秒")
+                interval_ms = int(interval_var.get())
+                if interval_ms <= 0:
+                    messagebox.showerror("错误", "间隔时间必须大于0")
                     return
+                # 将毫秒转换为秒
+                interval = interval_ms / 1000.0
             except ValueError:
                 messagebox.showerror("错误", "请输入有效的间隔时间")
                 return
@@ -276,6 +278,7 @@ class TaskEditor:
         ttk.Button(function_frame, text="洗物品", command=lambda: self.add_function("reforge_item")).grid(row=5, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="放置物品", command=lambda: self.add_function("place_item")).grid(row=6, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="背包位置", command=lambda: self.add_function("backpack_position")).grid(row=7, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="物品检测", command=lambda: self.add_function("item_detection")).grid(row=8, column=0, pady=2, sticky=(tk.W, tk.E))
         
         function_frame.columnconfigure(0, weight=1)
         
@@ -294,9 +297,11 @@ class TaskEditor:
         ttk.Spinbox(info_frame, from_=1, to=9999, textvariable=self.edit_loop_count_var, width=10).grid(row=0, column=3, padx=(0, 20))
         
         # 间隔时间
-        ttk.Label(info_frame, text="间隔时间(秒):").grid(row=0, column=4, sticky=tk.W, padx=(0, 5))
-        self.edit_interval_var = tk.StringVar(value=str(self.current_edit_task.interval))
-        ttk.Spinbox(info_frame, from_=0.1, to=60.0, increment=0.1, textvariable=self.edit_interval_var, width=10).grid(row=0, column=5)
+        ttk.Label(info_frame, text="间隔时间(毫秒):").grid(row=0, column=4, sticky=tk.W, padx=(0, 5))
+        # 将秒转换为毫秒显示
+        interval_ms = int(self.current_edit_task.interval * 1000)
+        self.edit_interval_var = tk.StringVar(value=str(interval_ms))
+        ttk.Spinbox(info_frame, from_=1, to=60000, increment=1, textvariable=self.edit_interval_var, width=10).grid(row=0, column=5)
         
         # 右下：执行列表
         exec_frame = ttk.LabelFrame(main_frame, text="执行列表", padding="10")
@@ -448,6 +453,14 @@ class TaskEditor:
         elif function_type == "backpack_position":
             # 背包位置
             dialog = self.create_backpack_position_dialog()
+            if dialog is None:
+                self.step_counter -= 1
+                return
+            step = dialog
+            
+        elif function_type == "item_detection":
+            # 物品检测
+            dialog = self.create_item_detection_dialog()
             if dialog is None:
                 self.step_counter -= 1
                 return
@@ -919,11 +932,13 @@ class TaskEditor:
         info_label.grid(row=2, column=0, columnspan=2, pady=(0, 15))
         
         # 间隔时间设置 - 简洁布局
-        ttk.Label(main_frame, text="间隔时间(秒):", font=("Microsoft YaHei", 10)).grid(
+        ttk.Label(main_frame, text="间隔时间(毫秒):", font=("Microsoft YaHei", 10)).grid(
             row=3, column=0, sticky=tk.W, pady=(0, 8))
         
-        interval_var = tk.StringVar(value=str(current_interval))
-        interval_spinbox = ttk.Spinbox(main_frame, from_=0.0, to=60.0, increment=0.1, 
+        # 将秒转换为毫秒显示
+        current_interval_ms = int(current_interval * 1000)
+        interval_var = tk.StringVar(value=str(current_interval_ms))
+        interval_spinbox = ttk.Spinbox(main_frame, from_=1, to=60000, increment=1, 
                                       textvariable=interval_var, width=15, font=("Arial", 10))
         interval_spinbox.grid(row=3, column=1, sticky=(tk.W, tk.E), padx=(10, 0), pady=(0, 8))
         
@@ -937,29 +952,32 @@ class TaskEditor:
         def confirm():
             try:
                 loop_count = int(loop_count_var.get())
-                interval = float(interval_var.get())
+                interval_ms = int(interval_var.get())
                 
                 if loop_count < 0:
                     messagebox.showerror("错误", "循环次数不能为负数")
                     return
                 
-                if interval < 0:
-                    messagebox.showerror("错误", "间隔时间不能为负数")
+                if interval_ms <= 0:
+                    messagebox.showerror("错误", "间隔时间必须大于0")
                     return
+                
+                # 将毫秒转换为秒存储
+                interval = interval_ms / 1000.0
                 
                 count_desc = "无限次" if loop_count == 0 else f"{loop_count}次"
                 
                 if is_edit_mode:
                     result[0] = {
                         'params': {'loop_count': loop_count, 'interval': interval},
-                        'description': f'开始循环 ({count_desc}, 间隔:{interval}秒)'
+                        'description': f'开始循环 ({count_desc}, 间隔:{interval_ms}毫秒)'
                     }
                 else:
                     result[0] = {
                         'step': self.step_counter,
                         'type': 'loop_start',
                         'params': {'loop_count': loop_count, 'interval': interval},
-                        'description': f'开始循环 ({count_desc}, 间隔:{interval}秒)'
+                        'description': f'开始循环 ({count_desc}, 间隔:{interval_ms}毫秒)'
                     }
                 dialog.destroy()
                 
@@ -1038,11 +1056,13 @@ class TaskEditor:
         count_info.grid(row=2, column=0, columnspan=2, pady=(0, 15))
         
         # 间隔时间设置
-        ttk.Label(main_frame, text="间隔时间(秒):", font=("Microsoft YaHei", 11)).grid(
+        ttk.Label(main_frame, text="间隔时间(毫秒):", font=("Microsoft YaHei", 11)).grid(
             row=3, column=0, sticky=tk.W, pady=(0, 8))
         
-        interval_var = tk.StringVar(value=str(current_interval))
-        interval_spinbox = ttk.Spinbox(main_frame, from_=0.0, to=60.0, increment=0.1, 
+        # 将秒转换为毫秒显示
+        current_interval_ms = int(current_interval * 1000)
+        interval_var = tk.StringVar(value=str(current_interval_ms))
+        interval_spinbox = ttk.Spinbox(main_frame, from_=1, to=60000, increment=1, 
                                       textvariable=interval_var, width=20, font=("Arial", 11))
         interval_spinbox.grid(row=3, column=1, sticky=(tk.W, tk.E), padx=(10, 0), pady=(0, 8))
         
@@ -1121,16 +1141,19 @@ class TaskEditor:
         def confirm():
             try:
                 loop_count = int(loop_count_var.get())
-                interval = float(interval_var.get())
+                interval_ms = int(interval_var.get())
                 stop_on_condition = stop_condition_var.get()
                 
                 if loop_count < 0:
                     messagebox.showerror("错误", "循环次数不能为负数")
                     return
                 
-                if interval < 0:
-                    messagebox.showerror("错误", "间隔时间不能为负数")
+                if interval_ms <= 0:
+                    messagebox.showerror("错误", "间隔时间必须大于0")
                     return
+                
+                # 将毫秒转换为秒存储
+                interval = interval_ms / 1000.0
                 
                 count_desc = "无限次" if loop_count == 0 else f"{loop_count}次"
                 stop_desc = f", {('符合条件时停止' if stop_on_condition else '完整执行')}"
@@ -1144,7 +1167,7 @@ class TaskEditor:
                             'interval': interval,
                             'stop_on_condition_met': stop_on_condition
                         },
-                        'description': f'开始循环 ({count_desc}, 间隔:{interval}秒{stop_desc})'
+                        'description': f'开始循环 ({count_desc}, 间隔:{interval_ms}毫秒{stop_desc})'
                     },
                     'loop_end': {
                         'step': self.step_counter + 1,
@@ -2497,10 +2520,12 @@ class TaskEditor:
             return
         
         try:
-            interval = float(self.edit_interval_var.get())
-            if interval < 0.1:
-                messagebox.showerror("错误", "间隔时间不能小于0.1秒")
+            interval_ms = int(self.edit_interval_var.get())
+            if interval_ms <= 0:
+                messagebox.showerror("错误", "间隔时间必须大于0")
                 return
+            # 将毫秒转换为秒
+            interval = interval_ms / 1000.0
         except ValueError:
             messagebox.showerror("错误", "请输入有效的间隔时间")
             return
@@ -2639,3 +2664,117 @@ class TaskEditor:
             pass
             
         self.update_status(f"已移动步骤到位置 {to_index + 1}")
+    
+    def create_item_detection_dialog(self, current_params=None):
+        """创建物品检测对话框"""
+        is_edit_mode = current_params is not None
+        title = "编辑物品检测" if is_edit_mode else "物品检测设置"
+        
+        dialog = tk.Toplevel(self.edit_window)
+        dialog.title(f"🔍 {title}")
+        dialog.geometry("500x500")
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        dialog.resizable(False, False)
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 250
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 250
+        dialog.geometry(f"500x500+{x}+{y}")
+        
+        # 标题
+        title_label = tk.Label(dialog, text="🔍 物品检测设置", 
+                              font=("Microsoft YaHei", 16, "bold"),
+                              bg="#f0f0f0", fg="#2c3e50")
+        title_label.pack(pady=(20, 10))
+        
+        subtitle_label = tk.Label(dialog, text="检测鼠标位置是否存在物品",
+                                 font=("Microsoft YaHei", 10),
+                                 bg="#f0f0f0", fg="#7f8c8d")
+        subtitle_label.pack(pady=(0, 20))
+        
+        # 功能说明
+        desc_frame = tk.LabelFrame(dialog, text="📋 功能说明", 
+                                  font=("Microsoft YaHei", 10, "bold"),
+                                  bg="#f0f0f0", padx=20, pady=10)
+        desc_frame.pack(fill=tk.X, padx=20, pady=(0, 15))
+        
+        desc_text = """① 清空系统剪切板
+② 按下 Ctrl+Alt+C 获取物品信息
+③ 检查剪切板是否有物品数据
+④ 根据检测结果执行相应操作"""
+        
+        desc_label = tk.Label(desc_frame, text=desc_text, 
+                             font=("Microsoft YaHei", 10),
+                             bg="#f0f0f0", fg="#34495e",
+                             justify=tk.LEFT)
+        desc_label.pack(anchor=tk.W, pady=5)
+        
+        # 执行逻辑
+        logic_frame = tk.LabelFrame(dialog, text="🔄 执行逻辑", 
+                                   font=("Microsoft YaHei", 10, "bold"),
+                                   bg="#f0f0f0", padx=20, pady=10)
+        logic_frame.pack(fill=tk.X, padx=20, pady=(0, 15))
+        
+        logic_text = """✓ 检测到物品：继续执行后续步骤
+⏭ 未检测到物品：跳过当前步骤，进入下一次循环
+
+💡 物品检测用于自动跳过空位置，提高任务执行效率"""
+        
+        logic_label = tk.Label(logic_frame, text=logic_text, 
+                              font=("Microsoft YaHei", 10),
+                              bg="#f0f0f0", fg="#34495e",
+                              justify=tk.LEFT)
+        logic_label.pack(anchor=tk.W, pady=5)
+        
+        result = [None]
+        
+        def confirm():
+            if is_edit_mode:
+                result[0] = {
+                    'params': {},
+                    'description': '物品检测 (无物品时跳过当前步骤)'
+                }
+            else:
+                result[0] = {
+                    'step': self.step_counter,
+                    'type': 'item_detection',
+                    'params': {},
+                    'description': '物品检测 (无物品时跳过当前步骤)'
+                }
+            dialog.destroy()
+        
+        # 按钮区域 - 使用最简单的方式
+        button_frame = tk.Frame(dialog, bg="#f0f0f0")
+        button_frame.pack(fill=tk.X, pady=30, padx=20)
+        
+        # 确定按钮
+        confirm_btn = tk.Button(button_frame, 
+                               text="✓ 确定", 
+                               command=confirm,
+                               font=('Microsoft YaHei', 10, 'bold'),
+                               bg="#3498db", fg="white",
+                               width=12, height=2,
+                               relief=tk.RAISED)
+        confirm_btn.pack(side=tk.RIGHT, padx=(10, 0))
+        
+        # 取消按钮
+        cancel_btn = tk.Button(button_frame, 
+                              text="✕ 取消", 
+                              command=dialog.destroy,
+                              font=('Microsoft YaHei', 10),
+                              bg="#95a5a6", fg="white", 
+                              width=12, height=2,
+                              relief=tk.RAISED)
+        cancel_btn.pack(side=tk.RIGHT, padx=(0, 10))
+        
+        # 绑定快捷键
+        dialog.bind('<Return>', lambda e: confirm())
+        dialog.bind('<Escape>', lambda e: dialog.destroy())
+        
+        # 焦点设置
+        confirm_btn.focus_set()
+        
+        dialog.wait_window()
+        return result[0]

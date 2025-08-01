@@ -20,6 +20,7 @@ class StepType(Enum):
     REFORGE_ITEM = "reforge_item"
     PLACE_ITEM = "place_item"
     BACKPACK_POSITION = "backpack_position"
+    ITEM_DETECTION = "item_detection"
 
 
 class ClickType(Enum):
@@ -98,6 +99,12 @@ class ReforgeItemParams:
     exclude_affixes: List[str]  # 排除词缀列表
 
 
+@dataclass  
+class ItemDetectionParams:
+    """物品检测参数"""
+    pass  # 物品检测不需要额外参数，没有物品时自动跳过当前步骤进入下一次循环
+
+
 # 参数类型联合
 StepParams = Union[
     DelayParams,
@@ -106,6 +113,7 @@ StepParams = Union[
     KeyboardParams,
     LoopStartParams,
     ReforgeItemParams,
+    ItemDetectionParams,
     Dict[str, Any]  # 兼容现有字典格式
 ]
 
@@ -287,7 +295,10 @@ DEFAULT_STEP_TYPES = [
     "keyboard",
     "loop_start",
     "loop_end", 
-    "reforge_item"
+    "reforge_item",
+    "place_item",
+    "backpack_position",
+    "item_detection"
 ]
 
 DEFAULT_CLICK_TYPES = [
@@ -480,6 +491,12 @@ def validate_execution_step(step_data: dict) -> bool:
         return 'loop_count' in params and 'interval' in params
     elif step_type == 'reforge_item':
         return 'include_affixes' in params and 'exclude_affixes' in params
+    elif step_type == 'place_item':
+        return True  # 放置物品不需要特殊参数
+    elif step_type == 'backpack_position':
+        return 'item_size' in params
+    elif step_type == 'item_detection':
+        return True  # 物品检测不需要特殊参数
     
     return True
 

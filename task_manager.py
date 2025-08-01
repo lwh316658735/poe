@@ -263,12 +263,26 @@ class TaskManager:
     
     def stop_all_tasks(self):
         """停止所有运行中的任务"""
+        # 停止普通任务
         running_tasks = [task for task in self.tasks.values() if task['running']]
         stopped_count = 0
         
         for task in running_tasks:
             self.stop_task(task['id'])
             stopped_count += 1
+        
+        # 停止洗练任务
+        running_reforge_tasks = [task for task in self.reforge_tasks.values() if task.is_running]
+        for task in running_reforge_tasks:
+            self.stop_reforge_task(task.id)
+            stopped_count += 1
+        
+        # 触发UI更新
+        if stopped_count > 0:
+            self.update_status(f"已停止 {stopped_count} 个运行中的任务")
+            # 通知UI更新任务列表状态
+            if hasattr(self, '_ui_update_callback'):
+                self._ui_update_callback()
         
         return stopped_count
     
@@ -303,6 +317,11 @@ class TaskManager:
         
         task['running'] = False
         task['status'] = '已停止'
+        
+        # 触发UI更新
+        if hasattr(self, '_ui_update_callback'):
+            self._ui_update_callback()
+            
         return True
     
     def task_worker(self, task_id):
@@ -493,6 +512,10 @@ class TaskManager:
                     self.update_status("任务已停止，正在释放按下的按键...")
                     self.release_all_pressed_keys()
             
+            # 触发UI更新
+            if hasattr(self, '_ui_update_callback'):
+                self._ui_update_callback()
+            
             return True
         return False
     
@@ -514,6 +537,20 @@ class TaskManager:
             current_loop = 0
             while task.is_running:
                 current_loop += 1
+                
+                # 检查POE窗口状态
+                window_available, window_status = self.window_manager.is_poe_window_available()
+                if not window_available:
+                    self.update_status(f"⚠ POE窗口不可用({window_status})，停止所有任务")
+                    self.stop_all_tasks()
+                    break
+                
+                # 检查鼠标是否在POE窗口内
+                mouse_in_window, mouse_status = self.window_manager.is_mouse_in_poe_window()
+                if not mouse_in_window:
+                    self.update_status(f"⚠ 鼠标移出POE窗口({mouse_status})，停止所有任务")
+                    self.stop_all_tasks()
+                    break
                 
                 if loop_count > 0:
                     if current_loop > loop_count:
@@ -547,6 +584,10 @@ class TaskManager:
                 if self.pressed_keys:
                     self.update_status("任务执行完成，正在释放按下的按键...")
                     self.release_all_pressed_keys()
+                
+                # 触发UI更新
+                if hasattr(self, '_ui_update_callback'):
+                    self._ui_update_callback()
     
     def save_reforge_tasks(self):
         """保存洗练任务到文件"""
@@ -642,10 +683,33 @@ class TaskManager:
     
     # =========================== 任务执行相关 ===========================
     
+    def check_poe_window_before_execution(self, check_mouse_position=True):
+        """在执行步骤前检查POE窗口状态和鼠标位置"""
+        # 检查POE窗口状态
+        window_available, window_status = self.window_manager.is_poe_window_available()
+        if not window_available:
+            self.update_status(f"   ⚠ POE窗口不可用({window_status})，停止所有任务")
+            self.stop_all_tasks()
+            return False
+        
+        # 检查鼠标是否在POE窗口内（对于鼠标移动步骤跳过此检查）
+        if check_mouse_position:
+            mouse_in_window, mouse_status = self.window_manager.is_mouse_in_poe_window()
+            if not mouse_in_window:
+                self.update_status(f"   ⚠ 鼠标移出POE窗口({mouse_status})，停止所有任务")
+                self.stop_all_tasks()
+                return False
+            
+        return True
+    
     def execute_step(self, step_type, params):
         """执行任务步骤"""
         try:
             if step_type == "mouse_move":
+                # 检查POE窗口状态（跳过鼠标位置检查，因为这个步骤本身就是移动鼠标）
+                if not self.check_poe_window_before_execution(check_mouse_position=False):
+                    return True  # 返回True停止任务
+                
                 # 鼠标移动
                 if params['type'] == 'coordinate':
                     poe_x, poe_y = params['x'], params['y']
@@ -679,6 +743,10 @@ class TaskManager:
                 self.update_status(f"   ✓ 延迟 {delay_ms} 毫秒")
                 
             elif step_type == "click":
+                # 检查POE窗口状态和鼠标位置
+                if not self.check_poe_window_before_execution():
+                    return True  # 返回True停止任务
+                
                 # 点击
                 click_type = params['click_type']
                 if click_type == "左键点击":
@@ -709,6 +777,10 @@ class TaskManager:
                     self.update_status(f"   ✓ 松开 {key.upper()}")
                     
             elif step_type == "reforge_item":
+                # 检查POE窗口状态和鼠标位置
+                if not self.check_poe_window_before_execution():
+                    return True  # 返回True停止任务
+                
                 pyperclip.copy("")
                 time.sleep(0.05)
                 # 洗物品流程：循环检查物品直到符合条件
@@ -794,6 +866,10 @@ class TaskManager:
                     self.update_status(f"   ✗ 读取剪切板失败: {str(e)}")
                          
             elif step_type == "place_item":
+                # 检查POE窗口状态和鼠标位置
+                if not self.check_poe_window_before_execution():
+                    return True  # 返回True停止任务
+                
                 # 放置物品：按住Ctrl+Shift，点击鼠标左键，然后松开Ctrl+Shift
                 self.update_status(f"   → 执行放置物品操作...")
                 
@@ -816,6 +892,10 @@ class TaskManager:
                 self.update_status(f"   ✓ 松开 Ctrl+Shift")
                 
             elif step_type == "backpack_position":
+                # 检查POE窗口状态和鼠标位置
+                if not self.check_poe_window_before_execution():
+                    return True  # 返回True停止任务
+                
                 # 背包位置：移动鼠标到指定的背包格子位置
                 # 首次执行时使用配置中的位置，后续执行时使用自动递增的位置
                 if params.get('grid_position') and self.current_backpack_position == 1:

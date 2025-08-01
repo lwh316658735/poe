@@ -115,8 +115,25 @@ class WindowManager:
                 poe_coord_var.set("POE坐标: X: -, Y: - (未找到POE)")
                 return
         
-        # 获取窗口客户区位置
+        # 检查窗口是否仍然存在且可见
         if self.poe_hwnd:
+            # 检查窗口是否仍然有效
+            if not ctypes.windll.user32.IsWindow(self.poe_hwnd):
+                self.poe_hwnd = None
+                poe_coord_var.set("POE坐标: X: -, Y: - (窗口已关闭)")
+                return
+            
+            # 检查窗口是否可见
+            if not ctypes.windll.user32.IsWindowVisible(self.poe_hwnd):
+                poe_coord_var.set("POE坐标: X: -, Y: - (窗口已隐藏)")
+                return
+            
+            # 检查窗口是否最小化
+            if ctypes.windll.user32.IsIconic(self.poe_hwnd):
+                poe_coord_var.set("POE坐标: X: -, Y: - (窗口最小化)")
+                return
+            
+            # 获取窗口客户区位置
             client_rect = self.get_client_rect(self.poe_hwnd)
             if client_rect:
                 client_x, client_y, client_width, client_height = client_rect
@@ -134,6 +151,66 @@ class WindowManager:
                 poe_coord_var.set("POE坐标: X: -, Y: - (客户区错误)")
         else:
             poe_coord_var.set("POE坐标: X: -, Y: - (未找到POE)")
+    
+    def is_poe_window_available(self):
+        """检查POE窗口是否可用（存在且可见）"""
+        try:
+            # 如果没有窗口句柄，尝试查找
+            if not self.poe_hwnd:
+                if not self.find_poe_window():
+                    return False, "未找到POE进程"
+            
+            # 检查窗口是否仍然有效
+            if not ctypes.windll.user32.IsWindow(self.poe_hwnd):
+                self.poe_hwnd = None
+                return False, "窗口已关闭"
+            
+            # 检查窗口是否可见
+            if not ctypes.windll.user32.IsWindowVisible(self.poe_hwnd):
+                return False, "窗口已隐藏"
+            
+            # 检查窗口是否最小化
+            if ctypes.windll.user32.IsIconic(self.poe_hwnd):
+                return False, "窗口最小化"
+            
+            # 检查客户区是否有效
+            client_rect = self.get_client_rect(self.poe_hwnd)
+            if not client_rect:
+                return False, "客户区错误"
+            
+            return True, "窗口正常"
+            
+        except Exception as e:
+            return False, f"检查窗口状态出错: {str(e)}"
+    
+    def is_mouse_in_poe_window(self):
+        """检查鼠标是否在POE窗口内"""
+        try:
+            # 检查POE窗口是否可用
+            window_available, _ = self.is_poe_window_available()
+            if not window_available:
+                return False, "POE窗口不可用"
+            
+            # 获取当前鼠标位置
+            import pyautogui
+            mouse_x, mouse_y = pyautogui.position()
+            
+            # 获取窗口客户区位置
+            client_rect = self.get_client_rect(self.poe_hwnd)
+            if not client_rect:
+                return False, "无法获取窗口客户区"
+            
+            client_x, client_y, client_width, client_height = client_rect
+            
+            # 检查鼠标是否在客户区内
+            if (client_x <= mouse_x <= client_x + client_width and 
+                client_y <= mouse_y <= client_y + client_height):
+                return True, "鼠标在窗口内"
+            else:
+                return False, "鼠标在窗口外"
+                
+        except Exception as e:
+            return False, f"检查鼠标位置出错: {str(e)}"
     
     def get_poe_resolution(self):
         """获取POE窗口客户区分辨率"""

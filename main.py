@@ -44,6 +44,9 @@ class MouseKeyboardSimulator:
             self.update_status
         )
         
+        # 设置UI更新回调
+        self.task_manager._ui_update_callback = self.refresh_all_lists
+        
         # 连续点击控制变量
         self.continuous_left_clicking = False
         self.continuous_right_clicking = False

@@ -53,57 +53,55 @@ class TaskManager:
         # 背包位置跟踪
         self.current_backpack_position: int = 1  # 当前背包位置
         
-    def get_resolution_file_path(self, width=None, height=None):
-        """获取基于分辨率的物品坐标文件路径"""
+    def get_item_coordinates_file_path(self):
+        """获取物品坐标配置文件路径"""
         # 确保配置目录存在
         config_dir = "configs"
         if not os.path.exists(config_dir):
             os.makedirs(config_dir)
         
-        if width is None or height is None:
-            # 获取当前POE窗口分辨率
-            width, height = self.window_manager.get_poe_resolution()
-            if width is None or height is None:
-                # 如果无法获取分辨率，使用默认文件
-                return os.path.join(config_dir, "物品-default.txt")
-        
-        return os.path.join(config_dir, f"物品-{width}x{height}.txt")
+        return os.path.join(config_dir, "物品坐标.json")
     
-    def load_item_coordinates(self, file_path=None):
+    def load_item_coordinates(self):
         """加载物品坐标数据"""
         try:
-            if file_path is None:
-                file_path = self.get_resolution_file_path()
+            file_path = self.get_item_coordinates_file_path()
             
-            # 记录当前分辨率
+            # 获取当前分辨率
             width, height = self.window_manager.get_poe_resolution()
             if width and height:
                 self.current_resolution = f"{width}x{height}"
+            else:
+                self.current_resolution = "default"
             
             self.item_coordinates = {}
+            
             if os.path.exists(file_path):
                 with open(file_path, 'r', encoding='utf-8') as f:
-                    for line in f:
-                        line = line.strip()
-                        if line and ' ' in line:
-                            parts = line.split(' ')
-                            if len(parts) >= 2:
-                                item_name = parts[0]
-                                coords = parts[1].split(',')
-                                if len(coords) == 2:
-                                    try:
-                                        x, y = int(coords[0]), int(coords[1])
-                                        self.item_coordinates[item_name] = (x, y)
-                                    except ValueError:
-                                        continue
+                    data = json.load(f)
+                    
+                    # 获取当前分辨率的坐标数据
+                    if self.current_resolution in data:
+                        resolution_data = data[self.current_resolution]
+                        for item_name, coords in resolution_data.items():
+                            if isinstance(coords, list) and len(coords) == 2:
+                                self.item_coordinates[item_name] = (coords[0], coords[1])
+                    else:
+                        # 当前分辨率没有数据，初始化默认物品
+                        self.initialize_default_items_for_resolution()
             else:
-                # 如果文件不存在，初始化默认物品
-                self.initialize_default_items(file_path)
+                # 文件不存在，创建新文件并初始化
+                self.initialize_default_items_for_resolution()
+                
+            self.update_status(f"物品坐标已加载 ({self.current_resolution})")
+                
         except Exception as e:
             self.update_status(f"加载物品坐标失败: {str(e)}")
+            # 出错时初始化默认物品
+            self.initialize_default_items_for_resolution()
     
-    def initialize_default_items(self, file_path):
-        """初始化默认物品列表"""
+    def initialize_default_items_for_resolution(self):
+        """为当前分辨率初始化默认物品列表"""
         item_names = [
             "通货框",
             "重铸石", 
@@ -124,41 +122,76 @@ class TaskManager:
             "背包第一格"
         ]
         
-        try:
-            with open(file_path, 'w', encoding='utf-8') as f:
-                for item_name in item_names:
-                    f.write(f"{item_name} 0,0\n")
-                    self.item_coordinates[item_name] = (0, 0)
-        except Exception as e:
-            self.update_status(f"创建默认物品坐标文件失败: {str(e)}")
+        # 初始化内存中的坐标数据
+        for item_name in item_names:
+            self.item_coordinates[item_name] = (0, 0)
+        
+        # 保存到文件
+        self.save_item_coordinates()
     
-    def get_inventory_config_file_path(self, width=None, height=None):
-        """获取基于分辨率的背包配置文件路径"""
+    def save_item_coordinates(self):
+        """保存物品坐标数据"""
+        try:
+            file_path = self.get_item_coordinates_file_path()
+            
+            # 加载现有数据
+            data = {}
+            if os.path.exists(file_path):
+                with open(file_path, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+            
+            # 更新当前分辨率的数据
+            if not hasattr(self, 'current_resolution') or not self.current_resolution:
+                width, height = self.window_manager.get_poe_resolution()
+                self.current_resolution = f"{width}x{height}" if width and height else "default"
+            
+            data[self.current_resolution] = {}
+            for item_name, coords in self.item_coordinates.items():
+                data[self.current_resolution][item_name] = [coords[0], coords[1]]
+            
+            # 保存到文件
+            with open(file_path, 'w', encoding='utf-8') as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+            
+            self.update_status(f"物品坐标已保存 ({self.current_resolution})")
+            return True
+            
+        except Exception as e:
+            self.update_status(f"保存物品坐标失败: {str(e)}")
+            return False
+    
+    def get_inventory_config_file_path(self):
+        """获取背包配置文件路径"""
         # 确保配置目录存在
         config_dir = "configs"
         if not os.path.exists(config_dir):
             os.makedirs(config_dir)
         
-        if width is None or height is None:
-            # 获取当前POE窗口分辨率
-            width, height = self.window_manager.get_poe_resolution()
-            if width is None or height is None:
-                # 如果无法获取分辨率，使用默认文件
-                return os.path.join(config_dir, "背包-default.json")
-        
-        return os.path.join(config_dir, f"背包-{width}x{height}.json")
+        return os.path.join(config_dir, "背包配置.json")
     
     def save_inventory_config(self):
-        """保存背包配置到当前分辨率对应的文件"""
+        """保存背包配置"""
         try:
             file_path = self.get_inventory_config_file_path()
-            with open(file_path, 'w', encoding='utf-8') as f:
-                json.dump(self.inventory_config, f, ensure_ascii=False, indent=2)
             
-            # 获取分辨率信息用于状态提示
+            # 加载现有数据
+            data = {}
+            if os.path.exists(file_path):
+                with open(file_path, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+            
+            # 获取当前分辨率
             width, height = self.window_manager.get_poe_resolution()
-            resolution = f"{width}x{height}" if width and height else "default"
-            self.update_status(f"背包配置已保存到 {resolution} 配置")
+            current_resolution = f"{width}x{height}" if width and height else "default"
+            
+            # 更新当前分辨率的数据
+            data[current_resolution] = self.inventory_config
+            
+            # 保存到文件
+            with open(file_path, 'w', encoding='utf-8') as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+            
+            self.update_status(f"背包配置已保存 ({current_resolution})")
             return True
         except Exception as e:
             self.update_status(f"保存背包配置失败: {str(e)}")
@@ -169,28 +202,38 @@ class TaskManager:
         try:
             file_path = self.get_inventory_config_file_path()
             
+            # 获取当前分辨率
+            width, height = self.window_manager.get_poe_resolution()
+            current_resolution = f"{width}x{height}" if width and height else "default"
+            
             if os.path.exists(file_path):
                 with open(file_path, 'r', encoding='utf-8') as f:
-                    loaded_config = json.load(f)
-                    # 验证配置数据的完整性
-                    if all(key in loaded_config for key in ['cell_size', 'width', 'height']):
-                        self.inventory_config = loaded_config
+                    data = json.load(f)
+                    
+                    # 获取当前分辨率的配置数据
+                    if current_resolution in data:
+                        loaded_config = data[current_resolution]
+                        # 验证配置数据的完整性
+                        if all(key in loaded_config for key in ['cell_size', 'width', 'height']):
+                            self.inventory_config = loaded_config
+                        else:
+                            # 配置不完整，使用默认值并补充缺失项
+                            for key, default_value in {'cell_size': 30, 'width': 12, 'height': 5}.items():
+                                if key not in loaded_config:
+                                    loaded_config[key] = default_value
+                            self.inventory_config = loaded_config
+                            # 重新保存补充后的配置
+                            self.save_inventory_config()
                     else:
-                        # 配置不完整，使用默认值并补充缺失项
-                        for key, default_value in {'cell_size': 30, 'width': 12, 'height': 5}.items():
-                            if key not in loaded_config:
-                                loaded_config[key] = default_value
-                        self.inventory_config = loaded_config
-                        # 重新保存补充后的配置
+                        # 当前分辨率没有配置，使用默认配置并保存
+                        self.inventory_config = {'cell_size': 30, 'width': 12, 'height': 5}
                         self.save_inventory_config()
             else:
                 # 文件不存在，创建默认配置文件
+                self.inventory_config = {'cell_size': 30, 'width': 12, 'height': 5}
                 self.save_inventory_config()
             
-            # 获取分辨率信息用于状态提示
-            width, height = self.window_manager.get_poe_resolution()
-            resolution = f"{width}x{height}" if width and height else "default"
-            self.update_status(f"背包配置已加载 {resolution} 配置")
+            self.update_status(f"背包配置已加载 ({current_resolution})")
             return True
         except Exception as e:
             self.update_status(f"加载背包配置失败: {str(e)}")

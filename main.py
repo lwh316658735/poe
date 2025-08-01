@@ -749,7 +749,7 @@ class MouseKeyboardSimulator:
             messagebox.showerror("错误", f"设置坐标失败: {str(e)}")
     
     def save_item_coordinates(self):
-        """保存物品坐标到当前分辨率对应的文件"""
+        """保存物品坐标"""
         try:
             # 获取POE窗口分辨率并检查有效性
             width, height = self.window_manager.get_poe_resolution()
@@ -759,13 +759,12 @@ class MouseKeyboardSimulator:
                     "无法保存坐标配置，请确保POE窗口大小在合理范围内")
                 return
             
-            file_path = self.task_manager.get_resolution_file_path()
-            with open(file_path, 'w', encoding='utf-8') as f:
-                for item_name, (x, y) in self.task_manager.item_coordinates.items():
-                    f.write(f"{item_name} {x},{y}\n")
-            
-            resolution = self.task_manager.current_resolution or "default"
-            self.update_status(f"物品坐标已保存到 {resolution} 配置")
+            # 使用task_manager的新保存方法
+            if self.task_manager.save_item_coordinates():
+                messagebox.showinfo("成功", "物品坐标保存成功")
+            else:
+                messagebox.showerror("错误", "保存坐标失败")
+                
         except Exception as e:
             messagebox.showerror("错误", f"保存坐标失败: {str(e)}")
     

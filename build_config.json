@@ -1,0 +1,52 @@
+{
+  "app_name": "流放之路工具",
+  "target_dir": "D:/流放之路工具",
+  "exclude_dirs": [
+    ".git",
+    ".claude",
+    "build",
+    "dist",
+    "__pycache__",
+    ".vscode",
+    ".idea"
+  ],
+  "exclude_modules": [
+    "matplotlib",
+    "numpy",
+    "scipy",
+    "pandas",
+    "PIL.ImageQt",
+    "PIL.ImageTk",
+    "tkinter.test",
+    "unittest",
+    "test",
+    "distutils",
+    "setuptools",
+    "pkg_resources",
+    "email",
+    "html",
+    "http",
+    "urllib3",
+    "requests",
+    "certifi",
+    "charset_normalizer",
+    "idna",
+    "multiprocessing.pool",
+    "multiprocessing.managers",
+    "multiprocessing.synchronize",
+    "multiprocessing.heap",
+    "multiprocessing.queues",
+    "multiprocessing.sharedctypes"
+  ],
+  "hidden_imports": [
+    "keyboard",
+    "pyautogui",
+    "psutil",
+    "ctypes",
+    "win32api",
+    "win32gui",
+    "win32process"
+  ],
+  "icon_file": "game.ico",
+  "main_file": "main.py"
+}

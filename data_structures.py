@@ -18,6 +18,7 @@ class StepType(Enum):
     LOOP_START = "loop_start"
     LOOP_END = "loop_end"
     REFORGE_ITEM = "reforge_item"
+    PLACE_ITEM = "place_item"
 
 
 class ClickType(Enum):

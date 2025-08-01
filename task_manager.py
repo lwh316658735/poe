@@ -787,6 +787,28 @@ class TaskManager:
                 except Exception as e:
                     self.update_status(f"   ✗ 读取剪切板失败: {str(e)}")
                          
+            elif step_type == "place_item":
+                # 放置物品：按住Ctrl+Shift，点击鼠标左键，然后松开Ctrl+Shift
+                self.update_status(f"   → 执行放置物品操作...")
+                
+                # 按住 Ctrl 和 Shift
+                pyautogui.keyDown('ctrl')
+                pyautogui.keyDown('shift')
+                self.pressed_keys.add('ctrl')
+                self.pressed_keys.add('shift')
+                self.update_status(f"   ✓ 按住 Ctrl+Shift")
+                
+                # 点击鼠标左键
+                pyautogui.click()
+                self.update_status(f"   ✓ 点击鼠标左键")
+                
+                # 松开 Ctrl 和 Shift
+                pyautogui.keyUp('shift')
+                pyautogui.keyUp('ctrl')
+                self.pressed_keys.discard('shift')
+                self.pressed_keys.discard('ctrl')
+                self.update_status(f"   ✓ 松开 Ctrl+Shift")
+                
             else:
                 self.update_status(f"   ⚠ 未知步骤类型: {step_type}")
                 

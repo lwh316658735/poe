@@ -275,6 +275,7 @@ class TaskEditor:
         ttk.Button(function_frame, text="开始循环", command=lambda: self.add_function("loop_start")).grid(row=4, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="停止循环", command=lambda: self.add_function("loop_end")).grid(row=5, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="洗物品", command=lambda: self.add_function("reforge_item")).grid(row=6, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="放置物品", command=lambda: self.add_function("place_item")).grid(row=7, column=0, pady=2, sticky=(tk.W, tk.E))
         
         function_frame.columnconfigure(0, weight=1)
         
@@ -411,6 +412,15 @@ class TaskEditor:
                 self.step_counter -= 1
                 return
             step = dialog
+            
+        elif function_type == "place_item":
+            # 放置物品
+            step = {
+                'step': self.step_counter,
+                'type': 'place_item',
+                'params': {},
+                'description': '放置物品 (Ctrl+Shift+左键点击)'
+            }
             
         else:
             self.step_counter -= 1

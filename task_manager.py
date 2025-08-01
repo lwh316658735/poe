@@ -1080,7 +1080,7 @@ class TaskManager:
                 
                 # 1. 清空剪切板
                 pyperclip.copy("")
-                time.sleep(0.01)
+                #time.sleep(0.01)
                 self.update_status(f"   ✓ 清空剪切板")
                 
                 # 2. 按下 Ctrl+Alt+C 获取物品信息

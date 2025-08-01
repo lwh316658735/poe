@@ -1075,16 +1075,17 @@ class TaskEditor:
         
         dialog = tk.Toplevel(self.edit_window)
         dialog.title(title)
-        dialog.geometry("600x450")
+        size = "650x580"
+        dialog.geometry(size)
         dialog.transient(self.edit_window)
         dialog.grab_set()
         dialog.resizable(True, True)
         
         # 居中显示
         dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 300
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 225
-        dialog.geometry(f"600x450+{x}+{y}")
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 325
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 350
+        dialog.geometry(f"{size}+{x}+{y}")
         
         # 主框架 - 使用padding
         main_frame = ttk.Frame(dialog, padding="20")
@@ -1092,8 +1093,6 @@ class TaskEditor:
         
         # 配置主框架的网格权重
         main_frame.grid_columnconfigure(0, weight=1)
-        main_frame.grid_rowconfigure(1, weight=1)
-        main_frame.grid_rowconfigure(3, weight=1)
         
         # 标题 - 简洁设计
         title_label = ttk.Label(main_frame, text="洗物品设置", font=("Microsoft YaHei", 12, "bold"))
@@ -1101,7 +1100,7 @@ class TaskEditor:
         
         # 包含词缀框架 - 支持AND/OR逻辑
         include_frame = ttk.LabelFrame(main_frame, text="包含词缀设置", padding="10")
-        include_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
+        include_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
         include_frame.grid_columnconfigure(0, weight=1)
         include_frame.grid_columnconfigure(1, weight=1)
         include_frame.grid_rowconfigure(1, weight=1)
@@ -1111,7 +1110,7 @@ class TaskEditor:
         and_label.grid(row=0, column=0, sticky=(tk.W,), padx=(0, 5))
         
         and_text_frame = ttk.Frame(include_frame)
-        and_text_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(0, 5))
+        and_text_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), padx=(0, 5))
         and_text_frame.grid_columnconfigure(0, weight=1)
         and_text_frame.grid_rowconfigure(0, weight=1)
         
@@ -1129,7 +1128,7 @@ class TaskEditor:
         or_label.grid(row=0, column=1, sticky=(tk.W,), padx=(5, 0))
         
         or_text_frame = ttk.Frame(include_frame)
-        or_text_frame.grid(row=1, column=1, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(5, 0))
+        or_text_frame.grid(row=1, column=1, sticky=(tk.W, tk.E), padx=(5, 0))
         or_text_frame.grid_columnconfigure(0, weight=1)
         or_text_frame.grid_rowconfigure(0, weight=1)
         
@@ -1167,7 +1166,7 @@ class TaskEditor:
         
         # 排除词缀框架
         exclude_frame = ttk.LabelFrame(main_frame, text="排除词缀 (一行一个)", padding="10")
-        exclude_frame.grid(row=3, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 20))
+        exclude_frame.grid(row=3, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
         exclude_frame.grid_columnconfigure(0, weight=1)
         exclude_frame.grid_rowconfigure(0, weight=1)
         
@@ -1177,7 +1176,7 @@ class TaskEditor:
         exclude_text_frame.grid_columnconfigure(0, weight=1)
         exclude_text_frame.grid_rowconfigure(0, weight=1)
         
-        exclude_text = tk.Text(exclude_text_frame, height=6, width=60, font=("Consolas", 10), 
+        exclude_text = tk.Text(exclude_text_frame, height=5, width=60, font=("Consolas", 10), 
                              wrap=tk.NONE)  # 禁用自动换行
         
         # 添加垂直和水平滚动条
@@ -1195,6 +1194,24 @@ class TaskEditor:
             if existing_exclude:
                 exclude_text.insert(tk.END, '\n'.join(existing_exclude))
         
+        # 符合条件时停止循环设置
+        stop_frame = ttk.LabelFrame(main_frame, text="🔄 循环控制设置 [NEW]", padding="10")
+        stop_frame.grid(row=4, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        stop_on_match_var = tk.BooleanVar()
+        # 设置默认值为True（停止）
+        stop_on_match_var.set(True)
+        if is_edit_mode:
+            # 从现有参数中读取设置，默认为True
+            stop_on_match_var.set(current_params.get('stop_on_match', True))
+        
+        stop_checkbox = ttk.Checkbutton(
+            stop_frame, 
+            text="符合条件时停止循环（如在镶嵌循环中则停止循环，否则停止整个任务）", 
+            variable=stop_on_match_var
+        )
+        stop_checkbox.grid(row=0, column=0, sticky=(tk.W,))
+        
         result = [None]
         
         def confirm():
@@ -1206,6 +1223,9 @@ class TaskEditor:
             or_affixes = [line.strip() for line in or_lines if line.strip()]
             exclude_affixes = [line.strip() for line in exclude_lines if line.strip()]
             
+            # 获取停止循环设置
+            stop_on_match = stop_on_match_var.get()
+            
             # 使用新的IncludeAffixesParams结构
             include_affixes_params = {
                 'and_affixes': and_affixes,
@@ -1213,13 +1233,15 @@ class TaskEditor:
             }
             
             total_include_count = len(and_affixes) + len(or_affixes)
-            description = f'洗物品 (AND:{len(and_affixes)} OR:{len(or_affixes)} 排除:{len(exclude_affixes)})'
+            stop_text = "停止" if stop_on_match else "继续"
+            description = f'洗物品 (AND:{len(and_affixes)} OR:{len(or_affixes)} 排除:{len(exclude_affixes)} 符合时:{stop_text})'
             
             if is_edit_mode:
                 result[0] = {
                     'params': {
                         'include_affixes': include_affixes_params,
-                        'exclude_affixes': exclude_affixes
+                        'exclude_affixes': exclude_affixes,
+                        'stop_on_match': stop_on_match
                     },
                     'description': description
                 }
@@ -1229,7 +1251,8 @@ class TaskEditor:
                     'type': 'reforge_item',
                     'params': {
                         'include_affixes': include_affixes_params,
-                        'exclude_affixes': exclude_affixes
+                        'exclude_affixes': exclude_affixes,
+                        'stop_on_match': stop_on_match
                     },
                     'description': description
                 }

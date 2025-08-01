@@ -665,7 +665,25 @@ class TaskManager:
                                 include_count = len(comparison_result.get('include_results', []))
                                 exclude_count = len(comparison_result.get('exclude_results', []))
                                 self.update_status(f"   ✓ 地图符合洗练条件！(包含:{include_count}个 排除:{exclude_count}个)")
-                                return True  # 符合条件，完成当前步骤
+                                
+                                # 检查是否需要停止循环
+                                stop_on_match = params.get('stop_on_match', True)  # 默认停止
+                                if stop_on_match:
+                                    # 检查是否在循环中
+                                    if hasattr(self, 'current_loop_stack') and self.current_loop_stack:
+                                        self.update_status(f"   → 符合条件，停止当前循环")
+                                        # 这里需要向上层传递停止循环的信号
+                                        # 我们通过设置一个特殊的标志来实现
+                                        if not hasattr(self, 'stop_current_loop'):
+                                            self.stop_current_loop = False
+                                        self.stop_current_loop = True
+                                        return False  # 继续执行，但会被循环检查捕获
+                                    else:
+                                        self.update_status(f"   → 符合条件，停止任务")
+                                        return True  # 停止整个任务
+                                else:
+                                    self.update_status(f"   → 符合条件，但设置为继续执行")
+                                    return False  # 继续执行
                             else:
                                 include_met = comparison_result.get('meet_include_criteria', True)
                                 exclude_met = comparison_result.get('meet_exclude_criteria', True)
@@ -710,6 +728,11 @@ class TaskManager:
         total_steps = len(execution_steps)
         step_index = 0
         loop_stack = []  # 循环栈，用于处理嵌套循环
+        
+        # 设置当前循环栈的引用，供其他方法使用
+        self.current_loop_stack = loop_stack
+        # 初始化停止循环标志
+        self.stop_current_loop = False
         
         while step_index < len(execution_steps):
             # 检查任务运行状态
@@ -796,8 +819,23 @@ class TaskManager:
             else:
                 # 普通步骤，直接执行
                 result = self.execute_step(step_type, params)
-                if result is True:
-                    # 如果execute_step返回True，跳出当前循环
+                
+                # 检查停止循环标志
+                if hasattr(self, 'stop_current_loop') and self.stop_current_loop:
+                    self.stop_current_loop = False  # 重置标志
+                    if loop_stack:
+                        # 有活动循环，跳出当前循环
+                        loop_info = loop_stack[-1]
+                        self.update_status(f"   ✓ 符合条件，跳出循环")
+                        loop_stack.pop()
+                        step_index = loop_info['end_index'] + 1
+                    else:
+                        # 没有循环，停止任务
+                        self.update_status(f"   ✓ 符合条件，停止任务")
+                        task.is_running = False
+                        break
+                elif result is True:
+                    # 如果execute_step返回True，跳出当前循环（保持原有逻辑）
                     if loop_stack:
                         # 有活动循环，跳出当前循环
                         loop_info = loop_stack[-1]
@@ -815,6 +853,12 @@ class TaskManager:
         if self.pressed_keys:
             self.update_status("任务执行完成，正在释放按下的按键...")
             self.release_all_pressed_keys()
+            
+        # 清理循环相关的引用
+        if hasattr(self, 'current_loop_stack'):
+            delattr(self, 'current_loop_stack')
+        if hasattr(self, 'stop_current_loop'):
+            delattr(self, 'stop_current_loop')
     
     def find_matching_loop_end(self, execution_steps, loop_start_index):
         """查找与loop_start匹配的loop_end索引"""

@@ -533,6 +533,25 @@ class TaskManager:
             # 重置背包位置计数器，每个任务开始时从头开始
             self.current_backpack_position = 1
             
+            # 验证任务坐标配置
+            problematic_steps = self.validate_task_coordinates(execution_steps)
+            if problematic_steps:
+                self.update_status("⚠ 坐标验证失败，任务停止执行")
+                self.update_status("发现的问题:")
+                for step_info in problematic_steps:
+                    self.update_status(f"  • {step_info}")
+                
+                self.update_status("")  # 空行分隔
+                self.update_status("💡 解决方案:")
+                self.update_status("1. 检查POE窗口: 确保游戏已启动且窗口可见")
+                self.update_status("2. 重新设置坐标: 物品坐标设置→设置坐标→保存")
+                self.update_status("3. 检查配置: 确认坐标参数和物品名称正确")
+                self.update_status("4. 重启应用: 如问题持续请重启应用重新配置")
+                self.update_status("")  # 空行分隔
+                
+                self.stop_reforge_task(task_id)
+                return
+            
             # 执行任务循环
             current_loop = 0
             while task.is_running:
@@ -701,6 +720,64 @@ class TaskManager:
                 return False
             
         return True
+    
+    def validate_task_coordinates(self, execution_steps):
+        """验证任务中的坐标配置，检查是否有会导致鼠标移动到(0,0)的配置"""
+        problematic_steps = []
+        
+        # 首先检查POE窗口是否可用
+        window_available, window_status = self.window_manager.is_poe_window_available()
+        if not window_available:
+            problematic_steps.append(f"POE窗口不可用({window_status}) - 请确保POE游戏已启动且窗口可见")
+            return problematic_steps
+        
+        for step in execution_steps:
+            step_type = step.type if hasattr(step, 'type') else step.get('type')
+            params = step.params if hasattr(step, 'params') else step.get('params', {})
+            
+            if step_type == "mouse_move":
+                if params.get('type') == 'coordinate':
+                    poe_x, poe_y = params.get('x', 0), params.get('y', 0)
+                    # 检查POE坐标本身是否为(0,0)
+                    if poe_x == 0 and poe_y == 0:
+                        problematic_steps.append(f"鼠标移动步骤：POE坐标为(0,0) - 请检查任务配置中的坐标参数")
+                        continue
+                    # 将POE坐标转换为屏幕坐标
+                    screen_x, screen_y = self.window_manager.poe_to_screen_coordinates(poe_x, poe_y)
+                    if screen_x is not None and screen_y is not None and screen_x == 0 and screen_y == 0:
+                        problematic_steps.append(f"鼠标移动步骤：POE坐标({poe_x}, {poe_y})转换后为(0,0) - 坐标可能超出窗口范围")
+                elif params.get('type') == 'item':
+                    item_name = params.get('item_name')
+                    if item_name:
+                        if item_name not in self.item_coordinates:
+                            problematic_steps.append(f"物品移动步骤：物品'{item_name}'未配置坐标 - 请在物品坐标设置中添加该物品")
+                            continue
+                        
+                        poe_x, poe_y = self.item_coordinates[item_name]
+                        # 检查物品坐标本身是否为(0,0)
+                        if poe_x == 0 and poe_y == 0:
+                            problematic_steps.append(f"物品移动步骤：物品'{item_name}'POE坐标为(0,0) - 请重新设置该物品的坐标")
+                            continue
+                        screen_x, screen_y = self.window_manager.poe_to_screen_coordinates(poe_x, poe_y)
+                        if screen_x is not None and screen_y is not None and screen_x == 0 and screen_y == 0:
+                            problematic_steps.append(f"物品移动步骤：物品'{item_name}'坐标({poe_x}, {poe_y})转换后为(0,0) - 坐标可能已失效，请重新设置")
+            
+            elif step_type == "backpack_position":
+                # 背包位置检查背包第一格配置
+                if "背包第一格" not in self.item_coordinates:
+                    problematic_steps.append("背包位置步骤：未配置'背包第一格'位置 - 请在物品坐标设置中添加'背包第一格'")
+                    continue
+                
+                first_slot_coord = self.item_coordinates["背包第一格"]
+                if hasattr(first_slot_coord, 'x'):
+                    first_poe_x, first_poe_y = first_slot_coord.x, first_slot_coord.y
+                else:
+                    first_poe_x, first_poe_y = first_slot_coord
+                    
+                if first_poe_x == 0 and first_poe_y == 0:
+                    problematic_steps.append("背包位置步骤：'背包第一格'POE坐标为(0,0) - 请重新设置背包第一格的正确位置")
+        
+        return problematic_steps
     
     def execute_step(self, step_type, params):
         """执行任务步骤"""

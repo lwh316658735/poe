@@ -482,24 +482,178 @@ class UIComponents:
     def create_status_bar(self):
         """创建状态栏"""
         self.status_frame = ttk.Frame(self.root)
-        self.status_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), padx=5, pady=(0, 5))
+        self.status_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=5, pady=(0, 5))
         
-        # 状态信息
+        # 创建状态信息区域
+        status_info_frame = ttk.Frame(self.status_frame)
+        status_info_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 5))
+        
+        # POE坐标显示（保留在顶部）
+        self.poe_coord_var = tk.StringVar(value="POE坐标: X: -, Y: -")
+        poe_coord_label = ttk.Label(status_info_frame, textvariable=self.poe_coord_var, foreground="green")
+        poe_coord_label.grid(row=0, column=1, sticky=tk.E, padx=(10, 0))
+        
+        # 当前状态简要信息
         self.status_var = tk.StringVar(value="程序已启动")
-        status_label = ttk.Label(self.status_frame, textvariable=self.status_var, foreground="blue")
+        status_label = ttk.Label(status_info_frame, textvariable=self.status_var, foreground="blue")
         status_label.grid(row=0, column=0, sticky=tk.W)
         
-        # POE坐标显示
-        self.poe_coord_var = tk.StringVar(value="POE坐标: X: -, Y: -")
-        poe_coord_label = ttk.Label(self.status_frame, textvariable=self.poe_coord_var, foreground="green")
-        poe_coord_label.grid(row=0, column=1, sticky=tk.E, padx=(10, 0))
+        # 状态信息框权重配置
+        status_info_frame.columnconfigure(0, weight=1)
+        
+        # 创建状态日志区域
+        log_frame = ttk.LabelFrame(self.status_frame, text="状态日志", padding="5")
+        log_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(5, 0))
+        
+        # 创建日志操作按钮框架
+        log_buttons_frame = ttk.Frame(log_frame)
+        log_buttons_frame.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 5))
+        
+        # 清空日志按钮
+        clear_log_btn = ttk.Button(log_buttons_frame, text="清空日志 (Ctrl+L)", command=self.clear_status_log)
+        clear_log_btn.grid(row=0, column=0, padx=(0, 5))
+        
+        # 保存日志按钮
+        save_log_btn = ttk.Button(log_buttons_frame, text="保存日志 (Ctrl+S)", command=self.save_status_log)
+        save_log_btn.grid(row=0, column=1, padx=(5, 0))
+        
+        # 创建Text组件用于显示详细日志 
+        self.status_text = tk.Text(log_frame, height=6, wrap=tk.WORD, font=("Microsoft YaHei", 9), 
+                                 bg="#f8f9fa", fg="#212529", selectbackground="#007bff")
+        scrollbar = ttk.Scrollbar(log_frame, orient="vertical", command=self.status_text.yview)
+        self.status_text.configure(yscrollcommand=scrollbar.set)
+        
+        # 设置文本为只读
+        self.status_text.configure(state='disabled')
+        
+        # 绑定快捷键
+        self.status_text.bind('<Control-s>', lambda e: self.save_status_log())
+        self.status_text.bind('<Control-l>', lambda e: self.clear_status_log())
+        
+        self.status_text.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        scrollbar.grid(row=1, column=1, sticky=(tk.N, tk.S))
+        
+        # 配置日志区域网格权重
+        log_frame.columnconfigure(0, weight=1)
+        log_frame.rowconfigure(1, weight=1)  # 文本区域可伸缩
         
         # 配置状态栏网格权重
         self.status_frame.columnconfigure(0, weight=1)
+        self.status_frame.rowconfigure(1, weight=1)
         
         # 配置根窗口的网格权重
         self.root.columnconfigure(0, weight=1)
-        self.root.rowconfigure(0, weight=1)
+        self.root.rowconfigure(0, weight=3)  # 主内容区域权重为3
+        self.root.rowconfigure(1, weight=1)  # 状态栏区域权重为1
+        
+        # 添加初始日志
+        self.append_status_log("程序已启动")
+    
+    def append_status_log(self, message):
+        """添加状态日志到文本区域"""
+        import datetime
+        timestamp = datetime.datetime.now().strftime("%H:%M:%S")
+        log_message = f"[{timestamp}] {message}\n"
+        
+        # 临时启用编辑模式
+        self.status_text.configure(state='normal')
+        
+        self.status_text.insert(tk.END, log_message)
+        self.status_text.see(tk.END)  # 自动滚动到最新内容
+        
+        # 限制日志行数，避免内存占用过多
+        lines = self.status_text.get("1.0", tk.END).count('\n')
+        if lines > 1000:  # 保留最新1000行
+            self.status_text.delete("1.0", "100.0")  # 删除前100行
+        
+        # 重新设置为只读模式
+        self.status_text.configure(state='disabled')
+    
+    def clear_status_log(self):
+        """清空状态日志"""
+        import tkinter.messagebox as messagebox
+        
+        # 确认对话框
+        result = messagebox.askyesno(
+            "确认清空", 
+            "确定要清空所有状态日志吗？\n此操作不可撤销。",
+            icon='warning'
+        )
+        
+        if result:
+            # 临时启用编辑模式
+            self.status_text.configure(state='normal')
+            
+            # 清空所有内容
+            self.status_text.delete("1.0", tk.END)
+            
+            # 添加清空日志的记录
+            import datetime
+            timestamp = datetime.datetime.now().strftime("%H:%M:%S")
+            self.status_text.insert(tk.END, f"[{timestamp}] 日志已清空\n")
+            
+            # 重新设置为只读模式
+            self.status_text.configure(state='disabled')
+    
+    def save_status_log(self):
+        """保存状态日志到本地文件"""
+        try:
+            import tkinter.filedialog as filedialog
+            import datetime
+            
+            # 获取当前日志内容
+            log_content = self.status_text.get("1.0", tk.END)
+            
+            if not log_content.strip():
+                import tkinter.messagebox as messagebox
+                messagebox.showinfo("提示", "日志为空，无需保存")
+                return
+            
+            # 生成默认文件名（包含时间戳）
+            timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            default_filename = f"状态日志_{timestamp}.txt"
+            
+            # 打开保存对话框
+            file_path = filedialog.asksaveasfilename(
+                title="保存状态日志",
+                defaultextension=".txt",
+                filetypes=[
+                    ("文本文件", "*.txt"), 
+                    ("日志文件", "*.log"),
+                    ("所有文件", "*.*")
+                ],
+                initialfile=default_filename
+            )
+            
+            if file_path:
+                # 保存日志到文件
+                with open(file_path, 'w', encoding='utf-8') as f:
+                    # 写入文件头
+                    f.write("# POE自动化工具 - 状态日志\n")
+                    f.write(f"# 导出时间: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+                    f.write(f"# 文件路径: {file_path}\n")
+                    f.write(f"# 总行数: {log_content.count(chr(10))}\n")
+                    f.write("#" + "="*60 + "\n\n")
+                    
+                    # 写入日志内容
+                    f.write(log_content)
+                    
+                    # 写入文件尾
+                    f.write("\n" + "#" + "="*60 + "\n")
+                    f.write("# 日志文件结束\n")
+                
+                # 添加保存成功的日志记录
+                self.append_status_log(f"日志已保存到: {file_path}")
+                
+                import tkinter.messagebox as messagebox
+                messagebox.showinfo("成功", f"日志已成功保存到:\n{file_path}")
+                
+        except Exception as e:
+            import tkinter.messagebox as messagebox
+            messagebox.showerror("错误", f"保存日志失败: {str(e)}")
+            
+            # 添加失败记录
+            self.append_status_log(f"保存日志失败: {str(e)}")
     
     # =========================== 快捷键捕获相关 ===========================
     

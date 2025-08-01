@@ -271,8 +271,13 @@ class MouseKeyboardSimulator:
     
     def update_status(self, message):
         """更新状态栏消息"""
+        # 更新简要状态（显示最新的一条消息）
         self.ui.status_var.set(message)
-        print(f"[状态] {message}")  # 同时输出到控制台
+        
+        # 添加到详细日志区域
+        self.ui.append_status_log(message)
+        
+        #print(f"[状态] {message}")  # 同时输出到控制台
     
     # =========================== 连续点击功能 ===========================
     

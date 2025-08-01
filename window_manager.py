@@ -183,6 +183,38 @@ class WindowManager:
         except Exception as e:
             return False, f"检查窗口状态出错: {str(e)}"
     
+    def is_poe_window_foreground(self):
+        """检查POE窗口是否在前台（活动窗口）"""
+        try:
+            # 如果没有窗口句柄，尝试查找
+            if not self.poe_hwnd:
+                if not self.find_poe_window():
+                    return False, "未找到POE进程"
+            
+            # 检查窗口是否仍然有效
+            if not ctypes.windll.user32.IsWindow(self.poe_hwnd):
+                self.poe_hwnd = None
+                return False, "窗口已关闭"
+            
+            # 获取前台窗口句柄
+            foreground_hwnd = ctypes.windll.user32.GetForegroundWindow()
+            
+            # 检查POE窗口是否是前台窗口
+            if self.poe_hwnd == foreground_hwnd:
+                return True, "POE窗口在前台"
+            else:
+                # 获取前台窗口的标题用于调试
+                try:
+                    title_buffer = ctypes.create_unicode_buffer(256)
+                    ctypes.windll.user32.GetWindowTextW(foreground_hwnd, title_buffer, 256)
+                    foreground_title = title_buffer.value
+                    return False, f"其他窗口在前台: {foreground_title}"
+                except:
+                    return False, "其他窗口在前台"
+            
+        except Exception as e:
+            return False, f"检查前台窗口出错: {str(e)}"
+    
     def is_mouse_in_poe_window(self):
         """检查鼠标是否在POE窗口内"""
         try:

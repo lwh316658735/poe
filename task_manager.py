@@ -375,6 +375,17 @@ class TaskManager:
         
         try:
             while task['running']:
+                # 检查POE窗口是否在前台
+                is_foreground, status = self.window_manager.is_poe_window_foreground()
+                if not is_foreground:
+                    self.update_status(f"⚠ POE窗口不在前台({status})，停止定时任务 {task_id}")
+                    task['running'] = False
+                    task['status'] = '已停止'
+                    # 触发UI更新
+                    if hasattr(self, '_ui_update_callback'):
+                        self._ui_update_callback()
+                    break
+                
                 pyautogui.press(key)
                 time.sleep(interval)
         except Exception as e:
@@ -604,6 +615,13 @@ class TaskManager:
                 window_available, window_status = self.window_manager.is_poe_window_available()
                 if not window_available:
                     self.update_status(f"⚠ POE窗口不可用({window_status})，停止所有任务")
+                    self.stop_all_tasks()
+                    break
+                
+                # 检查POE窗口是否在前台
+                is_foreground, foreground_status = self.window_manager.is_poe_window_foreground()
+                if not is_foreground:
+                    self.update_status(f"⚠ POE窗口不在前台({foreground_status})，停止所有任务")
                     self.stop_all_tasks()
                     break
                 

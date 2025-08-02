@@ -26,6 +26,12 @@ class TaskManager:
         self.window_manager = window_manager
         self.update_status = update_status_callback
         
+        # 日志级别控制 (0=关闭, 1=错误, 2=警告, 3=信息, 4=详细)
+        self.log_level = 3  # 默认信息级别
+        
+        # 加载应用设置
+        self.load_app_settings()
+        
         # 定时任务相关
         self.tasks: Dict[str, TimingTask] = {}  # 存储所有定时任务
         self.task_counter: int = 0  # 任务ID计数器
@@ -52,6 +58,72 @@ class TaskManager:
         
         # 背包位置跟踪
         self.current_backpack_position: int = 1  # 当前背包位置
+        
+    def log(self, message, level=3):
+        """智能日志输出"""
+        if self.log_level >= level:
+            self.update_status(message)
+    
+    def log_error(self, message):
+        """错误日志 (级别1)"""
+        self.log(message, 1)
+    
+    def log_warning(self, message):
+        """警告日志 (级别2)"""
+        self.log(message, 2)
+    
+    def log_info(self, message):
+        """信息日志 (级别3)"""
+        self.log(message, 3)
+    
+    def log_debug(self, message):
+        """调试日志 (级别4)"""
+        self.log(message, 4)
+    
+    def set_log_level(self, level):
+        """设置日志级别"""
+        self.log_level = level
+        self.save_app_settings()  # 保存设置到配置文件
+        if level > 0:  # 只有级别大于0时才输出设置确认信息
+            self.log_info(f"日志级别已设置为: {level} ({'错误' if level == 1 else '警告' if level == 2 else '信息' if level == 3 else '详细'})")
+        
+    def get_app_settings_file_path(self):
+        """获取应用设置配置文件路径"""
+        config_dir = "configs"
+        if not os.path.exists(config_dir):
+            os.makedirs(config_dir)
+        return os.path.join(config_dir, "应用设置.json")
+    
+    def save_app_settings(self):
+        """保存应用设置到配置文件"""
+        try:
+            settings_data = {
+                "log_level": self.log_level
+            }
+            
+            file_path = self.get_app_settings_file_path()
+            with open(file_path, 'w', encoding='utf-8') as f:
+                json.dump(settings_data, f, ensure_ascii=False, indent=2)
+            
+        except Exception as e:
+            # 这里不能使用 log_error，因为可能在初始化时调用
+            print(f"保存应用设置失败: {str(e)}")
+    
+    def load_app_settings(self):
+        """从配置文件加载应用设置"""
+        try:
+            file_path = self.get_app_settings_file_path()
+            if os.path.exists(file_path):
+                with open(file_path, 'r', encoding='utf-8') as f:
+                    settings_data = json.load(f)
+                
+                # 加载日志级别设置
+                if "log_level" in settings_data:
+                    self.log_level = settings_data["log_level"]
+                
+        except Exception as e:
+            # 这里不能使用 log_error，因为在初始化时调用
+            print(f"加载应用设置失败: {str(e)}")
         
     def get_item_coordinates_file_path(self):
         """获取物品坐标配置文件路径"""
@@ -93,10 +165,10 @@ class TaskManager:
                 # 文件不存在，创建新文件并初始化
                 self.initialize_default_items_for_resolution()
                 
-            self.update_status(f"物品坐标已加载 ({self.current_resolution})")
+            self.log_info(f"物品坐标已加载 ({self.current_resolution})")
                 
         except Exception as e:
-            self.update_status(f"加载物品坐标失败: {str(e)}")
+            self.log_error(f"加载物品坐标失败: {str(e)}")
             # 出错时初始化默认物品
             self.initialize_default_items_for_resolution()
     
@@ -153,11 +225,11 @@ class TaskManager:
             with open(file_path, 'w', encoding='utf-8') as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
             
-            self.update_status(f"物品坐标已保存 ({self.current_resolution})")
+            self.log_info(f"物品坐标已保存 ({self.current_resolution})")
             return True
             
         except Exception as e:
-            self.update_status(f"保存物品坐标失败: {str(e)}")
+            self.log_error(f"保存物品坐标失败: {str(e)}")
             return False
     
     def get_inventory_config_file_path(self):
@@ -191,10 +263,10 @@ class TaskManager:
             with open(file_path, 'w', encoding='utf-8') as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
             
-            self.update_status(f"背包配置已保存 ({current_resolution})")
+            self.log_info(f"背包配置已保存 ({current_resolution})")
             return True
         except Exception as e:
-            self.update_status(f"保存背包配置失败: {str(e)}")
+            self.log_error(f"保存背包配置失败: {str(e)}")
             return False
     
     def load_inventory_config(self):
@@ -233,10 +305,10 @@ class TaskManager:
                 self.inventory_config = {'cell_size': 30, 'width': 12, 'height': 5}
                 self.save_inventory_config()
             
-            self.update_status(f"背包配置已加载 ({current_resolution})")
+            self.log_info(f"背包配置已加载 ({current_resolution})")
             return True
         except Exception as e:
-            self.update_status(f"加载背包配置失败: {str(e)}")
+            self.log_error(f"加载背包配置失败: {str(e)}")
             return False
     
     # =========================== 定时任务管理 ===========================
@@ -322,7 +394,7 @@ class TaskManager:
         
         # 触发UI更新
         if stopped_count > 0:
-            self.update_status(f"已停止 {stopped_count} 个运行中的任务")
+            self.log_info(f"已停止 {stopped_count} 个运行中的任务")
             # 通知UI更新任务列表状态
             if hasattr(self, '_ui_update_callback'):
                 self._ui_update_callback()
@@ -378,7 +450,7 @@ class TaskManager:
                 # 检查POE窗口是否在前台
                 is_foreground, status = self.window_manager.is_poe_window_foreground()
                 if not is_foreground:
-                    self.update_status(f"⚠ POE窗口不在前台({status})，停止定时任务 {task_id}")
+                    self.log_warning(f"⚠ POE窗口不在前台({status})，停止定时任务 {task_id}")
                     task['running'] = False
                     task['status'] = '已停止'
                     # 延迟触发UI更新，避免线程冲突
@@ -386,22 +458,22 @@ class TaskManager:
                         try:
                             self._ui_update_callback()
                         except Exception as ui_error:
-                            self.update_status(f"UI更新失败 (忽略): {str(ui_error)}")
+                            self.log_debug(f"UI更新失败 (忽略): {str(ui_error)}")
                     break
                 
                 # 执行按键操作
                 try:
                     pyautogui.press(key)
                 except Exception as press_error:
-                    self.update_status(f"⚠ 任务 {task_id} 按键 '{key}' 执行失败: {str(press_error)}")
+                    self.log_error(f"⚠ 任务 {task_id} 按键 '{key}' 执行失败: {str(press_error)}")
                     # 按键失败不中断任务，继续下一次循环
                 
                 time.sleep(interval)
         except Exception as e:
-            self.update_status(f"⚠ 任务 {task_id} 执行出错: {str(e)}")
+            self.log_error(f"⚠ 任务 {task_id} 执行出错: {str(e)}")
             # 记录更详细的错误信息
             import traceback
-            self.update_status(f"详细错误信息: {traceback.format_exc()}")
+            self.log_debug(f"详细错误信息: {traceback.format_exc()}")
         finally:
             task['running'] = False
             task['status'] = '已停止'
@@ -440,7 +512,7 @@ class TaskManager:
                 json.dump(tasks_data, f, ensure_ascii=False, indent=2)
                 
         except Exception as e:
-            self.update_status(f"保存定时任务失败: {str(e)}")
+            self.log_error(f"保存定时任务失败: {str(e)}")
     
     def load_tasks(self):
         """从文件加载定时任务"""
@@ -475,7 +547,7 @@ class TaskManager:
             return len(self.tasks)
             
         except Exception as e:
-            self.update_status(f"加载定时任务失败: {str(e)}")
+            self.log_error(f"加载定时任务失败: {str(e)}")
             return 0
     
     # =========================== 洗练任务管理 ===========================
@@ -575,7 +647,7 @@ class TaskManager:
                 
                 # 停止任务时释放所有按下的按键
                 if self.pressed_keys:
-                    self.update_status("任务已停止，正在释放按下的按键...")
+                    self.log_debug("任务已停止，正在释放按下的按键...")
                     self.release_all_pressed_keys()
             
             # 触发UI更新
@@ -594,7 +666,7 @@ class TaskManager:
             interval = task.interval
             execution_steps = task.execution_steps
             
-            self.update_status(f"开始执行洗练任务: {task_name}")
+            self.log_info(f"开始执行洗练任务: {task_name}")
             
             # 重置背包位置计数器，每个任务开始时从头开始
             self.current_backpack_position = 1
@@ -602,18 +674,18 @@ class TaskManager:
             # 验证任务坐标配置
             problematic_steps = self.validate_task_coordinates(execution_steps)
             if problematic_steps:
-                self.update_status("⚠ 坐标验证失败，任务停止执行")
-                self.update_status("发现的问题:")
+                self.log_error("⚠ 坐标验证失败，任务停止执行")
+                self.log_error("发现的问题:")
                 for step_info in problematic_steps:
-                    self.update_status(f"  • {step_info}")
+                    self.log_error(f"  • {step_info}")
                 
-                self.update_status("")  # 空行分隔
-                self.update_status("💡 解决方案:")
-                self.update_status("1. 检查POE窗口: 确保游戏已启动且窗口可见")
-                self.update_status("2. 重新设置坐标: 物品坐标设置→设置坐标→保存")
-                self.update_status("3. 检查配置: 确认坐标参数和物品名称正确")
-                self.update_status("4. 重启应用: 如问题持续请重启应用重新配置")
-                self.update_status("")  # 空行分隔
+                self.log_error("")  # 空行分隔
+                self.log_error("💡 解决方案:")
+                self.log_error("1. 检查POE窗口: 确保游戏已启动且窗口可见")
+                self.log_error("2. 重新设置坐标: 物品坐标设置→设置坐标→保存")
+                self.log_error("3. 检查配置: 确认坐标参数和物品名称正确")
+                self.log_error("4. 重启应用: 如问题持续请重启应用重新配置")
+                self.log_error("")  # 空行分隔
                 
                 self.stop_reforge_task(task_id)
                 return
@@ -626,30 +698,30 @@ class TaskManager:
                 # 检查POE窗口状态
                 window_available, window_status = self.window_manager.is_poe_window_available()
                 if not window_available:
-                    self.update_status(f"⚠ POE窗口不可用({window_status})，停止所有任务")
+                    self.log_warning(f"⚠ POE窗口不可用({window_status})，停止所有任务")
                     self.stop_all_tasks()
                     break
                 
                 # 检查POE窗口是否在前台
                 is_foreground, foreground_status = self.window_manager.is_poe_window_foreground()
                 if not is_foreground:
-                    self.update_status(f"⚠ POE窗口不在前台({foreground_status})，停止所有任务")
+                    self.log_warning(f"⚠ POE窗口不在前台({foreground_status})，停止所有任务")
                     self.stop_all_tasks()
                     break
                 
                 # 检查鼠标是否在POE窗口内
                 mouse_in_window, mouse_status = self.window_manager.is_mouse_in_poe_window()
                 if not mouse_in_window:
-                    self.update_status(f"⚠ 鼠标移出POE窗口({mouse_status})，停止所有任务")
+                    self.log_warning(f"⚠ 鼠标移出POE窗口({mouse_status})，停止所有任务")
                     self.stop_all_tasks()
                     break
                 
                 if loop_count > 0:
                     if current_loop > loop_count:
                         break
-                    self.update_status(f"========== 第 {current_loop}/{loop_count} 次循环 ==========")
+                    self.log_info(f"========== 第 {current_loop}/{loop_count} 次循环 =========")
                 else:
-                    self.update_status(f"========== 第 {current_loop} 次循环 (无限) ==========")
+                    self.log_info(f"========== 第 {current_loop} 次循环 (无限) =========")
                 
                 # 不重置背包位置和标记，让它们在整个任务期间保持状态
                 
@@ -661,18 +733,18 @@ class TaskManager:
                 
                 # 检查是否到达背包最后位置
                 if getattr(self, 'is_last_backpack_position_reached', False):
-                    self.update_status(f"   ✓ 背包已满，任务完成")
+                    self.log_info(f"   ✓ 背包已满，任务完成")
                     # 重置标记
                     self.is_last_backpack_position_reached = False
                     break
                 
                 # 循环间隔
                 if interval > 0:
-                    self.update_status(f"循环间隔等待 {interval} 秒...")
+                    self.log_debug(f"循环间隔等待 {interval} 秒...")
                     time.sleep(interval)
                     
         except Exception as e:
-            self.update_status(f"洗练任务执行出错: {str(e)}")
+            self.log_error(f"洗练任务执行出错: {str(e)}")
         finally:
             if task_id in self.reforge_tasks:
                 task = self.reforge_tasks[task_id]
@@ -683,7 +755,7 @@ class TaskManager:
                 
                 # 任务结束时释放所有按下的按键
                 if self.pressed_keys:
-                    self.update_status("任务执行完成，正在释放按下的按键...")
+                    self.log_debug("任务执行完成，正在释放按下的按键...")
                     self.release_all_pressed_keys()
                 
                 # 触发UI更新
@@ -732,7 +804,7 @@ class TaskManager:
                 json.dump(tasks_data, f, ensure_ascii=False, indent=2)
                 
         except Exception as e:
-            self.update_status(f"保存洗练任务失败: {str(e)}")
+            self.log_error(f"保存洗练任务失败: {str(e)}")
     
     def load_reforge_tasks(self):
         """从文件加载洗练任务"""
@@ -779,7 +851,7 @@ class TaskManager:
             return len(self.reforge_tasks)
             
         except Exception as e:
-            self.update_status(f"加载洗练任务失败: {str(e)}")
+            self.log_error(f"加载洗练任务失败: {str(e)}")
             return 0
     
     # =========================== 任务执行相关 ===========================
@@ -789,7 +861,7 @@ class TaskManager:
         # 检查POE窗口状态
         window_available, window_status = self.window_manager.is_poe_window_available()
         if not window_available:
-            self.update_status(f"   ⚠ POE窗口不可用({window_status})，停止所有任务")
+            self.log_warning(f"   ⚠ POE窗口不可用({window_status})，停止所有任务")
             self.stop_all_tasks()
             return False
         
@@ -797,7 +869,7 @@ class TaskManager:
         if check_mouse_position:
             mouse_in_window, mouse_status = self.window_manager.is_mouse_in_poe_window()
             if not mouse_in_window:
-                self.update_status(f"   ⚠ 鼠标移出POE窗口({mouse_status})，停止所有任务")
+                self.log_warning(f"   ⚠ 鼠标移出POE窗口({mouse_status})，停止所有任务")
                 self.stop_all_tasks()
                 return False
             
@@ -877,9 +949,9 @@ class TaskManager:
                     
                     if screen_x is not None and screen_y is not None:
                         pyautogui.moveTo(screen_x, screen_y)
-                        self.update_status(f"   ✓ 鼠标移动到POE坐标 ({poe_x}, {poe_y}) -> 屏幕坐标 ({screen_x}, {screen_y})")
+                        self.log_debug(f"   ✓ 鼠标移动到POE坐标 ({poe_x}, {poe_y}) -> 屏幕坐标 ({screen_x}, {screen_y})")
                     else:
-                        self.update_status(f"   ⚠ 警告：POE坐标 ({poe_x}, {poe_y}) 无效或POE窗口未找到")
+                        self.log_warning(f"   ⚠ 警告：POE坐标 ({poe_x}, {poe_y}) 无效或POE窗口未找到")
                 elif params['type'] == 'item':
                     item_name = params['item_name']
                     if item_name in self.item_coordinates:
@@ -889,17 +961,17 @@ class TaskManager:
                         
                         if screen_x is not None and screen_y is not None:
                             pyautogui.moveTo(screen_x, screen_y)
-                            self.update_status(f"   ✓ 鼠标移动到物品 {item_name} POE坐标 ({poe_x}, {poe_y}) -> 屏幕坐标 ({screen_x}, {screen_y})")
+                            self.log_debug(f"   ✓ 鼠标移动到物品 {item_name} POE坐标 ({poe_x}, {poe_y}) -> 屏幕坐标 ({screen_x}, {screen_y})")
                         else:
-                            self.update_status(f"   ⚠ 警告：物品 {item_name} POE坐标 ({poe_x}, {poe_y}) 无效或POE窗口未找到")
+                            self.log_warning(f"   ⚠ 警告：物品 {item_name} POE坐标 ({poe_x}, {poe_y}) 无效或POE窗口未找到")
                     else:
-                        self.update_status(f"   ⚠ 警告：物品 {item_name} 坐标未设置")
+                        self.log_warning(f"   ⚠ 警告：物品 {item_name} 坐标未设置")
                         
             elif step_type == "delay":
                 # 延迟
                 delay_ms = params['delay_ms']
                 time.sleep(delay_ms / 1000.0)
-                self.update_status(f"   ✓ 延迟 {delay_ms} 毫秒")
+                self.log_debug(f"   ✓ 延迟 {delay_ms} 毫秒")
                 
             elif step_type == "click":
                 # 检查POE窗口状态和鼠标位置
@@ -910,10 +982,10 @@ class TaskManager:
                 click_type = params['click_type']
                 if click_type == "左键点击":
                     pyautogui.click()
-                    self.update_status(f"   ✓ 执行左键点击")
+                    self.log_debug(f"   ✓ 执行左键点击")
                 elif click_type == "右键点击":
                     pyautogui.rightClick()
-                    self.update_status(f"   ✓ 执行右键点击")
+                    self.log_debug(f"   ✓ 执行右键点击")
                     
             elif step_type == "keyboard":
                 # 键盘操作
@@ -923,17 +995,17 @@ class TaskManager:
                 if action == "press":
                     # 完整按键（按下+松开）
                     pyautogui.press(key)
-                    self.update_status(f"   ✓ 按键 {key.upper()}")
+                    self.log_debug(f"   ✓ 按键 {key.upper()}")
                 elif action == "keydown":
                     # 按下并保持
                     pyautogui.keyDown(key)
                     self.pressed_keys.add(key.lower())  # 记录按下的按键
-                    self.update_status(f"   ✓ 按下 {key.upper()}")
+                    self.log_debug(f"   ✓ 按下 {key.upper()}")
                 elif action == "keyup":
                     # 松开按键
                     pyautogui.keyUp(key)
                     self.pressed_keys.discard(key.lower())  # 移除松开的按键
-                    self.update_status(f"   ✓ 松开 {key.upper()}")
+                    self.log_debug(f"   ✓ 松开 {key.upper()}")
                     
             elif step_type == "reforge_item":
                 # 检查POE窗口状态和鼠标位置
@@ -943,7 +1015,7 @@ class TaskManager:
                 pyperclip.copy("")
                 time.sleep(0.05)
                 # 洗物品流程：循环检查物品直到符合条件
-                self.update_status(f"   → 开始洗物品流程...")        
+                self.log_info(f"   → 开始洗物品流程...")        
                 # 获取物品信息：按住CTRL+ALT，按C，松开CTRL+ALT，读取剪切板
                 # 按住 CTRL 和 ALT
                 pyautogui.keyDown('ctrl')
@@ -987,14 +1059,14 @@ class TaskManager:
                             if comparison_result.get('overall_match', False):
                                 include_count = len(comparison_result.get('include_results', []))
                                 exclude_count = len(comparison_result.get('exclude_results', []))
-                                self.update_status(f"   ✓ 地图符合洗练条件！(包含:{include_count}个 排除:{exclude_count}个)")
+                                self.log_info(f"   ✓ 地图符合洗练条件！(包含:{include_count}个 排除:{exclude_count}个)")
                                 
                                 # 检查是否需要停止循环
                                 stop_on_match = params.get('stop_on_match', True)  # 默认停止
                                 if stop_on_match:
                                     # 检查是否在循环中
                                     if hasattr(self, 'current_loop_stack') and self.current_loop_stack:
-                                        self.update_status(f"   → 符合条件，停止当前循环")
+                                        self.log_info(f"   → 符合条件，停止当前循环")
                                         # 这里需要向上层传递停止循环的信号
                                         # 我们通过设置一个特殊的标志来实现
                                         if not hasattr(self, 'stop_current_loop'):
@@ -1002,27 +1074,27 @@ class TaskManager:
                                         self.stop_current_loop = True
                                         return False  # 继续执行，但会被循环检查捕获
                                     else:
-                                        self.update_status(f"   → 符合条件，停止任务")
+                                        self.log_info(f"   → 符合条件，停止任务")
                                         return True  # 停止整个任务
                                 else:
-                                    self.update_status(f"   → 符合条件，但设置为继续执行")
+                                    self.log_info(f"   → 符合条件，但设置为继续执行")
                                     return False  # 继续执行
                             else:
                                 include_met = comparison_result.get('meet_include_criteria', True)
                                 exclude_met = comparison_result.get('meet_exclude_criteria', True)
                                 status_msg = f"包含条件:{'✓' if include_met else '✗'} 排除条件:{'✓' if exclude_met else '✗'}"
-                                self.update_status(f"   → 地图不符合条件 ({status_msg})")
+                                self.log_info(f"   → 地图不符合条件 ({status_msg})")
 
                         else:
-                            self.update_status(f"   ⚠ 未获得有效的物品解析结果")
+                            self.log_warning(f"   ⚠ 未获得有效的物品解析结果")
 
                     else:
-                        self.update_status(f"   ⚠ 剪切板为空，未获取到物品信息")
+                        self.log_warning(f"   ⚠ 剪切板为空，未获取到物品信息")
                             
                 except ImportError:
-                    self.update_status(f"   ✗ 缺少pyperclip模块，无法读取剪切板")
+                    self.log_error(f"   ✗ 缺少pyperclip模块，无法读取剪切板")
                 except Exception as e:
-                    self.update_status(f"   ✗ 读取剪切板失败: {str(e)}")
+                    self.log_error(f"   ✗ 读取剪切板失败: {str(e)}")
                          
             elif step_type == "place_item":
                 # 检查POE窗口状态和鼠标位置
@@ -1030,25 +1102,25 @@ class TaskManager:
                     return True  # 返回True停止任务
                 
                 # 放置物品：按住Ctrl+Shift，点击鼠标左键，然后松开Ctrl+Shift
-                self.update_status(f"   → 执行放置物品操作...")
+                self.log_info(f"   → 执行放置物品操作...")
                 
                 # 按住 Ctrl 和 Shift
                 pyautogui.keyDown('ctrl')
                 pyautogui.keyDown('shift')
                 self.pressed_keys.add('ctrl')
                 self.pressed_keys.add('shift')
-                self.update_status(f"   ✓ 按住 Ctrl+Shift")
+                self.log_debug(f"   ✓ 按住 Ctrl+Shift")
                 
                 # 点击鼠标左键
                 pyautogui.click()
-                self.update_status(f"   ✓ 点击鼠标左键")
+                self.log_debug(f"   ✓ 点击鼠标左键")
                 
                 # 松开 Ctrl 和 Shift
                 pyautogui.keyUp('shift')
                 pyautogui.keyUp('ctrl')
                 self.pressed_keys.discard('shift')
                 self.pressed_keys.discard('ctrl')
-                self.update_status(f"   ✓ 松开 Ctrl+Shift")
+                self.log_debug(f"   ✓ 松开 Ctrl+Shift")
                 
             elif step_type == "backpack_position":
                 # 检查POE窗口状态和鼠标位置
@@ -1068,26 +1140,26 @@ class TaskManager:
                 
                 item_size = params.get('item_size', '1x1')
                 
-                self.update_status(f"   → 移动到背包位置: 第{grid_position}格 ({item_size})")
+                self.log_info(f"   → 移动到背包位置: 第{grid_position}格 ({item_size})")
                 
                 # 计算背包位置坐标
                 position = self.calculate_backpack_position(grid_position, item_size)
                 if position is None:
-                    self.update_status(f"   ✗ 无法计算背包位置")
+                    self.log_error(f"   ✗ 无法计算背包位置")
                     return False
                 
                 target_x, target_y = position
                 
                 # 移动鼠标到目标位置
                 pyautogui.moveTo(target_x, target_y)
-                self.update_status(f"   ✓ 鼠标移动到背包位置: ({target_x}, {target_y})")
+                self.log_debug(f"   ✓ 鼠标移动到背包位置: ({target_x}, {target_y})")
                 
                 # 检查当前位置是否是最后一个可用位置
                 is_last_position = self.is_last_backpack_position(grid_position, item_size)
                 
                 if is_last_position:
                     # 当前是最后一个位置，标记状态
-                    self.update_status(f"   → 当前是最后一个背包位置（第{grid_position}格），循环将在完成后停止")
+                    self.log_info(f"   → 当前是最后一个背包位置（第{grid_position}格），循环将在完成后停止")
                     # 设置一个属性标记这是最后一个背包位置
                     self.is_last_backpack_position_reached = True
                     # 不要更新 current_backpack_position，避免重复执行
@@ -1096,22 +1168,22 @@ class TaskManager:
                     next_position = self.get_next_backpack_position(grid_position, item_size)
                     if next_position:
                         self.current_backpack_position = next_position
-                        self.update_status(f"   → 下次将使用第{next_position}格")
+                        self.log_debug(f"   → 下次将使用第{next_position}格")
                         # 重置最后位置标记
                         self.is_last_backpack_position_reached = False
                     else:
                         # 理论上不应该到这里，因为上面已经检查了是否是最后位置
-                        self.update_status(f"   ⚠ 警告：位置计算异常，无法找到下一个位置")
+                        self.log_warning(f"   ⚠ 警告：位置计算异常，无法找到下一个位置")
                         self.is_last_backpack_position_reached = True
                 
             elif step_type == "item_detection":
                 # 物品检测：检查鼠标当前位置是否有物品
-                self.update_status(f"   → 开始物品检测...")
+                self.log_info(f"   → 开始物品检测...")
                 
                 # 1. 清空剪切板
                 pyperclip.copy("")
                 #time.sleep(0.01)
-                self.update_status(f"   ✓ 清空剪切板")
+                self.log_debug(f"   ✓ 清空剪切板")
                 
                 # 2. 按下 Ctrl+Alt+C 获取物品信息
                 pyautogui.keyDown('ctrl')
@@ -1129,33 +1201,33 @@ class TaskManager:
                     has_item = bool(clipboard_data and clipboard_data.strip())
                     
                     if has_item:
-                        self.update_status(f"   ✓ 检测到物品，继续执行后续步骤")
+                        self.log_info(f"   ✓ 检测到物品，继续执行后续步骤")
                         return False  # 继续执行
                     else:
-                        self.update_status(f"   ⏭ 未检测到物品，跳过当前步骤进入下一次循环")
+                        self.log_info(f"   ⏭ 未检测到物品，跳过当前步骤进入下一次循环")
                         # 设置跳过当前循环的标志
                         if hasattr(self, 'current_loop_stack') and self.current_loop_stack:
                             # 在内部循环中，设置跳过标志让循环跳到下一次
                             self.skip_to_next_loop = True
-                            self.update_status(f"   → 已设置跳过标志，准备跳转到下一次循环")
+                            self.log_debug(f"   → 已设置跳过标志，准备跳转到下一次循环")
                         else:
                             # 没有内部循环，直接设置外层任务跳过标志
                             self.skip_to_next_task_loop = True
-                            self.update_status(f"   → 设置外层任务跳过标志，将跳过剩余步骤")
+                            self.log_debug(f"   → 设置外层任务跳过标志，将跳过剩余步骤")
                         return False  # 继续执行但会被循环逻辑捕获
                             
                 except Exception as e:
-                    self.update_status(f"   ⚠ 物品检测异常: {str(e)}，跳过当前步骤")
+                    self.log_warning(f"   ⚠ 物品检测异常: {str(e)}，跳过当前步骤")
                     # 异常时也跳过当前步骤
                     if hasattr(self, 'current_loop_stack') and self.current_loop_stack:
                         self.skip_to_next_loop = True
                     return False
                 
             else:
-                self.update_status(f"   ⚠ 未知步骤类型: {step_type}")
+                self.log_warning(f"   ⚠ 未知步骤类型: {step_type}")
                 
         except Exception as e:
-            self.update_status(f"   ✗ 步骤执行失败: {str(e)}")
+            self.log_error(f"   ✗ 步骤执行失败: {str(e)}")
         
         return False  # 默认返回False，表示正常执行
     
@@ -1164,7 +1236,7 @@ class TaskManager:
         try:
             # 获取背包第一格的位置（POE相对坐标）
             if "背包第一格" not in self.item_coordinates:
-                self.update_status("   ⚠ 未找到背包第一格位置配置，请在位置设置中配置")
+                self.log_warning("   ⚠ 未找到背包第一格位置配置，请在位置设置中配置")
                 return None
             
             first_slot_coord = self.item_coordinates["背包第一格"]
@@ -1190,12 +1262,12 @@ class TaskManager:
             
             # 检查是否超出背包范围
             if row >= bag_height or col >= bag_width:
-                self.update_status(f"   ⚠ 背包位置超出范围: 第{grid_position}格")
+                self.log_warning(f"   ⚠ 背包位置超出范围: 第{grid_position}格")
                 return None
             
             # 检查物品是否会超出背包边界
             if col + width > bag_width or row + height > bag_height:
-                self.update_status(f"   ⚠ 物品大小{item_size_str}在第{grid_position}格会超出背包边界")
+                self.log_warning(f"   ⚠ 物品大小{item_size_str}在第{grid_position}格会超出背包边界")
                 return None
             
             # 计算POE相对坐标
@@ -1206,14 +1278,14 @@ class TaskManager:
             screen_x, screen_y = self.window_manager.poe_to_screen_coordinates(target_poe_x, target_poe_y)
             
             if screen_x is not None and screen_y is not None:
-                self.update_status(f"   ✓ 背包位置计算: 第{grid_position}格 POE坐标({target_poe_x}, {target_poe_y}) -> 屏幕坐标({screen_x}, {screen_y})")
+                self.log_debug(f"   ✓ 背包位置计算: 第{grid_position}格 POE坐标({target_poe_x}, {target_poe_y}) -> 屏幕坐标({screen_x}, {screen_y})")
                 return (screen_x, screen_y)
             else:
-                self.update_status(f"   ⚠ POE坐标({target_poe_x}, {target_poe_y})转换失败，请确保POE窗口已打开")
+                self.log_warning(f"   ⚠ POE坐标({target_poe_x}, {target_poe_y})转换失败，请确保POE窗口已打开")
                 return None
             
         except Exception as e:
-            self.update_status(f"   ✗ 计算背包位置失败: {str(e)}")
+            self.log_error(f"   ✗ 计算背包位置失败: {str(e)}")
             return None
     
     def get_next_backpack_position(self, current_position, item_size_str):
@@ -1247,7 +1319,7 @@ class TaskManager:
             return None
             
         except Exception as e:
-            self.update_status(f"   ✗ 计算下一个背包位置失败: {str(e)}")
+            self.log_error(f"   ✗ 计算下一个背包位置失败: {str(e)}")
             return None
     
     def is_last_backpack_position(self, current_position, item_size_str):
@@ -1278,22 +1350,22 @@ class TaskManager:
             return current_position == max_position
             
         except Exception as e:
-            self.update_status(f"   ✗ 检查最后背包位置失败: {str(e)}")
+            self.log_error(f"   ✗ 检查最后背包位置失败: {str(e)}")
             return False
     
     def release_all_pressed_keys(self):
         """释放所有当前按下的按键"""
         if self.pressed_keys:
-            self.update_status(f"   → 正在释放按下的按键: {', '.join(key.upper() for key in self.pressed_keys)}")
+            self.log_debug(f"   → 正在释放按下的按键: {', '.join(key.upper() for key in self.pressed_keys)}")
             for key in list(self.pressed_keys):  # 使用list()复制，避免在迭代时修改set
                 try:
                     pyautogui.keyUp(key)
-                    self.update_status(f"   ✓ 自动松开 {key.upper()}")
+                    self.log_debug(f"   ✓ 自动松开 {key.upper()}")
                 except Exception as e:
-                    self.update_status(f"   ⚠ 松开 {key.upper()} 失败: {str(e)}")
+                    self.log_warning(f"   ⚠ 松开 {key.upper()} 失败: {str(e)}")
             self.pressed_keys.clear()
         else:
-            self.update_status(f"   ✓ 没有需要释放的按键")
+            self.log_debug(f"   ✓ 没有需要释放的按键")
     
     def execute_steps_with_loops(self, execution_steps, task):
         """执行步骤序列，支持内部循环"""
@@ -1319,7 +1391,7 @@ class TaskManager:
             if hasattr(self, 'skip_to_next_task_loop') and self.skip_to_next_task_loop:
                 self.skip_to_next_task_loop = False  # 重置标志
                 remaining_steps = len(execution_steps) - step_index
-                self.update_status(f"   ⏭ 跳过剩余{remaining_steps}个步骤，结束当前任务循环")
+                self.log_info(f"   ⏭ 跳过剩余{remaining_steps}个步骤，结束当前任务循环")
                 break  # 结束当前步骤执行，回到外层任务循环
                 
             step_info = execution_steps[step_index]
@@ -1336,7 +1408,7 @@ class TaskManager:
                 params = step_info.get('params', {})
                 description = step_info.get('description', '')
             
-            self.update_status(f"【步骤{step_num}/{total_steps}】{description}")
+            self.log_info(f"【步骤{step_num}/{total_steps}】{description}")
             
             if step_type == 'loop_start':
                 # 开始循环
@@ -1346,7 +1418,7 @@ class TaskManager:
                 # 查找对应的loop_end
                 loop_end_index = self.find_matching_loop_end(execution_steps, step_index)
                 if loop_end_index == -1:
-                    self.update_status(f"   ⚠ 警告：未找到匹配的'停止循环'，跳过此循环")
+                    self.log_warning(f"   ⚠ 警告：未找到匹配的'停止循环'，跳过此循环")
                     step_index += 1
                     continue
                 
@@ -1365,7 +1437,7 @@ class TaskManager:
                 if loop_info['is_infinite'] or loop_info['current_count'] < loop_info['max_count']:
                     loop_info['current_count'] += 1
                     count_desc = f"第{loop_info['current_count']}次" if not loop_info['is_infinite'] else f"第{loop_info['current_count']}次(∞)"
-                    self.update_status(f"   → 开始循环 {count_desc}")
+                    self.log_debug(f"   → 开始循环 {count_desc}")
                     step_index += 1  # 跳到循环体内第一个步骤
                 else:
                     # 循环次数已满，跳过整个循环
@@ -1375,7 +1447,7 @@ class TaskManager:
             elif step_type == 'loop_end':
                 # 停止循环
                 if not loop_stack:
-                    self.update_status(f"   ⚠ 警告：找到'停止循环'但没有对应的'开始循环'")
+                    self.log_warning(f"   ⚠ 警告：找到'停止循环'但没有对应的'开始循环'")
                     step_index += 1
                     continue
                 
@@ -1387,7 +1459,7 @@ class TaskManager:
                 # 检查是否需要继续循环
                 if should_stop_for_backpack:
                     # 背包已到达最后位置，停止循环
-                    self.update_status(f"   ✓ 背包已满，循环完成 (共{loop_info['current_count']}次)")
+                    self.log_info(f"   ✓ 背包已满，循环完成 (共{loop_info['current_count']}次)")
                     # 重置标记
                     self.is_last_backpack_position_reached = False
                     loop_stack.pop()
@@ -1395,17 +1467,17 @@ class TaskManager:
                 elif loop_info['is_infinite'] or loop_info['current_count'] < loop_info['max_count']:
                     # 等待循环间隔
                     if loop_info['interval'] > 0:
-                        self.update_status(f"   → 循环间隔等待 {loop_info['interval']}秒...")
+                        self.log_debug(f"   → 循环间隔等待 {loop_info['interval']}秒...")
                         time.sleep(loop_info['interval'])
                     
                     # 继续下一次循环
                     loop_info['current_count'] += 1
                     count_desc = f"第{loop_info['current_count']}次" if not loop_info['is_infinite'] else f"第{loop_info['current_count']}次(∞)"
-                    self.update_status(f"   → 开始循环 {count_desc}")
+                    self.log_debug(f"   → 开始循环 {count_desc}")
                     step_index = loop_info['start_index'] + 1  # 跳回循环体开始
                 else:
                     # 循环结束
-                    self.update_status(f"   ✓ 循环完成 (共{loop_info['current_count']}次)")
+                    self.log_info(f"   ✓ 循环完成 (共{loop_info['current_count']}次)")
                     loop_stack.pop()
                     step_index += 1
                     
@@ -1420,13 +1492,13 @@ class TaskManager:
                         # 有活动循环，跳过当前循环剩余步骤，直接进入下一次循环
                         loop_info = loop_stack[-1]
                         remaining_steps = loop_info['end_index'] - step_index
-                        self.update_status(f"   ⏭ 跳过当前循环剩余步骤({remaining_steps}个)，进入下一次循环")
+                        self.log_info(f"   ⏭ 跳过当前循环剩余步骤({remaining_steps}个)，进入下一次循环")
                         # 直接跳到loop_end处理下一次循环
                         step_index = loop_info['end_index']
                         continue
                     else:
                         # 没有循环，继续下一步
-                        self.update_status(f"   → 没有活动循环，继续下一步")
+                        self.log_debug(f"   → 没有活动循环，继续下一步")
                         step_index += 1
                         continue
                 
@@ -1436,12 +1508,12 @@ class TaskManager:
                     if loop_stack:
                         # 有活动循环，跳出当前循环
                         loop_info = loop_stack[-1]
-                        self.update_status(f"   ✓ 符合条件，跳出循环")
+                        self.log_info(f"   ✓ 符合条件，跳出循环")
                         loop_stack.pop()
                         step_index = loop_info['end_index'] + 1
                     else:
                         # 没有循环，停止任务
-                        self.update_status(f"   ✓ 符合条件，停止任务")
+                        self.log_info(f"   ✓ 符合条件，停止任务")
                         task.is_running = False
                         break
                 elif result is True:
@@ -1449,7 +1521,7 @@ class TaskManager:
                     if loop_stack:
                         # 有活动循环，跳出当前循环
                         loop_info = loop_stack[-1]
-                        self.update_status(f"   ✓ 条件满足，跳出循环")
+                        self.log_info(f"   ✓ 条件满足，跳出循环")
                         loop_stack.pop()
                         step_index = loop_info['end_index'] + 1
                     else:
@@ -1461,7 +1533,7 @@ class TaskManager:
         
         # 任务执行结束，释放所有按下的按键
         if self.pressed_keys:
-            self.update_status("任务执行完成，正在释放按下的按键...")
+            self.log_debug("任务执行完成，正在释放按下的按键...")
             self.release_all_pressed_keys()
             
         # 清理循环相关的引用

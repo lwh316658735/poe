@@ -447,6 +447,25 @@ class UIComponents:
         self.app_status_var = tk.StringVar(value="已就绪")
         ttk.Label(app_frame, textvariable=self.app_status_var, foreground="green").grid(row=0, column=1, sticky=tk.W)
         
+        # 日志级别设置
+        ttk.Label(app_frame, text="日志级别:").grid(row=1, column=0, sticky=tk.W, padx=(0, 10), pady=(10, 0))
+        self.log_level_var = tk.StringVar(value="3")
+        log_level_frame = ttk.Frame(app_frame)
+        log_level_frame.grid(row=1, column=1, sticky=tk.W, pady=(10, 0))
+        
+        # 日志级别选择
+        log_levels = [
+            ("0 - 关闭", "0"),
+            ("1 - 错误", "1"),
+            ("2 - 警告", "2"),
+            ("3 - 信息", "3"),
+            ("4 - 详细", "4")
+        ]
+        
+        for i, (text, value) in enumerate(log_levels):
+            ttk.Radiobutton(log_level_frame, text=text, variable=self.log_level_var, value=value,
+                           command=self.callbacks.get('set_log_level', lambda: None)).grid(row=0, column=i, padx=(0, 10))
+        
         # 版本信息区域
         version_frame = ttk.LabelFrame(settings_frame, text="版本信息", padding="10")
         version_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))

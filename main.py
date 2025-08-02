@@ -94,7 +94,8 @@ class MouseKeyboardSimulator:
             'edit_reforge_task_double_click': self.edit_reforge_task_double_click,
             'set_reforge_hotkey': self.set_reforge_hotkey,
             'save_inventory_config': self.save_inventory_config,
-            'load_inventory_config': self.load_inventory_config
+            'load_inventory_config': self.load_inventory_config,
+            'set_log_level': self.set_log_level_from_ui
         }
         
         # 创建UI组件
@@ -139,6 +140,9 @@ class MouseKeyboardSimulator:
         # 加载背包配置到UI
         self.load_inventory_config_to_ui()
         
+        # 加载日志级别到UI
+        self.load_log_level_to_ui()
+        
         if task_count > 0:
             self.update_status(f"已加载 {task_count} 个定时任务")
         if reforge_task_count > 0:
@@ -180,6 +184,25 @@ class MouseKeyboardSimulator:
         except Exception as e:
             print(f"安全UI刷新失败: {e}")
     
+    def toggle_log_level(self):
+        """切换日志级别"""
+        current_level = self.task_manager.log_level
+        # 循环切换: 3(信息) -> 2(警告) -> 1(错误) -> 4(详细) -> 3(信息)
+        next_level = {3: 2, 2: 1, 1: 4, 4: 3}.get(current_level, 3)
+        self.task_manager.set_log_level(next_level)
+    
+    def set_log_level(self, level):
+        """设置日志级别的快捷方法"""
+        self.task_manager.set_log_level(level)
+    
+    def set_log_level_from_ui(self):
+        """从UI设置日志级别"""
+        try:
+            level = int(self.ui.log_level_var.get())
+            self.task_manager.set_log_level(level)
+        except Exception as e:
+            self.update_status(f"设置日志级别失败: {e}")
+    
     def load_item_list(self):
         """加载物品列表"""
         # 更新UI显示
@@ -194,6 +217,14 @@ class MouseKeyboardSimulator:
             self.ui.inventory_height_var.set(str(config['height']))
         except Exception as e:
             print(f"加载背包配置到UI失败: {e}")
+    
+    def load_log_level_to_ui(self):
+        """加载日志级别到UI"""
+        try:
+            current_level = self.task_manager.log_level
+            self.ui.log_level_var.set(str(current_level))
+        except Exception as e:
+            print(f"加载日志级别到UI失败: {e}")
     
     def start_coordinate_update(self):
         """启动坐标更新定时器"""

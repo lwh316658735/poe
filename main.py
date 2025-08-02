@@ -22,6 +22,7 @@ from task_manager import TaskManager
 from ui_components import UIComponents
 from task_editor import TaskEditor
 from data_structures import ReforgeTask, ExecutionStep
+from hotkey_manager import HotkeyManager
 
 
 class MouseKeyboardSimulator:
@@ -101,6 +102,9 @@ class MouseKeyboardSimulator:
         # 创建UI组件
         self.ui = UIComponents(root, self.ui_callbacks)
         
+        # 创建快捷键管理器
+        self.hotkey_manager = HotkeyManager(self)
+        
         # 创建任务编辑器
         self.task_editor = TaskEditor(root, self.task_manager, self.update_status, self.refresh_all_lists)
         
@@ -113,8 +117,8 @@ class MouseKeyboardSimulator:
         # 启动窗口监控
         self.start_window_monitoring()
         
-        # 自动设置左键连点快捷键F1
-        self.set_left_hotkey()
+        # 自动注册所有已配置的快捷键（包括左键）
+        self.hotkey_manager.auto_register_hotkeys()
         
         # 设置程序退出处理
         self.root.protocol("WM_DELETE_WINDOW", self.on_closing)
@@ -145,6 +149,9 @@ class MouseKeyboardSimulator:
         
         # 加载窗口设置到UI
         self.load_window_settings_to_ui()
+        
+        # 加载快捷键配置
+        self.hotkey_manager.load_hotkeys_from_config()
         
         if task_count > 0:
             self.update_status(f"已加载 {task_count} 个定时任务")
@@ -374,67 +381,17 @@ class MouseKeyboardSimulator:
     
     def set_left_hotkey(self):
         """设置左键快捷键"""
-        new_hotkey = self.ui.left_hotkey_var.get().lower().strip()
-        
-        # 如果已有快捷键注册，先取消
-        if self.left_hotkey_registered:
-            try:
-                keyboard.unhook_key(self.current_left_hotkey)
-                self.left_hotkey_registered = False
-            except:
-                pass
-        
-        # 如果快捷键为空，只取消绑定
-        if not new_hotkey:
-            self.ui.left_hotkey_status_var.set("已取消")
-            self.update_status("左键快捷键已取消")
-            return
-        
-        try:
-            # 注册新的快捷键
-            keyboard.on_press_key(new_hotkey, self.start_left_continuous_click)
-            keyboard.on_release_key(new_hotkey, self.stop_left_continuous_click)
-            
-            self.current_left_hotkey = new_hotkey
-            self.left_hotkey_registered = True
-            self.ui.left_hotkey_status_var.set(f"已设置: {new_hotkey.upper()}")
-            self.update_status(f"左键快捷键 {new_hotkey.upper()} 设置成功")
-            
-        except Exception as e:
-            messagebox.showerror("错误", f"左键快捷键设置失败: {str(e)}")
-            self.ui.left_hotkey_status_var.set("设置失败")
+        self.hotkey_manager.register_hotkey('left', 
+                                           self.start_left_continuous_click,
+                                           self.start_left_continuous_click,
+                                           self.stop_left_continuous_click)
     
     def set_right_hotkey(self):
         """设置右键快捷键"""
-        new_hotkey = self.ui.right_hotkey_var.get().lower().strip()
-        
-        # 如果已有快捷键注册，先取消
-        if self.right_hotkey_registered:
-            try:
-                keyboard.unhook_key(self.current_right_hotkey)
-                self.right_hotkey_registered = False
-            except:
-                pass
-        
-        # 如果快捷键为空，只取消绑定
-        if not new_hotkey:
-            self.ui.right_hotkey_status_var.set("已取消")
-            self.update_status("右键快捷键已取消")
-            return
-        
-        try:
-            # 注册新的快捷键
-            keyboard.on_press_key(new_hotkey, self.start_right_continuous_click)
-            keyboard.on_release_key(new_hotkey, self.stop_right_continuous_click)
-            
-            self.current_right_hotkey = new_hotkey
-            self.right_hotkey_registered = True
-            self.ui.right_hotkey_status_var.set(f"已设置: {new_hotkey.upper()}")
-            self.update_status(f"右键快捷键 {new_hotkey.upper()} 设置成功")
-            
-        except Exception as e:
-            messagebox.showerror("错误", f"右键快捷键设置失败: {str(e)}")
-            self.ui.right_hotkey_status_var.set("设置失败")
+        self.hotkey_manager.register_hotkey('right',
+                                           self.start_right_continuous_click,
+                                           self.start_right_continuous_click,
+                                           self.stop_right_continuous_click)
     
     def start_left_continuous_click(self, e):
         """开始左键连续点击"""
@@ -556,34 +513,7 @@ class MouseKeyboardSimulator:
     
     def set_task_control_hotkey(self):
         """设置定时任务控制快捷键"""
-        new_hotkey = self.ui.task_control_hotkey_var.get().lower().strip()
-        
-        # 如果已有快捷键注册，先取消
-        if self.task_control_hotkey_registered:
-            try:
-                keyboard.unhook_key(self.current_task_control_hotkey)
-                self.task_control_hotkey_registered = False
-            except:
-                pass
-        
-        # 如果快捷键为空，只取消绑定
-        if not new_hotkey:
-            self.ui.task_control_hotkey_status_var.set("已取消")
-            self.update_status("定时任务控制快捷键已取消")
-            return
-        
-        try:
-            # 注册新的快捷键
-            keyboard.on_press_key(new_hotkey, self.on_task_control_hotkey_pressed)
-            
-            self.current_task_control_hotkey = new_hotkey
-            self.task_control_hotkey_registered = True
-            self.ui.task_control_hotkey_status_var.set(f"已设置: {new_hotkey.upper()}")
-            self.update_status(f"定时任务控制快捷键 {new_hotkey.upper()} 设置成功")
-            
-        except Exception as e:
-            messagebox.showerror("错误", f"定时任务控制快捷键设置失败: {str(e)}")
-            self.ui.task_control_hotkey_status_var.set("设置失败")
+        self.hotkey_manager.register_hotkey('task_control', self.on_task_control_hotkey_pressed)
     
     def on_task_control_hotkey_pressed(self, e):
         """处理定时任务控制快捷键按下事件"""
@@ -712,34 +642,7 @@ class MouseKeyboardSimulator:
     
     def set_reforge_hotkey(self):
         """设置洗练任务快捷键"""
-        new_hotkey = self.ui.reforge_hotkey_var.get().lower().strip()
-        
-        # 如果已有快捷键注册，先取消
-        if self.reforge_hotkey_registered:
-            try:
-                keyboard.unhook_key(self.current_reforge_hotkey)
-                self.reforge_hotkey_registered = False
-            except:
-                pass
-        
-        # 如果快捷键为空，只取消绑定
-        if not new_hotkey:
-            self.ui.reforge_hotkey_status_var.set("已取消")
-            self.update_status("洗练任务快捷键已取消")
-            return
-        
-        try:
-            # 注册新的快捷键
-            keyboard.on_press_key(new_hotkey, self.on_reforge_hotkey_pressed)
-            
-            self.current_reforge_hotkey = new_hotkey
-            self.reforge_hotkey_registered = True
-            self.ui.reforge_hotkey_status_var.set(f"已设置: {new_hotkey.upper()}")
-            self.update_status(f"洗练任务快捷键 {new_hotkey.upper()} 设置成功")
-            
-        except Exception as e:
-            messagebox.showerror("错误", f"洗练任务快捷键设置失败: {str(e)}")
-            self.ui.reforge_hotkey_status_var.set("设置失败")
+        self.hotkey_manager.register_hotkey('reforge', self.on_reforge_hotkey_pressed)
     
     def on_reforge_hotkey_pressed(self, e):
         """处理洗练任务快捷键按下事件"""
@@ -831,34 +734,7 @@ class MouseKeyboardSimulator:
     
     def set_coord_hotkey(self):
         """设置坐标快捷键"""
-        new_hotkey = self.ui.coord_hotkey_var.get().lower().strip()
-        
-        # 如果已有快捷键注册，先取消
-        if self.coord_hotkey_registered:
-            try:
-                keyboard.unhook_key(self.current_coord_hotkey)
-                self.coord_hotkey_registered = False
-            except:
-                pass
-        
-        # 如果快捷键为空，只取消绑定
-        if not new_hotkey:
-            self.ui.coord_hotkey_status_var.set("已取消")
-            self.update_status("坐标快捷键已取消")
-            return
-        
-        try:
-            # 注册新的快捷键
-            keyboard.on_press_key(new_hotkey, self.on_coord_hotkey_pressed)
-            
-            self.current_coord_hotkey = new_hotkey
-            self.coord_hotkey_registered = True
-            self.ui.coord_hotkey_status_var.set(f"已设置: {new_hotkey.upper()}")
-            self.update_status(f"坐标快捷键 {new_hotkey.upper()} 设置成功")
-            
-        except Exception as e:
-            messagebox.showerror("错误", f"坐标快捷键设置失败: {str(e)}")
-            self.ui.coord_hotkey_status_var.set("设置失败")
+        self.hotkey_manager.register_hotkey('coord', self.on_coord_hotkey_pressed)
     
     def on_coord_hotkey_pressed(self, e):
         """处理坐标快捷键按下事件"""
@@ -997,18 +873,9 @@ class MouseKeyboardSimulator:
             
             # 取消所有快捷键
             try:
-                if self.left_hotkey_registered:
-                    keyboard.unhook_key(self.current_left_hotkey)
-                if self.right_hotkey_registered:
-                    keyboard.unhook_key(self.current_right_hotkey)
-                if self.task_control_hotkey_registered:
-                    keyboard.unhook_key(self.current_task_control_hotkey)
-                if self.coord_hotkey_registered:
-                    keyboard.unhook_key(self.current_coord_hotkey)
-                if self.reforge_hotkey_registered:
-                    keyboard.unhook_key(self.current_reforge_hotkey)
-            except:
-                pass
+                self.hotkey_manager.unregister_all()
+            except Exception as e:
+                print(f"取消快捷键时出错: {e}")
             
             # 关闭程序
             self.root.destroy()

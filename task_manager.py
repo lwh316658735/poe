@@ -32,7 +32,12 @@ class TaskManager:
         # 应用设置
         self.app_settings = {
             'log_level': 3,
-            'window_topmost': False
+            'window_topmost': False,
+            'left_hotkey': 'f1',
+            'right_hotkey': 'f2',
+            'task_control_hotkey': '',
+            'reforge_hotkey': '',
+            'coord_hotkey': ''
         }
         
         # 加载应用设置

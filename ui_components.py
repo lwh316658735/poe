@@ -22,6 +22,7 @@ class UIComponents:
         self.current_capture_entry = None
         self.captured_keys = set()
         self.capture_hook = None
+        self.original_hotkey_value = None
         
         # 创建主界面
         self.create_main_widgets()
@@ -32,9 +33,15 @@ class UIComponents:
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(0, weight=1)
         
+        # 给根窗口添加点击事件，点击空白处时让快捷键输入框失去焦点
+        self.root.bind('<Button-1>', self.on_root_click)
+        
         # 创建Tab控件
         self.notebook = ttk.Notebook(self.root)
         self.notebook.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=5, pady=5)
+        
+        # 给notebook也添加点击事件
+        self.notebook.bind('<Button-1>', self.on_root_click)
         
         # 创建各个Tab页面
         self.create_automation_tab()
@@ -44,6 +51,9 @@ class UIComponents:
         
         # 创建状态栏
         self.create_status_bar()
+        
+        # 给所有容器添加点击事件
+        self.bind_click_events_to_all_widgets()
     
     def create_automation_tab(self):
         """创建自动化功能Tab页"""
@@ -56,21 +66,21 @@ class UIComponents:
         
         # 左键快捷键设置
         ttk.Label(left_click_frame, text="快捷键:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
-        self.left_hotkey_var = tk.StringVar(value="f1")
+        self.left_hotkey_var = tk.StringVar(value="F1")
         self.left_hotkey_entry = ttk.Entry(left_click_frame, textvariable=self.left_hotkey_var, width=10)
         self.left_hotkey_entry.grid(row=0, column=1, padx=(0, 10))
         self.left_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.left_hotkey_var, self.left_hotkey_entry))
         self.left_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
         self.left_hotkey_entry.bind('<KeyPress>', lambda e: "break")  # 阻止正常键盘输入
+        self.left_hotkey_entry.bind('<Escape>', lambda e: self.handle_entry_escape(self.left_hotkey_entry))
         
-        ttk.Button(left_click_frame, text="设置快捷键", command=self.callbacks['set_left_hotkey']).grid(row=0, column=2, padx=5)
         
         # 左键点击间隔设置
-        ttk.Label(left_click_frame, text="点击间隔(毫秒):").grid(row=0, column=3, sticky=tk.W, padx=(10, 5))
+        ttk.Label(left_click_frame, text="点击间隔(毫秒):").grid(row=0, column=2, sticky=tk.W, padx=(10, 5))
         self.left_click_interval_var = tk.StringVar(value="20")
         self.left_click_interval_spinbox = ttk.Spinbox(left_click_frame, from_=10, to=5000, increment=10,
                                                       textvariable=self.left_click_interval_var, width=8)
-        self.left_click_interval_spinbox.grid(row=0, column=4, padx=(0, 10))
+        self.left_click_interval_spinbox.grid(row=0, column=3, padx=(0, 10))
         
         # 左键状态显示
         ttk.Label(left_click_frame, text="状态:").grid(row=1, column=0, sticky=tk.W, pady=(10, 0))
@@ -83,21 +93,21 @@ class UIComponents:
         
         # 右键快捷键设置
         ttk.Label(right_click_frame, text="快捷键:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
-        self.right_hotkey_var = tk.StringVar(value="f2")
+        self.right_hotkey_var = tk.StringVar(value="F2")
         self.right_hotkey_entry = ttk.Entry(right_click_frame, textvariable=self.right_hotkey_var, width=10)
         self.right_hotkey_entry.grid(row=0, column=1, padx=(0, 10))
         self.right_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.right_hotkey_var, self.right_hotkey_entry))
         self.right_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
         self.right_hotkey_entry.bind('<KeyPress>', lambda e: "break")
+        self.right_hotkey_entry.bind('<Escape>', lambda e: self.handle_entry_escape(self.right_hotkey_entry))
         
-        ttk.Button(right_click_frame, text="设置快捷键", command=self.callbacks['set_right_hotkey']).grid(row=0, column=2, padx=5)
         
         # 右键点击间隔设置
-        ttk.Label(right_click_frame, text="点击间隔(毫秒):").grid(row=0, column=3, sticky=tk.W, padx=(10, 5))
+        ttk.Label(right_click_frame, text="点击间隔(毫秒):").grid(row=0, column=2, sticky=tk.W, padx=(10, 5))
         self.right_click_interval_var = tk.StringVar(value="20")
         self.right_click_interval_spinbox = ttk.Spinbox(right_click_frame, from_=10, to=5000, increment=10,
                                                        textvariable=self.right_click_interval_var, width=8)
-        self.right_click_interval_spinbox.grid(row=0, column=4, padx=(0, 10))
+        self.right_click_interval_spinbox.grid(row=0, column=3, padx=(0, 10))
         
         # 右键状态显示
         ttk.Label(right_click_frame, text="状态:").grid(row=1, column=0, sticky=tk.W, pady=(10, 0))
@@ -193,15 +203,14 @@ class UIComponents:
         self.task_control_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.task_control_hotkey_var, self.task_control_hotkey_entry))
         self.task_control_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
         self.task_control_hotkey_entry.bind('<KeyPress>', lambda e: "break")
+        self.task_control_hotkey_entry.bind('<Escape>', lambda e: self.handle_entry_escape(self.task_control_hotkey_entry))
         
-        ttk.Button(hotkey_control_frame, text="🔧 设置", command=self.callbacks['set_task_control_hotkey'], 
-                  width=8).grid(row=0, column=2, padx=(0, 10))
         
         # 紧凑的状态显示
-        ttk.Label(hotkey_control_frame, text="状态:", font=("Microsoft YaHei", 9)).grid(row=0, column=3, sticky=tk.W, padx=(0, 5))
+        ttk.Label(hotkey_control_frame, text="状态:", font=("Microsoft YaHei", 9)).grid(row=0, column=2, sticky=tk.W, padx=(10, 5))
         self.task_control_hotkey_status_var = tk.StringVar(value="未设置")
         ttk.Label(hotkey_control_frame, textvariable=self.task_control_hotkey_status_var, 
-                 foreground="green", font=("Microsoft YaHei", 9, "bold")).grid(row=0, column=4, sticky=tk.W)
+                 foreground="green", font=("Microsoft YaHei", 9, "bold")).grid(row=0, column=3, sticky=tk.W)
         
         # 配置定时任务框架的网格权重
         task_frame.columnconfigure(0, weight=1)
@@ -309,15 +318,14 @@ class UIComponents:
         self.reforge_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.reforge_hotkey_var, self.reforge_hotkey_entry))
         self.reforge_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
         self.reforge_hotkey_entry.bind('<KeyPress>', lambda e: "break")
+        self.reforge_hotkey_entry.bind('<Escape>', lambda e: self.handle_entry_escape(self.reforge_hotkey_entry))
         
-        ttk.Button(reforge_hotkey_frame, text="🔧 设置", command=self.callbacks['set_reforge_hotkey'], 
-                  width=8).grid(row=0, column=2, padx=(0, 10))
         
         # 紧凑的状态显示
-        ttk.Label(reforge_hotkey_frame, text="状态:", font=("Microsoft YaHei", 9)).grid(row=0, column=3, sticky=tk.W, padx=(0, 5))
+        ttk.Label(reforge_hotkey_frame, text="状态:", font=("Microsoft YaHei", 9)).grid(row=0, column=2, sticky=tk.W, padx=(10, 5))
         self.reforge_hotkey_status_var = tk.StringVar(value="未设置")
         ttk.Label(reforge_hotkey_frame, textvariable=self.reforge_hotkey_status_var, 
-                 foreground="green", font=("Microsoft YaHei", 9, "bold")).grid(row=0, column=4, sticky=tk.W)
+                 foreground="green", font=("Microsoft YaHei", 9, "bold")).grid(row=0, column=3, sticky=tk.W)
         
         # 配置网格权重
         item_frame.columnconfigure(0, weight=1)
@@ -347,13 +355,13 @@ class UIComponents:
         self.coord_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.coord_hotkey_var, self.coord_hotkey_entry))
         self.coord_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
         self.coord_hotkey_entry.bind('<KeyPress>', lambda e: "break")
+        self.coord_hotkey_entry.bind('<Escape>', lambda e: self.handle_entry_escape(self.coord_hotkey_entry))
         
-        ttk.Button(coord_frame, text="设置快捷键", command=self.callbacks['set_coord_hotkey']).grid(row=1, column=2, padx=5, pady=(5, 0))
         
         # 快捷键状态显示
-        ttk.Label(coord_frame, text="状态:").grid(row=1, column=3, sticky=tk.W, padx=(10, 5), pady=(5, 0))
+        ttk.Label(coord_frame, text="状态:").grid(row=1, column=2, sticky=tk.W, padx=(10, 5), pady=(5, 0))
         self.coord_hotkey_status_var = tk.StringVar(value="未设置")
-        ttk.Label(coord_frame, textvariable=self.coord_hotkey_status_var, foreground="blue").grid(row=1, column=4, columnspan=2, sticky=tk.W, pady=(5, 0))
+        ttk.Label(coord_frame, textvariable=self.coord_hotkey_status_var, foreground="blue").grid(row=1, column=3, columnspan=2, sticky=tk.W, pady=(5, 0))
         
         # 物品列表显示区域 - 增强填充效果
         list_frame = ttk.LabelFrame(currency_frame, text="📋 物品坐标列表", padding="12")
@@ -745,6 +753,9 @@ class UIComponents:
         self.current_capture_entry = target_entry
         self.captured_keys.clear()
         
+        # 保存原始值，用于取消时还原
+        self.original_hotkey_value = target_var.get()
+        
         # 清空当前输入框内容并禁用输入框
         target_var.set("按下快捷键...")
         target_entry.config(state='readonly')
@@ -777,9 +788,23 @@ class UIComponents:
         if self.current_capture_entry:
             self.current_capture_entry.config(state='normal')
         
+        # 如果捕获到快捷键，自动保存并生效
+        if self.captured_keys and self.current_capture_var:
+            hotkey_string = self.current_capture_var.get()
+            if hotkey_string and hotkey_string != "按下快捷键..." and hotkey_string != "已取消":
+                self.auto_apply_hotkey()
+                # 设置完成后让输入框失去焦点
+                if self.current_capture_entry:
+                    self.current_capture_entry.master.focus_set()
+        
         # 如果没有捕获到按键，恢复原值
         if not self.captured_keys and self.current_capture_var:
-            self.current_capture_var.set("")
+            # 还原之前保存的原始值
+            if hasattr(self, 'original_hotkey_value'):
+                self.current_capture_var.set(self.original_hotkey_value)
+                self.original_hotkey_value = None
+            else:
+                self.current_capture_var.set("")
         
         self.current_capture_var = None
         self.current_capture_entry = None
@@ -794,6 +819,40 @@ class UIComponents:
         if event.event_type == keyboard.KEY_DOWN:
             key_name = event.name.lower()
             
+            # 检查是否按下ESC取消快捷键绑定
+            if key_name in ['escape', 'esc']:
+                # ESC取消时应该清空输入框
+                if self.current_capture_var:
+                    self.current_capture_var.set("")
+                
+                # 清空捕获的按键
+                self.captured_keys.clear()
+                
+                # 取消快捷键绑定并更新状态
+                self.cancel_hotkey_binding()
+                
+                # 停止捕获并让输入框失去焦点
+                self.capturing_hotkey = False
+                
+                # 移除键盘监听
+                if self.capture_hook:
+                    try:
+                        keyboard.unhook(self.capture_hook)
+                        self.capture_hook = None
+                    except:
+                        pass
+                
+                # 恢复输入框状态并让其失去焦点
+                if self.current_capture_entry:
+                    self.current_capture_entry.config(state='normal')
+                    self.current_capture_entry.master.focus_set()  # 让输入框失去焦点
+                
+                # 清理状态
+                self.current_capture_var = None
+                self.current_capture_entry = None
+                self.original_hotkey_value = None
+                return
+            
             # 处理特殊键名映射
             key_mapping = {
                 'ctrl': 'ctrl',
@@ -802,6 +861,19 @@ class UIComponents:
                 'cmd': 'cmd',
                 'win': 'win',
                 'windows': 'win',
+                # 右边修饰键映射到左边修饰键
+                'right ctrl': 'ctrl',
+                'right alt': 'alt',
+                'right shift': 'shift',
+                'rctrl': 'ctrl',
+                'ralt': 'alt', 
+                'rshift': 'shift',
+                'left ctrl': 'ctrl',
+                'left alt': 'alt',
+                'left shift': 'shift',
+                'lctrl': 'ctrl',
+                'lalt': 'alt',
+                'lshift': 'shift',
                 'space': 'space',
                 'enter': 'enter',
                 'tab': 'tab',
@@ -818,8 +890,8 @@ class UIComponents:
             
             # 立即更新显示（单键捕获）
             if len(self.captured_keys) == 1 and mapped_key not in ['ctrl', 'alt', 'shift', 'win', 'cmd']:
-                # 单个普通按键，直接设置并停止捕获
-                self.current_capture_var.set(mapped_key)
+                # 单个普通按键，直接设置并停止捕获（显示大写）
+                self.current_capture_var.set(mapped_key.upper())
                 self.stop_hotkey_capture()
             elif len(self.captured_keys) >= 2:
                 # 多个按键组合，设置组合键并停止捕获
@@ -834,9 +906,87 @@ class UIComponents:
                     keys.remove('shift')
                     keys.insert(-1, 'shift')
                 
-                key_combination = '+'.join(keys)
+                # 将所有按键转换为大写显示
+                keys_upper = [key.upper() for key in keys]
+                key_combination = '+'.join(keys_upper)
                 self.current_capture_var.set(key_combination)
                 self.stop_hotkey_capture()
+    
+    def auto_apply_hotkey(self):
+        """自动应用捕获的快捷键"""
+        if not hasattr(self, 'callbacks') or not self.current_capture_var:
+            return
+            
+        # 确定快捷键类型
+        hotkey_type = None
+        if self.current_capture_var == self.left_hotkey_var:
+            hotkey_type = 'left'
+        elif self.current_capture_var == self.right_hotkey_var:
+            hotkey_type = 'right'
+        elif self.current_capture_var == self.task_control_hotkey_var:
+            hotkey_type = 'task_control'
+        elif self.current_capture_var == self.reforge_hotkey_var:
+            hotkey_type = 'reforge'
+        elif self.current_capture_var == self.coord_hotkey_var:
+            hotkey_type = 'coord'
+        
+        if hotkey_type and hasattr(self.callbacks, 'get') and 'apply_hotkey' in self.callbacks:
+            self.callbacks['apply_hotkey'](hotkey_type)
+    
+    def cancel_hotkey_binding(self):
+        """取消快捷键绑定"""
+        if not hasattr(self, 'callbacks') or not self.current_capture_var:
+            return
+            
+        # 确定快捷键类型
+        hotkey_type = None
+        if self.current_capture_var == self.left_hotkey_var:
+            hotkey_type = 'left'
+        elif self.current_capture_var == self.right_hotkey_var:
+            hotkey_type = 'right'
+        elif self.current_capture_var == self.task_control_hotkey_var:
+            hotkey_type = 'task_control'
+        elif self.current_capture_var == self.reforge_hotkey_var:
+            hotkey_type = 'reforge'
+        elif self.current_capture_var == self.coord_hotkey_var:
+            hotkey_type = 'coord'
+        
+        if hotkey_type and hasattr(self.callbacks, 'get') and 'cancel_hotkey' in self.callbacks:
+            self.callbacks['cancel_hotkey'](hotkey_type)
+    
+    def handle_entry_escape(self, entry):
+        """处理输入框ESC按键"""
+        # 让输入框失去焦点
+        entry.master.focus_set()
+    
+    def on_root_click(self, event):
+        """处理根窗口点击事件，让快捷键输入框失去焦点"""
+        # 检查是否正在录制快捷键
+        if self.capturing_hotkey and self.current_capture_entry:
+            # 检查点击的不是当前正在录制的输入框
+            if event.widget != self.current_capture_entry:
+                # 让当前输入框失去焦点，这会触发FocusOut事件
+                self.root.focus_set()
+    
+    def bind_click_events_to_all_widgets(self):
+        """给所有容器控件添加点击事件"""
+        def bind_recursive(widget):
+            # 跳过Entry控件，避免影响正常输入
+            if isinstance(widget, tk.Entry) or isinstance(widget, ttk.Entry):
+                return
+            
+            # 给当前控件绑定点击事件
+            try:
+                widget.bind('<Button-1>', self.on_root_click, add=True)
+            except:
+                pass
+            
+            # 递归处理子控件
+            for child in widget.winfo_children():
+                bind_recursive(child)
+        
+        # 从根窗口开始递归绑定
+        bind_recursive(self.root)
     
     # =========================== 辅助方法 ===========================
     

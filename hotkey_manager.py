@@ -65,7 +65,7 @@ class HotkeyManager:
             if not config:
                 raise ValueError(f"未知的快捷键类型: {hotkey_type}")
             
-            # 获取快捷键字符串
+            # 获取快捷键字符串（从UI获取大写，转换为小写用于注册）
             hotkey_var = getattr(self.app.ui, config['var_name'])
             hotkey_string = hotkey_var.get().lower().strip()
             
@@ -202,11 +202,11 @@ class HotkeyManager:
                 hotkey_value = settings.get(f'{hotkey_type}_hotkey', config['default_key'])
                 
                 if hotkey_value:
-                    # 设置到UI变量
+                    # 设置到UI变量（显示大写）
                     hotkey_var = getattr(self.app.ui, config['var_name'])
-                    hotkey_var.set(hotkey_value)
+                    hotkey_var.set(hotkey_value.upper())
                     
-                    # 设置到app属性
+                    # 设置到app属性（保持小写用于注册）
                     setattr(self.app, config['current_key_attr'], hotkey_value)
                 
         except Exception as e:

@@ -74,29 +74,26 @@ class MouseKeyboardSimulator:
         
         # 创建UI界面回调函数字典
         self.ui_callbacks = {
-            'set_left_hotkey': self.set_left_hotkey,
-            'set_right_hotkey': self.set_right_hotkey,
             'add_task': self.add_task,
             'delete_selected_task': self.delete_selected_task,
             'clear_all_tasks': self.clear_all_tasks,
             'toggle_task_active_state': self.toggle_task_active_state,
-            'set_task_control_hotkey': self.set_task_control_hotkey,
             'add_reforge_task': self.add_reforge_task,
             'edit_selected_task': self.edit_selected_task,
             'start_selected_task': self.start_selected_task,
             'delete_selected_reforge_task': self.delete_selected_reforge_task,
             'stop_current_task': self.stop_current_task,
-            'set_coord_hotkey': self.set_coord_hotkey,
             'item_tree_double_click': self.item_tree_double_click,
             'print_all_processes': self.print_all_processes,
             'debug_find_poe': self.debug_find_poe,
             'update_status': self.update_status,
             'edit_reforge_task_double_click': self.edit_reforge_task_double_click,
-            'set_reforge_hotkey': self.set_reforge_hotkey,
             'save_inventory_config': self.save_inventory_config,
             'load_inventory_config': self.load_inventory_config,
             'set_log_level': self.set_log_level_from_ui,
-            'toggle_window_topmost': self.toggle_window_topmost
+            'toggle_window_topmost': self.toggle_window_topmost,
+            'apply_hotkey': self.apply_hotkey,
+            'cancel_hotkey': self.cancel_hotkey
         }
         
         # 创建UI组件
@@ -379,19 +376,6 @@ class MouseKeyboardSimulator:
         except ValueError:
             return 20
     
-    def set_left_hotkey(self):
-        """设置左键快捷键"""
-        self.hotkey_manager.register_hotkey('left', 
-                                           self.start_left_continuous_click,
-                                           self.start_left_continuous_click,
-                                           self.stop_left_continuous_click)
-    
-    def set_right_hotkey(self):
-        """设置右键快捷键"""
-        self.hotkey_manager.register_hotkey('right',
-                                           self.start_right_continuous_click,
-                                           self.start_right_continuous_click,
-                                           self.stop_right_continuous_click)
     
     def start_left_continuous_click(self, e):
         """开始左键连续点击"""
@@ -511,9 +495,6 @@ class MouseKeyboardSimulator:
             self.update_status(f"任务 {task_id} {active_text}")
             self.refresh_all_lists()
     
-    def set_task_control_hotkey(self):
-        """设置定时任务控制快捷键"""
-        self.hotkey_manager.register_hotkey('task_control', self.on_task_control_hotkey_pressed)
     
     def on_task_control_hotkey_pressed(self, e):
         """处理定时任务控制快捷键按下事件"""
@@ -640,9 +621,6 @@ class MouseKeyboardSimulator:
         if task_id:
             self.open_task_edit_window(task_id)
     
-    def set_reforge_hotkey(self):
-        """设置洗练任务快捷键"""
-        self.hotkey_manager.register_hotkey('reforge', self.on_reforge_hotkey_pressed)
     
     def on_reforge_hotkey_pressed(self, e):
         """处理洗练任务快捷键按下事件"""
@@ -732,9 +710,6 @@ class MouseKeyboardSimulator:
         except Exception as e:
             messagebox.showerror("错误", f"设置坐标失败: {str(e)}")
     
-    def set_coord_hotkey(self):
-        """设置坐标快捷键"""
-        self.hotkey_manager.register_hotkey('coord', self.on_coord_hotkey_pressed)
     
     def on_coord_hotkey_pressed(self, e):
         """处理坐标快捷键按下事件"""
@@ -840,6 +815,45 @@ class MouseKeyboardSimulator:
             
         except Exception as e:
             self.update_status(f"设置窗口置顶失败: {str(e)}")
+    
+    def apply_hotkey(self, hotkey_type):
+        """应用快捷键设置"""
+        try:
+            if hotkey_type == 'left':
+                self.hotkey_manager.register_hotkey('left', 
+                                                   self.start_left_continuous_click,
+                                                   self.start_left_continuous_click,
+                                                   self.stop_left_continuous_click)
+            elif hotkey_type == 'right':
+                self.hotkey_manager.register_hotkey('right',
+                                                   self.start_right_continuous_click,
+                                                   self.start_right_continuous_click,
+                                                   self.stop_right_continuous_click)
+            elif hotkey_type == 'task_control':
+                self.hotkey_manager.register_hotkey('task_control', self.on_task_control_hotkey_pressed)
+            elif hotkey_type == 'reforge':
+                self.hotkey_manager.register_hotkey('reforge', self.on_reforge_hotkey_pressed)
+            elif hotkey_type == 'coord':
+                self.hotkey_manager.register_hotkey('coord', self.on_coord_hotkey_pressed)
+        except Exception as e:
+            self.update_status(f"应用{hotkey_type}快捷键失败: {str(e)}")
+    
+    def cancel_hotkey(self, hotkey_type):
+        """取消快捷键绑定"""
+        try:
+            self.hotkey_manager.unregister_hotkey(hotkey_type)
+            # 更新状态显示
+            config = self.hotkey_manager.get_hotkey_config(hotkey_type)
+            if config:
+                status_var = getattr(self.ui, config['status_var_name'])
+                status_var.set("已取消")
+                self.update_status(f"{config['name']}快捷键已取消")
+                
+                # 保存到配置
+                self.task_manager.app_settings[f'{hotkey_type}_hotkey'] = ""
+                self.task_manager.save_app_settings()
+        except Exception as e:
+            self.update_status(f"取消{hotkey_type}快捷键失败: {str(e)}")
     
     # =========================== 调试功能 ===========================
     

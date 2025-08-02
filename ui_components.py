@@ -43,6 +43,9 @@ class UIComponents:
         # 给notebook也添加点击事件
         self.notebook.bind('<Button-1>', self.on_root_click)
         
+        # 绑定tab切换事件，防止自动聚焦到快捷键输入框
+        self.notebook.bind('<<NotebookTabChanged>>', self.on_tab_changed)
+        
         # 创建各个Tab页面
         self.create_automation_tab()
         self.create_reforge_tab()
@@ -67,12 +70,13 @@ class UIComponents:
         # 左键快捷键设置
         ttk.Label(left_click_frame, text="快捷键:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
         self.left_hotkey_var = tk.StringVar(value="F1")
-        self.left_hotkey_entry = ttk.Entry(left_click_frame, textvariable=self.left_hotkey_var, width=10)
+        self.left_hotkey_entry = ttk.Entry(left_click_frame, textvariable=self.left_hotkey_var, width=10, takefocus=False)
         self.left_hotkey_entry.grid(row=0, column=1, padx=(0, 10))
-        self.left_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.left_hotkey_var, self.left_hotkey_entry))
+        self.left_hotkey_entry.bind('<FocusIn>', lambda e: self.on_hotkey_entry_focus_in(e, self.left_hotkey_var, self.left_hotkey_entry))
         self.left_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
         self.left_hotkey_entry.bind('<KeyPress>', lambda e: "break")  # 阻止正常键盘输入
         self.left_hotkey_entry.bind('<Escape>', lambda e: self.handle_entry_escape(self.left_hotkey_entry))
+        self.left_hotkey_entry.bind('<Button-1>', lambda e: self.start_hotkey_capture(self.left_hotkey_var, self.left_hotkey_entry))
         
         
         # 左键点击间隔设置
@@ -94,12 +98,13 @@ class UIComponents:
         # 右键快捷键设置
         ttk.Label(right_click_frame, text="快捷键:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
         self.right_hotkey_var = tk.StringVar(value="F2")
-        self.right_hotkey_entry = ttk.Entry(right_click_frame, textvariable=self.right_hotkey_var, width=10)
+        self.right_hotkey_entry = ttk.Entry(right_click_frame, textvariable=self.right_hotkey_var, width=10, takefocus=False)
         self.right_hotkey_entry.grid(row=0, column=1, padx=(0, 10))
-        self.right_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.right_hotkey_var, self.right_hotkey_entry))
+        self.right_hotkey_entry.bind('<FocusIn>', lambda e: self.on_hotkey_entry_focus_in(e, self.right_hotkey_var, self.right_hotkey_entry))
         self.right_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
         self.right_hotkey_entry.bind('<KeyPress>', lambda e: "break")
         self.right_hotkey_entry.bind('<Escape>', lambda e: self.handle_entry_escape(self.right_hotkey_entry))
+        self.right_hotkey_entry.bind('<Button-1>', lambda e: self.start_hotkey_capture(self.right_hotkey_var, self.right_hotkey_entry))
         
         
         # 右键点击间隔设置
@@ -198,12 +203,13 @@ class UIComponents:
         ttk.Label(hotkey_control_frame, text="快捷键:", font=("Microsoft YaHei", 9)).grid(row=0, column=0, sticky=tk.W, padx=(0, 8))
         self.task_control_hotkey_var = tk.StringVar()
         self.task_control_hotkey_entry = ttk.Entry(hotkey_control_frame, textvariable=self.task_control_hotkey_var, 
-                                                  width=12, font=("Arial", 9))
+                                                  width=12, font=("Arial", 9), takefocus=False)
         self.task_control_hotkey_entry.grid(row=0, column=1, padx=(0, 10))
-        self.task_control_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.task_control_hotkey_var, self.task_control_hotkey_entry))
+        self.task_control_hotkey_entry.bind('<FocusIn>', lambda e: self.on_hotkey_entry_focus_in(e, self.task_control_hotkey_var, self.task_control_hotkey_entry))
         self.task_control_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
         self.task_control_hotkey_entry.bind('<KeyPress>', lambda e: "break")
         self.task_control_hotkey_entry.bind('<Escape>', lambda e: self.handle_entry_escape(self.task_control_hotkey_entry))
+        self.task_control_hotkey_entry.bind('<Button-1>', lambda e: self.start_hotkey_capture(self.task_control_hotkey_var, self.task_control_hotkey_entry))
         
         
         # 紧凑的状态显示
@@ -313,12 +319,13 @@ class UIComponents:
         ttk.Label(reforge_hotkey_frame, text="快捷键:", font=("Microsoft YaHei", 9)).grid(row=0, column=0, sticky=tk.W, padx=(0, 8))
         self.reforge_hotkey_var = tk.StringVar()
         self.reforge_hotkey_entry = ttk.Entry(reforge_hotkey_frame, textvariable=self.reforge_hotkey_var, 
-                                            width=12, font=("Arial", 9))
+                                            width=12, font=("Arial", 9), takefocus=False)
         self.reforge_hotkey_entry.grid(row=0, column=1, padx=(0, 10))
-        self.reforge_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.reforge_hotkey_var, self.reforge_hotkey_entry))
+        self.reforge_hotkey_entry.bind('<FocusIn>', lambda e: self.on_hotkey_entry_focus_in(e, self.reforge_hotkey_var, self.reforge_hotkey_entry))
         self.reforge_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
         self.reforge_hotkey_entry.bind('<KeyPress>', lambda e: "break")
         self.reforge_hotkey_entry.bind('<Escape>', lambda e: self.handle_entry_escape(self.reforge_hotkey_entry))
+        self.reforge_hotkey_entry.bind('<Button-1>', lambda e: self.start_hotkey_capture(self.reforge_hotkey_var, self.reforge_hotkey_entry))
         
         
         # 紧凑的状态显示
@@ -350,12 +357,13 @@ class UIComponents:
         # 快捷键设置区域 - 第二行
         ttk.Label(coord_frame, text="快捷键:").grid(row=1, column=0, sticky=tk.W, padx=(0, 5), pady=(5, 0))
         self.coord_hotkey_var = tk.StringVar()
-        self.coord_hotkey_entry = ttk.Entry(coord_frame, textvariable=self.coord_hotkey_var, width=15)
+        self.coord_hotkey_entry = ttk.Entry(coord_frame, textvariable=self.coord_hotkey_var, width=15, takefocus=False)
         self.coord_hotkey_entry.grid(row=1, column=1, padx=(0, 10), pady=(5, 0))
-        self.coord_hotkey_entry.bind('<FocusIn>', lambda e: self.start_hotkey_capture(self.coord_hotkey_var, self.coord_hotkey_entry))
+        self.coord_hotkey_entry.bind('<FocusIn>', lambda e: self.on_hotkey_entry_focus_in(e, self.coord_hotkey_var, self.coord_hotkey_entry))
         self.coord_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
         self.coord_hotkey_entry.bind('<KeyPress>', lambda e: "break")
         self.coord_hotkey_entry.bind('<Escape>', lambda e: self.handle_entry_escape(self.coord_hotkey_entry))
+        self.coord_hotkey_entry.bind('<Button-1>', lambda e: self.start_hotkey_capture(self.coord_hotkey_var, self.coord_hotkey_entry))
         
         
         # 快捷键状态显示
@@ -743,6 +751,11 @@ class UIComponents:
     
     # =========================== 快捷键捕获相关 ===========================
     
+    def on_hotkey_entry_focus_in(self, event, target_var, target_entry):
+        """处理快捷键输入框获得焦点事件，防止在切换tab时自动开始捕获"""
+        # 不自动开始捕获，只有当用户点击输入框时才开始捕获
+        pass
+    
     def start_hotkey_capture(self, target_var, target_entry):
         """开始捕获快捷键"""
         if self.capturing_hotkey:
@@ -958,6 +971,19 @@ class UIComponents:
         """处理输入框ESC按键"""
         # 让输入框失去焦点
         entry.master.focus_set()
+    
+    def on_tab_changed(self, event):
+        """处理tab切换事件，防止快捷键输入框自动获得焦点"""
+        # 延迟执行，让tab切换完成
+        def fix_focus():
+            try:
+                # 将焦点设置到notebook本身，而不是其中的输入框
+                self.notebook.focus_set()
+            except:
+                pass
+        
+        # 延迟执行以确保tab切换完成
+        self.root.after(10, fix_focus)
     
     def on_root_click(self, event):
         """处理根窗口点击事件，让快捷键输入框失去焦点"""

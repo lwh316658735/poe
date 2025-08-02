@@ -48,6 +48,10 @@ class MouseKeyboardSimulator:
         # 设置UI更新回调
         self.task_manager._ui_update_callback = self.safe_refresh_ui
         
+        # 快捷键防抖动机制
+        self.last_hotkey_time = {}  # 记录每个快捷键最后按下的时间
+        self.hotkey_cooldown = 0.5  # 快捷键冷却时间（秒）
+        
         # 连续点击控制变量
         self.continuous_left_clicking = False
         self.continuous_right_clicking = False
@@ -380,6 +384,10 @@ class MouseKeyboardSimulator:
     def start_left_continuous_click(self, e):
         """开始左键连续点击"""
         if not self.continuous_left_clicking:
+            # 检查快捷键冷却期（较短的冷却时间，避免误触）
+            if not self.check_hotkey_cooldown('left_click'):
+                return
+                
             self.continuous_left_clicking = True
             thread = threading.Thread(target=self.left_continuous_click_worker)
             thread.daemon = True
@@ -398,6 +406,10 @@ class MouseKeyboardSimulator:
     def start_right_continuous_click(self, e):
         """开始右键连续点击"""
         if not self.continuous_right_clicking:
+            # 检查快捷键冷却期（较短的冷却时间，避免误触）
+            if not self.check_hotkey_cooldown('right_click'):
+                return
+                
             self.continuous_right_clicking = True
             thread = threading.Thread(target=self.right_continuous_click_worker)
             thread.daemon = True
@@ -499,6 +511,10 @@ class MouseKeyboardSimulator:
     def on_task_control_hotkey_pressed(self, e):
         """处理定时任务控制快捷键按下事件"""
         try:
+            # 检查快捷键冷却期
+            if not self.check_hotkey_cooldown('task_control'):
+                return  # 在冷却期内，忽略此次按键
+            
             # 检查当前是否有任务在运行
             running_tasks = [task for task in self.task_manager.tasks.values() if task.get('running', False)]
             
@@ -518,6 +534,23 @@ class MouseKeyboardSimulator:
                 
         except Exception as e:
             self.update_status(f"定时任务控制快捷键执行失败: {str(e)}")
+    
+    def check_hotkey_cooldown(self, hotkey_name):
+        """检查快捷键是否在冷却期内"""
+        import time
+        current_time = time.time()
+        last_time = self.last_hotkey_time.get(hotkey_name, 0)
+        
+        # 为不同类型的快捷键设置不同的冷却时间
+        cooldown_time = self.hotkey_cooldown
+        if hotkey_name in ['left_click', 'right_click']:
+            cooldown_time = 0.1  # 连续点击使用更短的冷却时间
+        
+        if current_time - last_time < cooldown_time:
+            return False  # 仍在冷却期内
+        
+        self.last_hotkey_time[hotkey_name] = current_time
+        return True  # 可以执行
     
     # =========================== 洗练任务功能 ===========================
     
@@ -625,6 +658,10 @@ class MouseKeyboardSimulator:
     def on_reforge_hotkey_pressed(self, e):
         """处理洗练任务快捷键按下事件"""
         try:
+            # 检查快捷键冷却期
+            if not self.check_hotkey_cooldown('reforge'):
+                return  # 在冷却期内，忽略此次按键
+                
             task_name = self.ui.get_selected_reforge_task_name()
             if not task_name:
                 self.update_status("请先选择洗练任务")

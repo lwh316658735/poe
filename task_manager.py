@@ -29,6 +29,12 @@ class TaskManager:
         # 日志级别控制 (0=关闭, 1=错误, 2=警告, 3=信息, 4=详细)
         self.log_level = 3  # 默认信息级别
         
+        # 应用设置
+        self.app_settings = {
+            'log_level': 3,
+            'window_topmost': False
+        }
+        
         # 加载应用设置
         self.load_app_settings()
         
@@ -97,13 +103,12 @@ class TaskManager:
     def save_app_settings(self):
         """保存应用设置到配置文件"""
         try:
-            settings_data = {
-                "log_level": self.log_level
-            }
+            # 更新app_settings中的log_level
+            self.app_settings['log_level'] = self.log_level
             
             file_path = self.get_app_settings_file_path()
             with open(file_path, 'w', encoding='utf-8') as f:
-                json.dump(settings_data, f, ensure_ascii=False, indent=2)
+                json.dump(self.app_settings, f, ensure_ascii=False, indent=2)
             
         except Exception as e:
             # 这里不能使用 log_error，因为可能在初始化时调用
@@ -116,6 +121,9 @@ class TaskManager:
             if os.path.exists(file_path):
                 with open(file_path, 'r', encoding='utf-8') as f:
                     settings_data = json.load(f)
+                
+                # 更新app_settings
+                self.app_settings.update(settings_data)
                 
                 # 加载日志级别设置
                 if "log_level" in settings_data:

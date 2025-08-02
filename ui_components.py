@@ -338,9 +338,6 @@ class UIComponents:
         self.item_combobox = ttk.Combobox(coord_frame, textvariable=self.item_var, width=12, state="readonly")
         self.item_combobox.grid(row=0, column=1, padx=(0, 5))
         
-        # 设置坐标按钮
-        ttk.Button(coord_frame, text="保存坐标", command=self.callbacks['save_item_coordinates']).grid(row=0, column=2, padx=3)
-        ttk.Button(coord_frame, text="应用分辨率配置", command=self.callbacks['apply_current_resolution_config']).grid(row=0, column=3, padx=3)
         
         # 快捷键设置区域 - 第二行
         ttk.Label(coord_frame, text="快捷键:").grid(row=1, column=0, sticky=tk.W, padx=(0, 5), pady=(5, 0))
@@ -381,6 +378,9 @@ class UIComponents:
         self.item_tree.column('Y坐标', width=120, minwidth=80, anchor='center')
         
         self.item_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        
+        # 绑定双击事件
+        self.item_tree.bind('<Double-1>', self.callbacks['item_tree_double_click'])
         
         # 滚动条
         item_scrollbar = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.item_tree.yview)
@@ -446,6 +446,14 @@ class UIComponents:
         ttk.Label(app_frame, text="程序状态:").grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
         self.app_status_var = tk.StringVar(value="已就绪")
         ttk.Label(app_frame, textvariable=self.app_status_var, foreground="green").grid(row=0, column=1, sticky=tk.W)
+        
+        # 窗口置顶设置
+        ttk.Label(app_frame, text="窗口置顶:").grid(row=0, column=2, sticky=tk.W, padx=(20, 10))
+        self.window_topmost_var = tk.BooleanVar(value=False)
+        self.window_topmost_check = ttk.Checkbutton(app_frame, text="保持窗口在最前", 
+                                                   variable=self.window_topmost_var,
+                                                   command=self.callbacks.get('toggle_window_topmost', lambda: None))
+        self.window_topmost_check.grid(row=0, column=3, sticky=tk.W)
         
         # 日志级别设置
         ttk.Label(app_frame, text="日志级别:").grid(row=1, column=0, sticky=tk.W, padx=(0, 10), pady=(10, 0))

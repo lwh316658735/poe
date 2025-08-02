@@ -85,9 +85,8 @@ class MouseKeyboardSimulator:
             'start_selected_task': self.start_selected_task,
             'delete_selected_reforge_task': self.delete_selected_reforge_task,
             'stop_current_task': self.stop_current_task,
-            'save_item_coordinates': self.save_item_coordinates,
-            'apply_current_resolution_config': self.apply_current_resolution_config,
             'set_coord_hotkey': self.set_coord_hotkey,
+            'item_tree_double_click': self.item_tree_double_click,
             'print_all_processes': self.print_all_processes,
             'debug_find_poe': self.debug_find_poe,
             'update_status': self.update_status,
@@ -95,7 +94,8 @@ class MouseKeyboardSimulator:
             'set_reforge_hotkey': self.set_reforge_hotkey,
             'save_inventory_config': self.save_inventory_config,
             'load_inventory_config': self.load_inventory_config,
-            'set_log_level': self.set_log_level_from_ui
+            'set_log_level': self.set_log_level_from_ui,
+            'toggle_window_topmost': self.toggle_window_topmost
         }
         
         # 创建UI组件
@@ -142,6 +142,9 @@ class MouseKeyboardSimulator:
         
         # 加载日志级别到UI
         self.load_log_level_to_ui()
+        
+        # 加载窗口设置到UI
+        self.load_window_settings_to_ui()
         
         if task_count > 0:
             self.update_status(f"已加载 {task_count} 个定时任务")
@@ -225,6 +228,19 @@ class MouseKeyboardSimulator:
             self.ui.log_level_var.set(str(current_level))
         except Exception as e:
             print(f"加载日志级别到UI失败: {e}")
+    
+    def load_window_settings_to_ui(self):
+        """加载窗口设置到UI"""
+        try:
+            # 从TaskManager的app_settings中获取窗口置顶设置
+            is_topmost = getattr(self.task_manager, 'app_settings', {}).get('window_topmost', False)
+            self.ui.window_topmost_var.set(is_topmost)
+            
+            # 应用窗口置顶设置
+            self.root.attributes('-topmost', is_topmost)
+            
+        except Exception as e:
+            print(f"加载窗口设置到UI失败: {e}")
     
     def start_coordinate_update(self):
         """启动坐标更新定时器"""
@@ -801,58 +817,17 @@ class MouseKeyboardSimulator:
             # 检查坐标是否在客户区内
             if 0 <= poe_x <= client_width and 0 <= poe_y <= client_height:
                 self.task_manager.item_coordinates[item_name] = (poe_x, poe_y)
-                self.update_status(f"已设置 {item_name} 坐标: ({poe_x}, {poe_y}) [分辨率: {width}x{height}]")
+                # 自动保存坐标
+                if self.task_manager.save_item_coordinates():
+                    self.update_status(f"已设置并保存 {item_name} 坐标: ({poe_x}, {poe_y}) [分辨率: {width}x{height}]")
+                else:
+                    self.update_status(f"已设置 {item_name} 坐标: ({poe_x}, {poe_y}) [分辨率: {width}x{height}] (保存失败)")
                 self.refresh_all_lists()
             else:
                 messagebox.showwarning("警告", "鼠标位置不在POE客户区内")
                 
         except Exception as e:
             messagebox.showerror("错误", f"设置坐标失败: {str(e)}")
-    
-    def save_item_coordinates(self):
-        """保存物品坐标"""
-        try:
-            # 获取POE窗口分辨率并检查有效性
-            width, height = self.window_manager.get_poe_resolution()
-            if not self.window_manager.is_valid_resolution(width, height):
-                messagebox.showerror("错误", 
-                    f"POE窗口分辨率无效 ({width}x{height})\n"
-                    "无法保存坐标配置，请确保POE窗口大小在合理范围内")
-                return
-            
-            # 使用task_manager的新保存方法
-            if self.task_manager.save_item_coordinates():
-                messagebox.showinfo("成功", "物品坐标保存成功")
-            else:
-                messagebox.showerror("错误", "保存坐标失败")
-                
-        except Exception as e:
-            messagebox.showerror("错误", f"保存坐标失败: {str(e)}")
-    
-    def apply_current_resolution_config(self):
-        """应用当前分辨率配置"""
-        try:
-            width, height = self.window_manager.get_poe_resolution()
-            if not self.window_manager.is_valid_resolution(width, height):
-                messagebox.showerror("错误", 
-                    f"POE窗口分辨率无效 ({width}x{height})\n"
-                    "无法应用配置，请确保POE窗口大小在合理范围内 (800x600 - 7680x4320)")
-                return
-            
-            # 重新加载当前分辨率的配置
-            self.task_manager.load_item_coordinates()
-            self.refresh_all_lists()
-            
-            resolution = f"{width}x{height}"
-            file_path = self.task_manager.get_resolution_file_path(width, height)
-            
-            if os.path.exists(file_path):
-                self.update_status(f"已应用 {resolution} 分辨率配置")
-            else:
-                self.update_status(f"已创建新的 {resolution} 分辨率配置")
-                
-        except Exception as e:
-            messagebox.showerror("错误", f"应用配置失败: {str(e)}")
     
     def set_coord_hotkey(self):
         """设置坐标快捷键"""
@@ -894,6 +869,25 @@ class MouseKeyboardSimulator:
                 self.update_status("请先选择一个物品")
         except Exception as e:
             self.update_status(f"坐标快捷键执行失败: {str(e)}")
+    
+    def item_tree_double_click(self, event):
+        """双击物品列表项选择物品"""
+        try:
+            # 获取选中的物品
+            selection = self.ui.item_tree.selection()
+            if not selection:
+                return
+            
+            item = selection[0]
+            item_name = self.ui.item_tree.item(item)['values'][0]
+            
+            # 选择物品到下拉框
+            self.ui.item_var.set(item_name)
+            
+            self.update_status(f"已选择物品: {item_name}")
+            
+        except Exception as e:
+            self.update_status(f"双击选择物品失败: {str(e)}")
     
     # =========================== 背包配置功能 ===========================
     
@@ -952,6 +946,24 @@ class MouseKeyboardSimulator:
                 
         except Exception as e:
             messagebox.showerror("错误", f"加载背包配置失败: {str(e)}")
+    
+    # =========================== 窗口设置功能 ===========================
+    
+    def toggle_window_topmost(self):
+        """切换窗口置顶状态"""
+        try:
+            is_topmost = self.ui.window_topmost_var.get()
+            self.root.attributes('-topmost', is_topmost)
+            
+            # 保存设置到配置
+            self.task_manager.app_settings['window_topmost'] = is_topmost
+            self.task_manager.save_app_settings()
+            
+            status_text = "已启用" if is_topmost else "已禁用"
+            self.update_status(f"窗口置顶 {status_text}")
+            
+        except Exception as e:
+            self.update_status(f"设置窗口置顶失败: {str(e)}")
     
     # =========================== 调试功能 ===========================
     

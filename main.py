@@ -97,7 +97,9 @@ class MouseKeyboardSimulator:
             'set_log_level': self.set_log_level_from_ui,
             'toggle_window_topmost': self.toggle_window_topmost,
             'apply_hotkey': self.apply_hotkey,
-            'cancel_hotkey': self.cancel_hotkey
+            'cancel_hotkey': self.cancel_hotkey,
+            'export_reforge_task': self.export_reforge_task,
+            'import_reforge_task': self.import_reforge_task
         }
         
         # 创建UI组件
@@ -654,6 +656,153 @@ class MouseKeyboardSimulator:
         if task_id:
             self.open_task_edit_window(task_id)
     
+    def export_reforge_task(self):
+        """导出选中的洗练任务"""
+        task_name = self.ui.get_selected_reforge_task_name()
+        if not task_name:
+            self.update_status("请先选择要导出的洗练任务")
+            return
+        
+        try:
+            from tkinter import filedialog
+            import json
+            import os
+            
+            # 读取现有的洗练任务配置文件
+            config_file = "./configs/洗练任务.json"
+            
+            if not os.path.exists(config_file):
+                self.update_status("洗练任务配置文件不存在")
+                return
+            
+            # 读取所有任务数据
+            with open(config_file, 'r', encoding='utf-8') as f:
+                all_tasks_data = json.load(f)
+            
+            # 找到要导出的任务
+            task_to_export = None
+            if 'tasks' in all_tasks_data:
+                for task_id, task_data in all_tasks_data['tasks'].items():
+                    if str(task_data.get('name', '')) == str(task_name):
+                        task_to_export = task_data
+                        break
+            
+            if not task_to_export:
+                self.update_status("未找到选中的任务数据")
+                return
+            
+            # 默认文件名使用任务名称
+            default_filename = f"洗练任务_{task_name}.json"
+            # 移除文件名中的非法字符
+            default_filename = "".join(c for c in default_filename if c.isalnum() or c in (' ', '-', '_', '.', '(', ')')).rstrip()
+            
+            file_path = filedialog.asksaveasfilename(
+                title="导出洗练任务",
+                defaultextension=".json",
+                initialfile=default_filename,
+                filetypes=[("JSON文件", "*.json"), ("所有文件", "*.*")]
+            )
+            
+            if file_path:
+                # 保存任务数据到文件
+                with open(file_path, 'w', encoding='utf-8') as f:
+                    json.dump(task_to_export, f, ensure_ascii=False, indent=2)
+                
+                self.update_status(f"任务 '{task_name}' 已导出到: {os.path.basename(file_path)}")
+        
+        except Exception as e:
+            self.update_status(f"导出任务失败: {str(e)}")
+    
+    def import_reforge_task(self):
+        """导入洗练任务"""
+        try:
+            from tkinter import filedialog, messagebox
+            import json
+            import os
+            
+            # 打开文件选择对话框
+            file_path = filedialog.askopenfilename(
+                title="导入洗练任务",
+                filetypes=[("JSON文件", "*.json"), ("所有文件", "*.*")]
+            )
+            
+            if not file_path:
+                return
+            
+            # 读取任务数据
+            with open(file_path, 'r', encoding='utf-8') as f:
+                task_data = json.load(f)
+            
+            # 验证任务数据格式
+            if 'name' not in task_data:
+                messagebox.showerror("导入错误", "文件格式不正确，缺少任务名称字段")
+                return
+            
+            # 检查任务名称是否已存在，如果存在则重命名
+            original_name = task_data['name']
+            task_name = original_name
+            counter = 1
+            
+            # 读取现有任务配置文件检查重名
+            config_file = "./configs/洗练任务.json"
+            existing_names = set()
+            
+            if os.path.exists(config_file):
+                with open(config_file, 'r', encoding='utf-8') as f:
+                    existing_data = json.load(f)
+                    if 'tasks' in existing_data:
+                        for task_id, existing_task in existing_data['tasks'].items():
+                            existing_names.add(str(existing_task.get('name', '')))
+            
+            while task_name in existing_names:
+                task_name = f"{original_name}_{counter}"
+                counter += 1
+            
+            if task_name != original_name:
+                task_data['name'] = task_name
+                messagebox.showinfo("任务名称", f"任务名称已存在，自动重命名为: {task_name}")
+            
+            # 读取现有配置文件
+            if os.path.exists(config_file):
+                with open(config_file, 'r', encoding='utf-8') as f:
+                    all_data = json.load(f)
+            else:
+                all_data = {'task_counter': 0, 'tasks': {}}
+            
+            # 确保tasks字段存在
+            if 'tasks' not in all_data:
+                all_data['tasks'] = {}
+            
+            # 确保task_counter字段存在
+            if 'task_counter' not in all_data:
+                all_data['task_counter'] = 0
+            
+            # 增加任务计数器并分配新的任务ID
+            all_data['task_counter'] += 1
+            new_task_id = str(all_data['task_counter'])
+            task_data['id'] = new_task_id
+            
+            # 添加新任务到配置文件
+            all_data['tasks'][new_task_id] = task_data
+            
+            # 保存更新的配置文件
+            with open(config_file, 'w', encoding='utf-8') as f:
+                json.dump(all_data, f, ensure_ascii=False, indent=2)
+            
+            # 重新加载任务管理器的任务
+            self.task_manager.load_reforge_tasks()
+            
+            # 刷新UI
+            self.ui.refresh_reforge_task_list(self.task_manager.reforge_tasks)
+            
+            self.update_status(f"成功导入任务: {task_name}")
+        
+        except FileNotFoundError:
+            self.update_status("文件未找到")
+        except json.JSONDecodeError:
+            messagebox.showerror("导入错误", "文件格式错误，不是有效的JSON文件")
+        except Exception as e:
+            self.update_status(f"导入任务失败: {str(e)}")
     
     def on_reforge_hotkey_pressed(self, e):
         """处理洗练任务快捷键按下事件"""

@@ -285,6 +285,9 @@ class UIComponents:
         # 绑定双击编辑事件
         self.reforge_task_tree.bind('<Double-1>', self.callbacks['edit_reforge_task_double_click'])
         
+        # 绑定右键菜单事件
+        self.reforge_task_tree.bind('<Button-3>', self.show_reforge_task_context_menu)
+        
         # 滚动条
         reforge_scrollbar = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.reforge_task_tree.yview)
         reforge_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
@@ -1110,3 +1113,42 @@ class UIComponents:
             return None
         item = selection[0]
         return self.reforge_task_tree.item(item)['values'][0]
+    
+    def show_reforge_task_context_menu(self, event):
+        """显示洗练任务右键菜单"""
+        # 选中点击的项目
+        item = self.reforge_task_tree.identify_row(event.y)
+        if item:
+            self.reforge_task_tree.selection_set(item)
+            
+            # 创建右键菜单
+            context_menu = tk.Menu(self.root, tearoff=0)
+            context_menu.add_command(
+                label="📤 导出任务", 
+                command=self.callbacks['export_reforge_task']
+            )
+            context_menu.add_command(
+                label="📥 导入任务", 
+                command=self.callbacks['import_reforge_task']
+            )
+            
+            # 显示菜单
+            try:
+                context_menu.post(event.x_root, event.y_root)
+            finally:
+                # 确保菜单在使用后被销毁
+                context_menu.bind('<FocusOut>', lambda e: context_menu.destroy())
+        else:
+            # 如果没有点击在任务项上，只显示导入选项
+            context_menu = tk.Menu(self.root, tearoff=0)
+            context_menu.add_command(
+                label="📥 导入任务", 
+                command=self.callbacks['import_reforge_task']
+            )
+            
+            # 显示菜单
+            try:
+                context_menu.post(event.x_root, event.y_root)
+            finally:
+                # 确保菜单在使用后被销毁
+                context_menu.bind('<FocusOut>', lambda e: context_menu.destroy())

@@ -2135,9 +2135,10 @@ class TaskEditor:
         result = self.create_keyboard_dialog(current_params)
         
         if result:
-            # 更新步骤
-            self.execution_steps[step_index]['params'] = result['params']
-            self.execution_steps[step_index]['description'] = result['description']
+            # 更新步骤 - 使用统一的更新方法
+            self.update_step_info(self.execution_steps[step_index], 
+                                params=result['params'], 
+                                description=result['description'])
             self.refresh_execution_list()
             
             action = result['params']['action']

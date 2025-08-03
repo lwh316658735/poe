@@ -1011,14 +1011,22 @@ class TaskManager:
                     self.log_debug(f"   ✓ 按键 {key.upper()}")
                 elif action == "keydown":
                     # 按下并保持
-                    pyautogui.keyDown(key)
-                    self.pressed_keys.add(key.lower())  # 记录按下的按键
-                    self.log_debug(f"   ✓ 按下 {key.upper()}")
+                    # 转换按键名称以确保兼容性
+                    normalized_key = self.normalize_key_name(key)
+                    self.log_debug(f"   → 原始按键: {key}, 标准化后: {normalized_key}")
+                    
+                    pyautogui.keyDown(normalized_key)
+                    self.pressed_keys.add(normalized_key.lower())  # 记录按下的按键
+                    self.log_debug(f"   ✓ 按下 {normalized_key.upper()}")
                 elif action == "keyup":
                     # 松开按键
-                    pyautogui.keyUp(key)
-                    self.pressed_keys.discard(key.lower())  # 移除松开的按键
-                    self.log_debug(f"   ✓ 松开 {key.upper()}")
+                    # 转换按键名称以确保兼容性
+                    normalized_key = self.normalize_key_name(key)
+                    self.log_debug(f"   → 原始按键: {key}, 标准化后: {normalized_key}")
+                    
+                    pyautogui.keyUp(normalized_key)
+                    self.pressed_keys.discard(normalized_key.lower())  # 移除松开的按键
+                    self.log_debug(f"   ✓ 松开 {normalized_key.upper()}")
                     
             elif step_type == "reforge_item":
                 # 检查POE窗口状态和鼠标位置
@@ -1365,6 +1373,52 @@ class TaskManager:
         except Exception as e:
             self.log_error(f"   ✗ 检查最后背包位置失败: {str(e)}")
             return False
+    
+    def normalize_key_name(self, key):
+        """标准化按键名称，确保与pyautogui兼容"""
+        # 按键名称映射表 - 统一不分左右
+        key_mapping = {
+            'CONTROL_L': 'ctrl',
+            'CONTROL_R': 'ctrl',
+            'control_l': 'ctrl',
+            'control_r': 'ctrl',
+            'CTRL_L': 'ctrl',
+            'CTRL_R': 'ctrl',
+            'ctrl_l': 'ctrl',
+            'ctrl_r': 'ctrl',
+            'ALT_L': 'alt',
+            'ALT_R': 'alt',
+            'alt_l': 'alt',
+            'alt_r': 'alt',
+            'SHIFT_L': 'shift',
+            'SHIFT_R': 'shift',
+            'shift_l': 'shift',
+            'shift_r': 'shift',
+            'WIN_L': 'win',
+            'WIN_R': 'win',
+            'win_l': 'win',
+            'win_r': 'win',
+            'COMMAND': 'cmd',
+            'CMD': 'cmd',
+            'command': 'cmd',
+            'cmd': 'cmd',
+        }
+        
+        # 直接使用原始按键名进行匹配（映射表已包含所有变体）
+        if key in key_mapping:
+            return key_mapping[key]
+        
+        # 如果没有找到精确匹配，尝试大小写转换
+        key_upper = key.upper()
+        key_lower = key.lower()
+        
+        if key_upper in key_mapping:
+            return key_mapping[key_upper]
+        if key_lower in key_mapping:
+            return key_mapping[key_lower]
+        
+        # 否则返回小写的原始按键名
+        return key.lower()
     
     def release_all_pressed_keys(self):
         """释放所有当前按下的按键"""

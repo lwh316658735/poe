@@ -28,6 +28,8 @@ class TaskManager:
         
         # 日志级别控制 (0=关闭, 1=错误, 2=警告, 3=信息, 4=详细)
         self.log_level = 3  # 默认信息级别
+        # 初始化DataParser的日志设置
+        self.data_parser.log_enabled = (self.log_level > 0)
         
         # 应用设置
         self.app_settings = {
@@ -94,6 +96,8 @@ class TaskManager:
     def set_log_level(self, level):
         """设置日志级别"""
         self.log_level = level
+        # 同时更新DataParser的日志设置
+        self.data_parser.log_enabled = (level > 0)
         self.save_app_settings()  # 保存设置到配置文件
         if level > 0:  # 只有级别大于0时才输出设置确认信息
             self.log_info(f"日志级别已设置为: {level} ({'错误' if level == 1 else '警告' if level == 2 else '信息' if level == 3 else '详细'})")
@@ -133,6 +137,8 @@ class TaskManager:
                 # 加载日志级别设置
                 if "log_level" in settings_data:
                     self.log_level = settings_data["log_level"]
+                    # 同时更新DataParser的日志设置
+                    self.data_parser.log_enabled = (self.log_level > 0)
                 
         except Exception as e:
             # 这里不能使用 log_error，因为在初始化时调用
@@ -1086,13 +1092,15 @@ class TaskManager:
                             # 新格式：已经是IncludeAffixesParams结构
                             reforge_criteria = {
                                 'include_affixes': include_affixes,
-                                'exclude_affixes': params.get('exclude_affixes', [])
+                                'exclude_affixes': params.get('exclude_affixes', []),
+                                'total_affix_count': params.get('total_affix_count', 0)
                             }
                         else:
                             # 旧格式：保持原有逻辑
                             reforge_criteria = {
                                 'include_affixes': include_affixes,
-                                'exclude_affixes': params.get('exclude_affixes', [])
+                                'exclude_affixes': params.get('exclude_affixes', []),
+                                'total_affix_count': params.get('total_affix_count', 0)
                             }
                         item_info = self.data_parser.parse_item_data(clipboard_data, reforge_criteria)
                         

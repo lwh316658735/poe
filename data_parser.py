@@ -10,6 +10,14 @@ from data_structures import ItemInfo, create_item_info
 class DataParser:
     """数据解析器类，负责解析各种游戏数据"""
     
+    def __init__(self, log_enabled=True):
+        """初始化数据解析器
+        
+        Args:
+            log_enabled (bool): 是否启用日志输出，默认为True
+        """
+        self.log_enabled = log_enabled
+    
     def parse_item_data(self, clipboard_data, reforge_criteria=None):
         """解析物品数据，提取物品类别等信息，可选择与洗物品条件对比"""
         if not clipboard_data:
@@ -36,7 +44,8 @@ class DataParser:
                 # 物品类别在第一行
                 if i == 0:
                     item_info['category'] = line
-                    print(f"[物品解析] 发现物品类别: {line}")
+                    if self.log_enabled:
+                        print(f"[物品解析] 发现物品类别: {line}")
                     data = None
                     # 如果是地图类别，调用专门的地图解析函数
                     if '地图' in line or 'Map' in line:
@@ -57,9 +66,14 @@ class DataParser:
                     if data:
                         if reforge_criteria:
                             # 进行词缀对比
+                            if self.log_enabled:
+                                print(f"[调试] 完整的reforge_criteria: {reforge_criteria}")
                             include_affixes = reforge_criteria.get('include_affixes', [])
                             exclude_affixes = reforge_criteria.get('exclude_affixes', [])
-                            comparison_result = self.compare_with_reforge_criteria(data, include_affixes, exclude_affixes)              
+                            total_affix_count = reforge_criteria.get('total_affix_count', 0)
+                            if self.log_enabled:
+                                print(f"[调试] 获取到的前后缀总数限制: {total_affix_count}")
+                            comparison_result = self.compare_with_reforge_criteria(data, include_affixes, exclude_affixes, total_affix_count)              
                             # 打印对比结果
                             self.print_comparison_result(comparison_result)                 
                             # 为了兼容现有代码，转换为字典格式并添加对比结果
@@ -77,7 +91,8 @@ class DataParser:
             return item_info
             
         except Exception as e:
-            print(f"[物品解析] 解析失败: {str(e)}")
+            if self.log_enabled:
+                print(f"[物品解析] 解析失败: {str(e)}")
             return None
     
     def parse_equipment_data(self, clipboard_data):
@@ -301,7 +316,8 @@ class DataParser:
             return item_info.__dict__
             
         except Exception as e:
-            print(f"[装备解析] 解析失败: {str(e)}")
+            if self.log_enabled:
+                print(f"[装备解析] 解析失败: {str(e)}")
             return None
     
     def parse_map_data(self, clipboard_data):
@@ -393,7 +409,8 @@ class DataParser:
                         numbers = re.findall(r'\d+', maps_text)
                         if numbers:
                             item_info.more_maps = int(numbers[0])
-                            print(f"[地图解析] 更多地图: {item_info.more_maps}%")
+                            if self.log_enabled:
+                                print(f"[地图解析] 更多地图: {item_info.more_maps}%")
                 
                 # 更多圣甲虫
                 elif '更多圣甲虫:' in line or 'More Scarabs:' in line:
@@ -402,7 +419,8 @@ class DataParser:
                         numbers = re.findall(r'\d+', scarabs_text)
                         if numbers:
                             item_info.more_scarabs = int(numbers[0])
-                            print(f"[地图解析] 更多圣甲虫: {item_info.more_scarabs}%")
+                            if self.log_enabled:
+                                print(f"[地图解析] 更多圣甲虫: {item_info.more_scarabs}%")
                 
                 # 更多通货
                 elif '更多通货:' in line or 'More Currency:' in line:
@@ -411,7 +429,8 @@ class DataParser:
                         numbers = re.findall(r'\d+', currency_text)
                         if numbers:
                             item_info.more_currency = int(numbers[0])
-                            print(f"[地图解析] 更多通货: {item_info.more_currency}%")
+                            if self.log_enabled:
+                                print(f"[地图解析] 更多通货: {item_info.more_currency}%")
                 
                 # 未鉴定状态
                 elif line == '未鉴定' or line == 'Unidentified':
@@ -490,7 +509,7 @@ class DataParser:
             print(f"[地图解析] 解析失败: {str(e)}")
             return None
 
-    def compare_with_reforge_criteria(self, data, include_affixes, exclude_affixes):
+    def compare_with_reforge_criteria(self, data, include_affixes, exclude_affixes, total_affix_count=0):
         """对比解析结果与洗物品的包含/排除词缀条件"""
         if not data:
             return {"status": "no_map_data", "message": "没有地图数据"}
@@ -536,10 +555,35 @@ class DataParser:
         result["exclude_results"] = exclude_results
         result["meet_exclude_criteria"] = exclude_satisfied
         
-        # 计算最终结果（地图特殊属性已经在普通词缀检查中处理了）
+        # 检查词缀数量总和条件
+        prefix_count = len(data.get('prefixes', []))
+        suffix_count = len(data.get('suffixes', []))
+        actual_total_count = prefix_count + suffix_count
+        
+        affix_count_satisfied = True
+        if total_affix_count > 0:
+            affix_count_satisfied = actual_total_count == total_affix_count
+            result["total_affix_count_check"] = {
+                "required": total_affix_count,
+                "actual": actual_total_count,
+                "prefix_count": prefix_count,
+                "suffix_count": suffix_count,
+                "satisfied": affix_count_satisfied
+            }
+        else:
+            result["total_affix_count_check"] = {
+                "required": 0,
+                "actual": actual_total_count,
+                "prefix_count": prefix_count,
+                "suffix_count": suffix_count,
+                "satisfied": True  # 0表示不限制
+            }
+        
+        # 计算最终结果
         result["overall_match"] = (
             result["meet_include_criteria"] and 
-            result["meet_exclude_criteria"]
+            result["meet_exclude_criteria"] and
+            affix_count_satisfied
         )
         
         print(f"Regular affixes - AND: {and_satisfied}, OR: {or_satisfied}")
@@ -884,7 +928,7 @@ class DataParser:
 
     def print_comparison_result(self, comparison_result):
         """打印词缀对比结果"""
-        if not comparison_result:
+        if not comparison_result or not self.log_enabled:
             return
         
         print(f"\n[词缀对比] ==================== 词缀对比结果 ====================")
@@ -910,6 +954,22 @@ class DataParser:
                 status = "✗" if result['matched'] else "✓"  # 排除词缀：匹配到=不符合条件
                 print(f"[词缀对比]   {status} {result['message']}")
         
+        # 词缀数量总和检查结果
+        affix_count_check = comparison_result.get('total_affix_count_check')
+        if affix_count_check:
+            print(f"[词缀对比] 词缀数量总和检查:")
+            required = affix_count_check['required']
+            actual = affix_count_check['actual']
+            prefix_count = affix_count_check['prefix_count']
+            suffix_count = affix_count_check['suffix_count']
+            satisfied = affix_count_check['satisfied']
+            
+            if required > 0:
+                status = "符合" if satisfied else "不符合"
+                print(f"[词缀对比]   {status} 要求总数:{required} 实际总数:{actual} (前缀:{prefix_count} + 后缀:{suffix_count})")
+            else:
+                print(f"[词缀对比]   符合 无数量限制 实际总数:{actual} (前缀:{prefix_count} + 后缀:{suffix_count})")
+        
         # 总体结果
         overall_match = comparison_result.get('overall_match', False)
         match_status = "符合条件 ✓" if overall_match else "不符合条件 ✗"
@@ -918,6 +978,8 @@ class DataParser:
 
     def print_equipment_parsing_result(self, item_info):
         """打印装备解析结果"""
+        if not self.log_enabled:
+            return
         print(f"\n[装备解析] ==================== 装备解析结果 ====================")
         print(f"[装备解析] 物品类别: {item_info.category}")
         print(f"[装备解析] 稀有度: {item_info.rarity}")

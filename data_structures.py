@@ -97,6 +97,7 @@ class ReforgeItemParams:
     """洗物品参数"""
     include_affixes: IncludeAffixesParams  # 包含词缀配置
     exclude_affixes: List[str]  # 排除词缀列表
+    total_affix_count: int = 0  # 前缀和后缀数量总和限制，0表示不限制
 
 
 @dataclass  
@@ -512,7 +513,11 @@ def validate_execution_step(step_data: dict) -> bool:
     elif step_type == 'loop_start':
         return 'loop_count' in params and 'interval' in params
     elif step_type == 'reforge_item':
-        return 'include_affixes' in params and 'exclude_affixes' in params
+        required_params = 'include_affixes' in params and 'exclude_affixes' in params
+        # total_affix_count 是可选参数，如果存在应该是整数
+        if 'total_affix_count' in params:
+            return required_params and isinstance(params['total_affix_count'], int)
+        return required_params
     elif step_type == 'place_item':
         return True  # 放置物品不需要特殊参数
     elif step_type == 'backpack_position':

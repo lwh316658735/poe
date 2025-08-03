@@ -1605,7 +1605,7 @@ class TaskEditor:
         
         dialog = tk.Toplevel(self.edit_window)
         dialog.title(title)
-        size = "650x600"
+        size = "650x670"
         dialog.geometry(size)
         dialog.transient(self.edit_window)
         dialog.grab_set()
@@ -1740,6 +1740,32 @@ class TaskEditor:
             if existing_exclude:
                 exclude_text.insert(tk.END, '\n'.join(existing_exclude))
         
+        # 词缀数量总和设置框架
+        affix_count_frame = ttk.LabelFrame(main_frame, text="词缀数量总和限制", padding="10")
+        affix_count_frame.grid(row=2, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        # 前缀和后缀数量总和设置
+        count_desc_frame = ttk.Frame(affix_count_frame)
+        count_desc_frame.pack(fill=tk.X, pady=(0, 5))
+        
+        ttk.Label(count_desc_frame, text="前缀和后缀数量总和:", font=('Microsoft YaHei', 9)).pack(side=tk.LEFT)
+        
+        # 数量输入框
+        count_input_frame = ttk.Frame(affix_count_frame)
+        count_input_frame.pack(fill=tk.X)
+        
+        total_affix_count_var = tk.IntVar(value=0)  # 默认值为0
+        count_spinbox = ttk.Spinbox(count_input_frame, from_=0, to=20, width=8, textvariable=total_affix_count_var)
+        count_spinbox.pack(side=tk.LEFT, padx=(0, 10))
+        
+        ttk.Label(count_input_frame, text="个 (0表示不限制数量，大于0时必须精确等于此值)", 
+                 font=('Microsoft YaHei', 8), foreground='gray').pack(side=tk.LEFT)
+        
+        # 填入现有的词缀数量总和设置
+        if is_edit_mode:
+            existing_total_count = current_params.get('total_affix_count', 0)
+            total_affix_count_var.set(existing_total_count)
+        
         # 符合条件时停止循环设置
         stop_frame = ttk.LabelFrame(main_frame, text="🔄 循环控制设置 [NEW]", padding="10")
         stop_frame.grid(row=4, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
@@ -1769,9 +1795,10 @@ class TaskEditor:
             or_affixes = [line.strip() for line in or_lines if line.strip()]
             exclude_affixes = [line.strip() for line in exclude_lines if line.strip()]
             
-            # 获取停止循环设置和OR满足数量
+            # 获取停止循环设置、OR满足数量和词缀数量总和
             stop_on_match = stop_on_match_var.get()
             or_min_count = or_min_count_var.get()
+            total_affix_count = total_affix_count_var.get()
             
             # 使用新的IncludeAffixesParams结构
             include_affixes_params = {
@@ -1783,14 +1810,16 @@ class TaskEditor:
             total_include_count = len(and_affixes) + len(or_affixes)
             stop_text = "停止" if stop_on_match else "继续"
             or_desc = f"OR:{len(or_affixes)}" if or_min_count == 1 else f"OR:{len(or_affixes)}需{or_min_count}个"
-            description = f'洗物品 (AND:{len(and_affixes)} {or_desc} 排除:{len(exclude_affixes)} 符合时:{stop_text})'
+            count_desc = f"总数:{total_affix_count}" if total_affix_count > 0 else "总数:不限"
+            description = f'洗物品 (AND:{len(and_affixes)} {or_desc} 排除:{len(exclude_affixes)} {count_desc} 符合时:{stop_text})'
             
             if is_edit_mode:
                 result[0] = {
                     'params': {
                         'include_affixes': include_affixes_params,
                         'exclude_affixes': exclude_affixes,
-                        'stop_on_match': stop_on_match
+                        'stop_on_match': stop_on_match,
+                        'total_affix_count': total_affix_count
                     },
                     'description': description
                 }
@@ -1801,7 +1830,8 @@ class TaskEditor:
                     'params': {
                         'include_affixes': include_affixes_params,
                         'exclude_affixes': exclude_affixes,
-                        'stop_on_match': stop_on_match
+                        'stop_on_match': stop_on_match,
+                        'total_affix_count': total_affix_count
                     },
                     'description': description
                 }

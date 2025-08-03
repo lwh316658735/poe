@@ -50,6 +50,9 @@ class DataParser:
                     # 如果是地图类别，调用专门的地图解析函数
                     if '地图' in line or 'Map' in line:
                         data = self.parse_map_data(clipboard_data)
+                    # 如果是可堆叠通货，调用专门的通货解析函数
+                    elif '可堆叠通货' in line:
+                        data = self.parse_currency_data(clipboard_data)
                     # 如果是装备类别，调用专门的装备解析函数
                     elif ('物品类别:' in line and any(equip_type in line for equip_type in [
                                  '爪', '匕首', '法杖', '单手剑', '细剑', '单手斧', '单手锤', '短杖', '符文匕首',
@@ -507,6 +510,74 @@ class DataParser:
             
         except Exception as e:
             print(f"[地图解析] 解析失败: {str(e)}")
+            return None
+
+    def parse_currency_data(self, clipboard_data):
+        """解析可堆叠通货数据"""
+        try:
+            lines = clipboard_data.strip().split('\n')
+            
+            # 初始化通货信息
+            currency_info = {
+                'category': None,
+                'rarity': None,
+                'name': None,
+                'stack_count': None,
+                'max_stack': None,
+                'description': None
+            }
+            
+            for i, line in enumerate(lines):
+                line = line.strip()
+                if not line or line == '--------':
+                    continue
+                
+                # 第一行是物品类别
+                if i == 0:
+                    currency_info['category'] = line
+                    continue
+                
+                # 第二行是稀有度
+                if '稀 有 度:' in line or line in ['通货', '普通', '魔法', '稀有', '传奇']:
+                    if '稀 有 度:' in line:
+                        currency_info['rarity'] = line.split(':', 1)[1].strip()
+                    else:
+                        currency_info['rarity'] = line
+                    continue
+                
+                # 获取通货名称（稀有度后的第一个非空行）
+                if currency_info['rarity'] and not currency_info['name']:
+                    if line and '堆叠数量:' not in line and 'Shift' not in line and '右键' not in line:
+                        currency_info['name'] = line
+                        continue
+                
+                # 解析堆叠数量
+                if '堆叠数量:' in line:
+                    # 格式：堆叠数量: 4,394 / 20
+                    stack_info = line.split(':', 1)[1].strip()
+                    if '/' in stack_info:
+                        current, maximum = stack_info.split('/')
+                        # 移除逗号并转换为整数
+                        currency_info['stack_count'] = int(current.strip().replace(',', ''))
+                        currency_info['max_stack'] = int(maximum.strip().replace(',', ''))
+                    continue
+                
+                # 保存物品描述（功能说明）
+                if currency_info['name'] and not currency_info['description']:
+                    if '右键' not in line and 'Shift' not in line and line:
+                        currency_info['description'] = line
+                        continue
+            
+            if self.log_enabled:
+                print(f"[通货解析] 通货名称: {currency_info['name']}")
+                print(f"[通货解析] 堆叠数量: {currency_info['stack_count']}/{currency_info['max_stack']}")
+                print(f"[通货解析] 描述: {currency_info['description']}")
+            
+            return currency_info
+            
+        except Exception as e:
+            if self.log_enabled:
+                print(f"[通货解析] 解析失败: {str(e)}")
             return None
 
     def compare_with_reforge_criteria(self, data, include_affixes, exclude_affixes, total_affix_count=0):

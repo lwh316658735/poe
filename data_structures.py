@@ -196,6 +196,28 @@ class ItemInfo:
     links: Optional[int] = None              # 连接数
     durability: Optional[int] = None         # 耐久度
     
+    # 伤害相关属性
+    physical_damage: Optional[str] = None    # 物理伤害范围 (如: "27-50")
+    elemental_damage: Optional[str] = None   # 元素伤害范围 (如: "37-71")
+    fire_damage: Optional[str] = None        # 火焰伤害范围
+    cold_damage: Optional[str] = None        # 冰霜伤害范围
+    lightning_damage: Optional[str] = None   # 闪电伤害范围
+    chaos_damage: Optional[str] = None       # 混沌伤害范围
+    
+    # 武器属性
+    attack_speed: Optional[float] = None     # 每秒攻击次数
+    critical_chance: Optional[float] = None  # 攻击暴击率
+    weapon_range: Optional[int] = None       # 武器范围
+    
+    # 防御属性
+    armor: Optional[int] = None              # 护甲值
+    evasion: Optional[int] = None            # 闪避值
+    energy_shield: Optional[int] = None      # 能量护盾值
+    block_chance: Optional[int] = None       # 格挡几率
+    
+    # 其他装备属性
+    weapon_type: Optional[str] = None        # 武器类型
+    
     # 通货专有属性（当category为通货时使用）
     stack_size: Optional[int] = None         # 堆叠数量
     

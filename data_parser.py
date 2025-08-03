@@ -41,29 +41,267 @@ class DataParser:
                     # 如果是地图类别，调用专门的地图解析函数
                     if '地图' in line or 'Map' in line:
                         data = self.parse_map_data(clipboard_data)
-                    if data and reforge_criteria:
-                        # 进行词缀对比
-                        include_affixes = reforge_criteria.get('include_affixes', [])
-                        exclude_affixes = reforge_criteria.get('exclude_affixes', [])
-                        comparison_result = self.compare_with_reforge_criteria(data, include_affixes, exclude_affixes)              
-                        # 打印对比结果
-                        self.print_comparison_result(comparison_result)                 
-                        # 为了兼容现有代码，转换为字典格式并添加对比结果
-                        if hasattr(data, '__dict__'):
-                            # 如果是ItemInfo对象，转换为字典
-                            data_dict = data.__dict__.copy()
-                        else:
-                            # 如果已经是字典，直接使用
-                            data_dict = data.copy()
-                        data_dict['comparison_result'] = comparison_result
-                        return data_dict
+                    # 如果是装备类别，调用专门的装备解析函数
+                    elif ('物品类别:' in line and any(equip_type in line for equip_type in [
+                                 '爪', '匕首', '法杖', '单手剑', '细剑', '单手斧', '单手锤', '短杖', '符文匕首',
+                                 '弓', '长杖', '双手剑', '双手斧', '双手锤', '战杖', '鱼竿', '箭袋', '盾',
+                                 '手套', '鞋子', '胸甲', '头部', '项链', '戒指', '腰带', '饰品',
+                                 '药剂', '生命药剂', '魔力药剂', '复合药剂', '功能药剂', '酊剂',
+                                 '珠宝', '深渊珠宝', '星团珠宝', '永恒珠宝'])) or line in [
+                                 '爪', '匕首', '法杖', '单手剑', '细剑', '单手斧', '单手锤', '短杖', '符文匕首',
+                                 '弓', '长杖', '双手剑', '双手斧', '双手锤', '战杖', '鱼竿', '箭袋', '盾',
+                                 '手套', '鞋子', '胸甲', '头部', '项链', '戒指', '腰带', '饰品',
+                                 '药剂', '生命药剂', '魔力药剂', '复合药剂', '功能药剂', '酊剂',
+                                 '珠宝', '深渊珠宝', '星团珠宝', '永恒珠宝']:
+                        data = self.parse_equipment_data(clipboard_data)
                     if data:
+                        if reforge_criteria:
+                            # 进行词缀对比
+                            include_affixes = reforge_criteria.get('include_affixes', [])
+                            exclude_affixes = reforge_criteria.get('exclude_affixes', [])
+                            comparison_result = self.compare_with_reforge_criteria(data, include_affixes, exclude_affixes)              
+                            # 打印对比结果
+                            self.print_comparison_result(comparison_result)                 
+                            # 为了兼容现有代码，转换为字典格式并添加对比结果
+                            if hasattr(data, '__dict__'):
+                                # 如果是ItemInfo对象，转换为字典
+                                data_dict = data.__dict__.copy()
+                            else:
+                                # 如果已经是字典，直接使用
+                                data_dict = data.copy()
+                            data_dict['comparison_result'] = comparison_result
+                            return data_dict
+                        else:
                             return data                  
                     break
             return item_info
             
         except Exception as e:
             print(f"[物品解析] 解析失败: {str(e)}")
+            return None
+    
+    def parse_equipment_data(self, clipboard_data):
+        """解析装备数据，提取装备具体信息"""
+        if not clipboard_data:
+            return None
+        
+        try:
+            lines = clipboard_data.strip().split('\n')
+            item_info = create_item_info(category='装备')
+            
+            in_prefix = False
+            in_suffix = False
+            current_affix = None
+            
+            for i, line in enumerate(lines):
+                line = line.strip()
+                if not line:
+                    continue
+                
+                # 处理分隔符
+                if line == '--------':
+                    if current_affix and (in_prefix or in_suffix):
+                        if in_prefix:
+                            item_info.prefixes.append(current_affix)
+                        else:
+                            item_info.suffixes.append(current_affix)
+                        in_prefix = False
+                        in_suffix = False
+                        current_affix = None
+                    continue
+                
+                # 物品类别 (第一行)
+                if i == 0:
+                    item_info.category = line
+                
+                # 稀有度
+                elif '稀 有 度:' in line or 'Rarity:' in line:
+                    item_info.rarity = line.split(':')[1].strip()
+                
+                # 物品名称和基底类型需要跳过分隔符
+                elif (item_info.rarity and not item_info.name and line and 
+                      not line.startswith('-') and not line.startswith('{') and 
+                      line not in ['爪', '匕首', '法杖', '单手剑', '细剑', '单手斧', '单手锤', '短杖', '符文匕首', 
+                                  '弓', '长杖', '双手剑', '双手斧', '双手锤', '战杖', '鱼竿', '箭袋']):
+                    item_info.name = line
+                
+                # 基底类型 (物品名称后的第一行)
+                elif (item_info.name and not item_info.base_name and line and 
+                      not line.startswith('-') and not line.startswith('{') and
+                      line not in ['爪', '匕首', '法杖', '单手剑', '细剑', '单手斧', '单手锤', '短杖', '符文匕首', 
+                                  '弓', '长杖', '双手剑', '双手斧', '双手锤', '战杖', '鱼竿', '箭袋']):
+                    item_info.base_name = line
+                
+                # 武器类型标识
+                elif line in ['爪', '匕首', '法杖', '单手剑', '细剑', '单手斧', '单手锤', '短杖', '符文匕首', 
+                             '弓', '长杖', '双手剑', '双手斧', '双手锤', '战杖', '鱼竿', '箭袋']:
+                    item_info.weapon_type = line
+                
+                # 品质
+                elif '品质:' in line or 'Quality:' in line:
+                    quality_text = line.split(':')[1].strip()
+                    if '+' in quality_text and '%' in quality_text:
+                        numbers = re.findall(r'\d+', quality_text)
+                        if numbers:
+                            item_info.quality = int(numbers[0])
+                
+                # 物理伤害
+                elif '物理伤害:' in line or 'Physical Damage:' in line:
+                    damage_text = line.split(':')[1].strip()
+                    item_info.physical_damage = damage_text
+                
+                # 元素伤害
+                elif '火焰，冰霜，闪电伤害:' in line or 'Elemental Damage:' in line:
+                    damage_text = line.split(':')[1].strip()
+                    item_info.elemental_damage = damage_text
+                
+                # 攻击暴击率
+                elif '攻击暴击率:' in line or 'Critical Strike Chance:' in line:
+                    crit_text = line.split(':')[1].strip()
+                    if '%' in crit_text:
+                        numbers = re.findall(r'\d+\.?\d*', crit_text)
+                        if numbers:
+                            item_info.critical_chance = float(numbers[0])
+                
+                # 每秒攻击次数
+                elif '每秒攻击次数:' in line or 'Attacks per Second:' in line:
+                    speed_text = line.split(':')[1].strip()
+                    numbers = re.findall(r'\d+\.?\d*', speed_text)
+                    if numbers:
+                        item_info.attack_speed = float(numbers[0])
+                
+                # 护甲值
+                elif '护甲:' in line or 'Armour:' in line:
+                    armor_text = line.split(':')[1].strip()
+                    numbers = re.findall(r'\d+', armor_text)
+                    if numbers:
+                        item_info.armor = int(numbers[0])
+                
+                # 闪避值
+                elif '闪避值:' in line or 'Evasion Rating:' in line:
+                    evasion_text = line.split(':')[1].strip()
+                    numbers = re.findall(r'\d+', evasion_text)
+                    if numbers:
+                        item_info.evasion = int(numbers[0])
+                
+                # 能量护盾
+                elif '能量护盾:' in line or 'Energy Shield:' in line:
+                    es_text = line.split(':')[1].strip()
+                    numbers = re.findall(r'\d+', es_text)
+                    if numbers:
+                        item_info.energy_shield = int(numbers[0])
+                
+                # 格挡几率
+                elif '格挡几率:' in line or 'Chance to Block:' in line:
+                    block_text = line.split(':')[1].strip()
+                    if '%' in block_text:
+                        numbers = re.findall(r'\d+', block_text)
+                        if numbers:
+                            item_info.block_chance = int(numbers[0])
+                
+                # 插槽配置
+                elif '插槽:' in line or 'Sockets:' in line:
+                    sockets_text = line.split(':')[1].strip()
+                    item_info.sockets = sockets_text
+                
+                # 物品等级
+                elif '物品等级:' in line or 'Item Level:' in line:
+                    level_text = line.split(':')[1].strip()
+                    numbers = re.findall(r'\d+', level_text)
+                    if numbers:
+                        item_info.item_level = int(numbers[0])
+                
+                # 需求等级
+                elif '等级:' in line and '需求:' in lines[max(0, i-1)]:
+                    level_text = line.split(':')[1].strip()
+                    numbers = re.findall(r'\d+', level_text)
+                    if numbers:
+                        if 'requirements' not in item_info.requirements:
+                            item_info.requirements = {}
+                        item_info.requirements['level'] = int(numbers[0])
+                
+                # 基底属性 (implicit)
+                elif '{ 基底属性' in line or '{ Implicit' in line:
+                    if current_affix and (in_prefix or in_suffix):
+                        if in_prefix:
+                            item_info.prefixes.append(current_affix)
+                        elif in_suffix:
+                            item_info.suffixes.append(current_affix)
+                    in_prefix = False
+                    in_suffix = False
+                    current_affix = {'name': '基底属性', 'effects': []}
+                
+                # 前缀属性
+                elif '{ 前缀属性' in line or '{ Prefix' in line:
+                    if current_affix and (in_prefix or in_suffix):
+                        if in_prefix:
+                            item_info.prefixes.append(current_affix)
+                        elif in_suffix:
+                            item_info.suffixes.append(current_affix)
+                    
+                    in_prefix = True
+                    in_suffix = False
+                    if '"' in line:
+                        prefix_name = line.split('"')[1]
+                        if '等阶：' in line:
+                            tier = line.split('等阶：')[1].split(')')[0]
+                            current_affix = {'name': prefix_name, 'tier': tier, 'effects': []}
+                        else:
+                            current_affix = {'name': prefix_name, 'effects': []}
+                
+                # 后缀属性
+                elif '{ 后缀属性' in line or '{ Suffix' in line:
+                    if current_affix and (in_prefix or in_suffix):
+                        if in_prefix:
+                            item_info.prefixes.append(current_affix)
+                        elif in_suffix:
+                            item_info.suffixes.append(current_affix)
+                    
+                    in_prefix = False
+                    in_suffix = True
+                    if '"' in line:
+                        suffix_name = line.split('"')[1]
+                        if '等阶：' in line:
+                            tier = line.split('等阶：')[1].split(')')[0]
+                            current_affix = {'name': suffix_name, 'tier': tier, 'effects': []}
+                        else:
+                            current_affix = {'name': suffix_name, 'effects': []}
+                
+                # 附魔属性
+                elif '(enchant)' in line:
+                    enchant_text = line.replace('(enchant)', '').strip()
+                    item_info.enchants.append(enchant_text)
+                
+                # 内在属性 (implicit)
+                elif '(implicit)' in line:
+                    implicit_text = line.replace('(implicit)', '').strip()
+                    if current_affix and current_affix.get('name') == '基底属性':
+                        current_affix['effects'].append(implicit_text)
+                    else:
+                        item_info.implicits.append(implicit_text)
+                
+                # 词缀效果
+                elif (in_prefix or in_suffix) and current_affix and not line.startswith('{') and not line.startswith('（'):
+                    if not line.endswith('(implicit)') and not line.endswith('(enchant)'):
+                        current_affix['effects'].append(line)
+            
+            # 处理最后一个词缀
+            if current_affix:
+                if current_affix.get('name') == '基底属性':
+                    # 基底属性的效果已经添加到 implicits 中
+                    pass
+                elif in_prefix:
+                    item_info.prefixes.append(current_affix)
+                elif in_suffix:
+                    item_info.suffixes.append(current_affix)
+            
+            # 打印解析结果
+            self.print_equipment_parsing_result(item_info)
+            
+            return item_info.__dict__
+            
+        except Exception as e:
+            print(f"[装备解析] 解析失败: {str(e)}")
             return None
     
     def parse_map_data(self, clipboard_data):
@@ -677,3 +915,84 @@ class DataParser:
         match_status = "符合条件 ✓" if overall_match else "不符合条件 ✗"
         print(f"[词缀对比] 总体匹配结果: {match_status}")
         print(f"[词缀对比] ================================================")
+
+    def print_equipment_parsing_result(self, item_info):
+        """打印装备解析结果"""
+        print(f"\n[装备解析] ==================== 装备解析结果 ====================")
+        print(f"[装备解析] 物品类别: {item_info.category}")
+        print(f"[装备解析] 稀有度: {item_info.rarity}")
+        print(f"[装备解析] 物品名称: {item_info.name}")
+        print(f"[装备解析] 基底类型: {item_info.base_name}")
+        print(f"[装备解析] 武器类型: {item_info.weapon_type}")
+        print(f"[装备解析] 物品等级: {item_info.item_level}")
+        print(f"[装备解析] 品质: {item_info.quality}%")
+        
+        # 伤害信息
+        if item_info.physical_damage:
+            print(f"[装备解析] 物理伤害: {item_info.physical_damage}")
+        if item_info.elemental_damage:
+            print(f"[装备解析] 元素伤害: {item_info.elemental_damage}")
+        if item_info.fire_damage:
+            print(f"[装备解析] 火焰伤害: {item_info.fire_damage}")
+        if item_info.cold_damage:
+            print(f"[装备解析] 冰霜伤害: {item_info.cold_damage}")
+        if item_info.lightning_damage:
+            print(f"[装备解析] 闪电伤害: {item_info.lightning_damage}")
+        if item_info.chaos_damage:
+            print(f"[装备解析] 混沌伤害: {item_info.chaos_damage}")
+        
+        # 武器属性
+        if item_info.attack_speed:
+            print(f"[装备解析] 每秒攻击次数: {item_info.attack_speed}")
+        if item_info.critical_chance:
+            print(f"[装备解析] 攻击暴击率: {item_info.critical_chance}%")
+        if item_info.weapon_range:
+            print(f"[装备解析] 武器范围: {item_info.weapon_range}")
+        
+        # 防御属性
+        if item_info.armor:
+            print(f"[装备解析] 护甲值: {item_info.armor}")
+        if item_info.evasion:
+            print(f"[装备解析] 闪避值: {item_info.evasion}")
+        if item_info.energy_shield:
+            print(f"[装备解析] 能量护盾: {item_info.energy_shield}")
+        if item_info.block_chance:
+            print(f"[装备解析] 格挡几率: {item_info.block_chance}%")
+        
+        # 其他属性
+        if item_info.sockets:
+            print(f"[装备解析] 插槽配置: {item_info.sockets}")
+        if item_info.requirements:
+            print(f"[装备解析] 需求: {item_info.requirements}")
+        
+        # 内在属性
+        if item_info.implicits:
+            print(f"[装备解析] 内在属性 ({len(item_info.implicits)}个):")
+            for i, implicit in enumerate(item_info.implicits, 1):
+                print(f"[装备解析]   {i}. {implicit}")
+        
+        # 附魔属性
+        if item_info.enchants:
+            print(f"[装备解析] 附魔属性 ({len(item_info.enchants)}个):")
+            for i, enchant in enumerate(item_info.enchants, 1):
+                print(f"[装备解析]   {i}. {enchant}")
+        
+        # 前缀属性
+        if item_info.prefixes:
+            print(f"[装备解析] 前缀属性 ({len(item_info.prefixes)}个):")
+            for i, prefix in enumerate(item_info.prefixes, 1):
+                tier_info = f" (等阶: {prefix.get('tier')})" if prefix.get('tier') else ""
+                print(f"[装备解析]   {i}. {prefix['name']}{tier_info}")
+                for j, effect in enumerate(prefix.get('effects', []), 1):
+                    print(f"[装备解析]      {j}) {effect}")
+        
+        # 后缀属性
+        if item_info.suffixes:
+            print(f"[装备解析] 后缀属性 ({len(item_info.suffixes)}个):")
+            for i, suffix in enumerate(item_info.suffixes, 1):
+                tier_info = f" (等阶: {suffix.get('tier')})" if suffix.get('tier') else ""
+                print(f"[装备解析]   {i}. {suffix['name']}{tier_info}")
+                for j, effect in enumerate(suffix.get('effects', []), 1):
+                    print(f"[装备解析]      {j}) {effect}")
+        
+        print(f"[装备解析] ================================================")

@@ -257,20 +257,42 @@ class TaskManager:
     def save_inventory_config(self):
         """保存背包配置"""
         try:
+            # 验证当前配置数据的有效性
+            if not self.inventory_config or not isinstance(self.inventory_config, dict):
+                self.log_warning("背包配置数据无效，跳过保存")
+                return False
+            
+            # 验证必需的字段
+            required_fields = ['cell_size', 'width', 'height']
+            for field in required_fields:
+                if field not in self.inventory_config:
+                    self.log_warning(f"背包配置缺少必需字段 {field}，跳过保存")
+                    return False
+                
+                # 验证数值有效性
+                value = self.inventory_config[field]
+                if not isinstance(value, (int, float)) or value <= 0:
+                    self.log_warning(f"背包配置字段 {field} 的值无效 ({value})，跳过保存")
+                    return False
+            
             file_path = self.get_inventory_config_file_path()
             
             # 加载现有数据
             data = {}
             if os.path.exists(file_path):
-                with open(file_path, 'r', encoding='utf-8') as f:
-                    data = json.load(f)
+                try:
+                    with open(file_path, 'r', encoding='utf-8') as f:
+                        data = json.load(f)
+                except json.JSONDecodeError:
+                    self.log_warning("配置文件损坏，将重新创建")
+                    data = {}
             
             # 获取当前分辨率
             width, height = self.window_manager.get_poe_resolution()
             current_resolution = f"{width}x{height}" if width and height else "default"
             
             # 更新当前分辨率的数据
-            data[current_resolution] = self.inventory_config
+            data[current_resolution] = self.inventory_config.copy()  # 使用副本避免引用问题
             
             # 保存到文件
             with open(file_path, 'w', encoding='utf-8') as f:
@@ -307,16 +329,16 @@ class TaskManager:
                                 if key not in loaded_config:
                                     loaded_config[key] = default_value
                             self.inventory_config = loaded_config
-                            # 重新保存补充后的配置
-                            self.save_inventory_config()
+                            # 只在用户明确操作时才保存，避免自动覆盖
+                            self.log_info("背包配置不完整，已补充默认值（需手动保存）")
                     else:
-                        # 当前分辨率没有配置，使用默认配置并保存
+                        # 当前分辨率没有配置，使用默认配置（不自动保存）
                         self.inventory_config = {'cell_size': 30, 'width': 12, 'height': 5}
-                        self.save_inventory_config()
+                        self.log_info(f"分辨率 {current_resolution} 没有配置，使用默认值（需手动保存）")
             else:
-                # 文件不存在，创建默认配置文件
+                # 文件不存在，使用默认配置（不自动保存）
                 self.inventory_config = {'cell_size': 30, 'width': 12, 'height': 5}
-                self.save_inventory_config()
+                self.log_info("配置文件不存在，使用默认配置（需手动保存）")
             
             self.log_info(f"背包配置已加载 ({current_resolution})")
             return True

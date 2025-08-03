@@ -782,10 +782,20 @@ class MouseKeyboardSimulator:
     def save_inventory_config(self):
         """保存背包配置"""
         try:
-            # 从UI获取配置值
-            cell_size = int(self.ui.inventory_cell_size_var.get())
-            width = int(self.ui.inventory_width_var.get())
-            height = int(self.ui.inventory_height_var.get())
+            # 从UI获取配置值并进行安全检查
+            cell_size_str = self.ui.inventory_cell_size_var.get().strip()
+            width_str = self.ui.inventory_width_var.get().strip()
+            height_str = self.ui.inventory_height_var.get().strip()
+            
+            # 检查是否为空值
+            if not cell_size_str or not width_str or not height_str:
+                messagebox.showerror("错误", "所有配置项都不能为空")
+                return
+            
+            # 转换为数字
+            cell_size = int(cell_size_str)
+            width = int(width_str)
+            height = int(height_str)
             
             # 验证配置值的合理性
             if cell_size < 20 or cell_size > 100:
@@ -807,16 +817,19 @@ class MouseKeyboardSimulator:
                 'height': height
             }
             
+            self.update_status(f"准备保存背包配置: {cell_size}px, {width}x{height}")
+            
             # 保存到文件
             if self.task_manager.save_inventory_config():
                 messagebox.showinfo("成功", "背包配置已保存")
             else:
-                messagebox.showerror("错误", "保存背包配置失败")
+                messagebox.showerror("错误", "保存背包配置失败，请检查日志")
                 
-        except ValueError:
-            messagebox.showerror("错误", "请输入有效的数字")
+        except ValueError as e:
+            messagebox.showerror("错误", f"请输入有效的数字: {str(e)}")
         except Exception as e:
             messagebox.showerror("错误", f"保存背包配置失败: {str(e)}")
+            self.update_status(f"保存背包配置出错: {str(e)}")
     
     def load_inventory_config(self):
         """加载背包配置"""

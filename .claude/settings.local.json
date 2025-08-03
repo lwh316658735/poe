@@ -5,7 +5,9 @@
       "Bash(python:*)",
       "Bash(copy main.py main_original.py)",
       "Bash(cp:*)",
-      "Bash(timeout:*)"
+      "Bash(timeout:*)",
+      "Bash(del test_equipment_parsing.py)",
+      "Bash(rm:*)"
     ],
     "deny": []
   }

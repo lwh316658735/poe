@@ -580,6 +580,74 @@ class DataParser:
                 print(f"[通货解析] 解析失败: {str(e)}")
             return None
 
+    def compare_with_multi_condition_criteria(self, data, multi_condition_params):
+        """对比解析结果与多条件组洗物品条件"""
+        if not data:
+            return {"status": "no_map_data", "message": "没有地图数据"}
+        
+        condition_groups = multi_condition_params.get('condition_groups', [])
+        if not condition_groups:
+            return {"status": "no_conditions", "message": "没有条件组"}
+        
+        # 收集所有词缀名称（前缀+后缀）
+        all_affixes = []
+        for prefix in data.get('prefixes', []):
+            all_affixes.append(prefix['name'])
+        for suffix in data.get('suffixes', []):
+            all_affixes.append(suffix['name'])
+        
+        result = {
+            "status": "success",
+            "map_affixes": all_affixes,
+            "group_results": [],
+            "overall_match": False
+        }
+        
+        # 检查每个条件组
+        group_match_results = []
+        for i, group in enumerate(condition_groups):
+            group_name = group.get('name', f'条件组{i+1}')
+            
+            # 构建包含词缀参数
+            group_include_affixes = {
+                'and_affixes': group.get('and_affixes', []),
+                'or_affixes': group.get('or_affixes', []),
+                'or_min_count': group.get('or_min_count', 1)
+            }
+            
+            # 使用现有的单条件组检查逻辑
+            group_result = self.compare_with_reforge_criteria(
+                data,
+                group_include_affixes,
+                group.get('exclude_affixes', []),
+                group.get('total_affix_count', 0)
+            )
+            
+            # 记录条件组结果
+            group_info = {
+                "group_name": group_name,
+                "group_index": i,
+                "match": group_result["overall_match"],
+                "include_results": group_result["include_results"],
+                "exclude_results": group_result["exclude_results"],
+                "affix_count_check": group_result.get("total_affix_count_check", {})
+            }
+            
+            result["group_results"].append(group_info)
+            group_match_results.append(group_result["overall_match"])
+        
+        # 条件组之间是OR关系：任何一个条件组满足即可
+        result["overall_match"] = any(group_match_results)
+        
+        # 输出调试信息
+        matched_groups = [group['group_name'] for group in result["group_results"] if group['match']]
+        if matched_groups:
+            print(f"匹配的条件组: {', '.join(matched_groups)}")
+        else:
+            print("没有匹配的条件组")
+        
+        return result
+
     def compare_with_reforge_criteria(self, data, include_affixes, exclude_affixes, total_affix_count=0):
         """对比解析结果与洗物品的包含/排除词缀条件"""
         if not data:

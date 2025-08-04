@@ -167,7 +167,7 @@ class UIComponents:
         
         # 设置美化的列标题和宽度
         self.task_tree.heading('ID', text='🆔 ID', anchor='center')
-        self.task_tree.heading('按键', text='⌨️ 按键', anchor='center')
+        self.task_tree.heading('按键', text='⌨ 按键', anchor='center')
         self.task_tree.heading('间隔', text='⏱️ 间隔(ms)', anchor='center')
         self.task_tree.heading('激活', text='✅ 激活', anchor='center')
         self.task_tree.heading('状态', text='📊 状态', anchor='center')
@@ -269,10 +269,10 @@ class UIComponents:
         self.reforge_task_tree = ttk.Treeview(list_frame, columns=columns, show='headings', height=16)
         
         # 设置美化的列标题和宽度
-        self.reforge_task_tree.heading('任务名称', text='📋 任务名称', anchor='w')
-        self.reforge_task_tree.heading('循环次数', text='🔄 循环次数', anchor='center')
-        self.reforge_task_tree.heading('间隔', text='⏱️ 间隔(秒)', anchor='center')
-        self.reforge_task_tree.heading('状态', text='📊 状态', anchor='center')
+        self.reforge_task_tree.heading('任务名称', text='任务名称', anchor='w')
+        self.reforge_task_tree.heading('循环次数', text='循环次数', anchor='center')
+        self.reforge_task_tree.heading('间隔', text='间隔(秒)', anchor='center')
+        self.reforge_task_tree.heading('状态', text='状态', anchor='center')
         
         # 优化列宽度分配，增加总宽度利用率
         self.reforge_task_tree.column('任务名称', width=280, minwidth=200)

@@ -1087,14 +1087,22 @@ class TaskManager:
                         # 解析物品数据，传入洗物品的词缀条件进行对比
                         include_affixes = params.get('include_affixes', [])
                         
-                        # 检查是否为新的IncludeAffixesParams格式
-                        if isinstance(include_affixes, dict) and ('and_affixes' in include_affixes or 'or_affixes' in include_affixes):
-                            # 新格式：已经是IncludeAffixesParams结构
+                        # 检查是否为多条件组格式
+                        if isinstance(include_affixes, dict) and 'condition_groups' in include_affixes:
+                            # 多条件组格式：使用新的多条件组比较逻辑
+                            self.log_info(f"   → 使用多条件组模式")
+                            item_info = self.data_parser.parse_item_data(clipboard_data)
+                            if item_info:
+                                comparison_result = self.data_parser.compare_with_multi_condition_criteria(item_info, include_affixes)
+                                item_info['comparison_result'] = comparison_result
+                        elif isinstance(include_affixes, dict) and ('and_affixes' in include_affixes or 'or_affixes' in include_affixes):
+                            # 单条件组新格式：已经是IncludeAffixesParams结构
                             reforge_criteria = {
                                 'include_affixes': include_affixes,
                                 'exclude_affixes': params.get('exclude_affixes', []),
                                 'total_affix_count': params.get('total_affix_count', 0)
                             }
+                            item_info = self.data_parser.parse_item_data(clipboard_data, reforge_criteria)
                         else:
                             # 旧格式：保持原有逻辑
                             reforge_criteria = {
@@ -1102,15 +1110,22 @@ class TaskManager:
                                 'exclude_affixes': params.get('exclude_affixes', []),
                                 'total_affix_count': params.get('total_affix_count', 0)
                             }
-                        item_info = self.data_parser.parse_item_data(clipboard_data, reforge_criteria)
+                            item_info = self.data_parser.parse_item_data(clipboard_data, reforge_criteria)
                         
                         # 检查对比结果
                         if item_info and 'comparison_result' in item_info:
                             comparison_result = item_info['comparison_result']
                             if comparison_result.get('overall_match', False):
-                                include_count = len(comparison_result.get('include_results', []))
-                                exclude_count = len(comparison_result.get('exclude_results', []))
-                                self.log_info(f"   ✓ 地图符合洗练条件！(包含:{include_count}个 排除:{exclude_count}个)")
+                                # 检查是否为多条件组结果
+                                if 'group_results' in comparison_result:
+                                    # 多条件组结果
+                                    matched_groups = [group['group_name'] for group in comparison_result['group_results'] if group['match']]
+                                    self.log_info(f"   ✓ 地图符合洗练条件！匹配条件组: {', '.join(matched_groups)}")
+                                else:
+                                    # 单条件组结果
+                                    include_count = len(comparison_result.get('include_results', []))
+                                    exclude_count = len(comparison_result.get('exclude_results', []))
+                                    self.log_info(f"   ✓ 地图符合洗练条件！(包含:{include_count}个 排除:{exclude_count}个)")
                                 
                                 # 检查是否需要停止循环
                                 stop_on_match = params.get('stop_on_match', True)  # 默认停止
@@ -1131,10 +1146,20 @@ class TaskManager:
                                     self.log_info(f"   → 符合条件，但设置为继续执行")
                                     return False  # 继续执行
                             else:
-                                include_met = comparison_result.get('meet_include_criteria', True)
-                                exclude_met = comparison_result.get('meet_exclude_criteria', True)
-                                status_msg = f"包含条件:{'✓' if include_met else '✗'} 排除条件:{'✓' if exclude_met else '✗'}"
-                                self.log_info(f"   → 地图不符合条件 ({status_msg})")
+                                # 检查是否为多条件组结果
+                                if 'group_results' in comparison_result:
+                                    # 多条件组结果：显示各组匹配情况
+                                    group_status = []
+                                    for group in comparison_result['group_results']:
+                                        status = '✓' if group['match'] else '✗'
+                                        group_status.append(f"{group['group_name']}:{status}")
+                                    self.log_info(f"   → 地图不符合条件 ({' | '.join(group_status)})")
+                                else:
+                                    # 单条件组结果
+                                    include_met = comparison_result.get('meet_include_criteria', True)
+                                    exclude_met = comparison_result.get('meet_exclude_criteria', True)
+                                    status_msg = f"包含条件:{'✓' if include_met else '✗'} 排除条件:{'✓' if exclude_met else '✗'}"
+                                    self.log_info(f"   → 地图不符合条件 ({status_msg})")
 
                         else:
                             self.log_warning(f"   ⚠ 未获得有效的物品解析结果")

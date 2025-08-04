@@ -98,7 +98,7 @@ class TaskEditor:
         title_label.grid(row=0, column=0, columnspan=2, pady=(0, 25))
         
         # 基本设置框架
-        basic_frame = ttk.LabelFrame(main_frame, text="📝 基本设置", padding="15")
+        basic_frame = ttk.LabelFrame(main_frame, text="基本设置", padding="15")
         basic_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 15))
         basic_frame.grid_columnconfigure(1, weight=1)
         
@@ -1601,14 +1601,14 @@ class TaskEditor:
         
         return False
     
-    def create_reforge_dialog(self, current_params=None):
-        """创建统一的洗物品对话框，支持添加和编辑"""
+    def create_multi_condition_dialog(self, current_params=None):
+        """创建多条件组洗物品对话框"""
         is_edit_mode = current_params is not None
         title = "编辑洗物品设置" if is_edit_mode else "洗物品设置"
         
         dialog = tk.Toplevel(self.edit_window)
         dialog.title(title)
-        size = "650x670"
+        size = "800x800"
         dialog.geometry(size)
         dialog.transient(self.edit_window)
         dialog.grab_set()
@@ -1616,213 +1616,372 @@ class TaskEditor:
         
         # 居中显示
         dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 325
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 400
         y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 350
         dialog.geometry(f"{size}+{x}+{y}")
         
-        # 主框架 - 使用padding
-        main_frame = ttk.Frame(dialog, padding="20")
+        # 主框架
+        main_frame = ttk.Frame(dialog, padding="10")
         main_frame.pack(fill=tk.BOTH, expand=True)
-        
-        # 配置主框架的网格权重
         main_frame.grid_columnconfigure(0, weight=1)
+        main_frame.grid_rowconfigure(1, weight=1)
         
-        # 标题 - 简洁设计
+        # 标题
         title_label = ttk.Label(main_frame, text="洗物品设置", font=("Microsoft YaHei", 12, "bold"))
-        title_label.grid(row=0, column=0, pady=(0, 20))
+        title_label.grid(row=0, column=0, pady=(0, 10))
         
-        # 包含词缀框架 - 支持AND/OR逻辑
-        include_frame = ttk.LabelFrame(main_frame, text="包含词缀设置", padding="10")
-        include_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
-        include_frame.grid_columnconfigure(0, weight=1)
-        include_frame.grid_columnconfigure(1, weight=1)
-        include_frame.grid_rowconfigure(1, weight=1)  # 文本框行（AND和OR都在row=1）
+        # 创建Notebook（标签页）
+        notebook = ttk.Notebook(main_frame)
+        notebook.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
         
-        # AND词缀框架
-        and_label = ttk.Label(include_frame, text="AND词缀 (所有必须满足, 一行一个)", font=('Microsoft YaHei', 9))
-        and_label.grid(row=0, column=0, sticky=(tk.W,), padx=(0, 5))
+        # 存储条件组数据
+        condition_groups = []
         
-        and_text_frame = ttk.Frame(include_frame)
-        and_text_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), padx=(0, 5))
-        and_text_frame.grid_columnconfigure(0, weight=1)
-        and_text_frame.grid_rowconfigure(0, weight=1)
-        
-        and_text = tk.Text(and_text_frame, width=30, height=6, font=("Consolas", 10), wrap=tk.NONE)
-        and_v_scrollbar = ttk.Scrollbar(and_text_frame, orient=tk.VERTICAL, command=and_text.yview)
-        and_h_scrollbar = ttk.Scrollbar(and_text_frame, orient=tk.HORIZONTAL, command=and_text.xview)
-        and_text.configure(yscrollcommand=and_v_scrollbar.set, xscrollcommand=and_h_scrollbar.set)
-        
-        and_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
-        and_v_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
-        and_h_scrollbar.grid(row=1, column=0, sticky=(tk.W, tk.E))
-        
-        # OR词缀框架 - 标签和数量设置在同一行
-        or_header_frame = ttk.Frame(include_frame)
-        or_header_frame.grid(row=0, column=1, sticky=(tk.W, tk.E), padx=(5, 0))
-        
-        or_label = ttk.Label(or_header_frame, text="OR词缀 (一行一个)", font=('Microsoft YaHei', 9))
-        or_label.pack(side=tk.LEFT)
-        
-        # OR词缀满足数量设置 - 右对齐
-        or_count_frame = ttk.Frame(or_header_frame)
-        or_count_frame.pack(side=tk.RIGHT)
-        
-        ttk.Label(or_count_frame, text="需满足:", font=('Microsoft YaHei', 8)).pack(side=tk.LEFT)
-        or_min_count_var = tk.IntVar(value=1)  # 默认满足1个即可
-        or_count_spinbox = ttk.Spinbox(or_count_frame, from_=1, to=20, width=5, textvariable=or_min_count_var)
-        or_count_spinbox.pack(side=tk.LEFT, padx=(2, 2))
-        ttk.Label(or_count_frame, text="个", font=('Microsoft YaHei', 8)).pack(side=tk.LEFT)
-        
-        or_text_frame = ttk.Frame(include_frame)
-        or_text_frame.grid(row=1, column=1, sticky=(tk.W, tk.E), padx=(5, 0))
-        or_text_frame.grid_columnconfigure(0, weight=1)
-        or_text_frame.grid_rowconfigure(0, weight=1)
-        
-        or_text = tk.Text(or_text_frame, width=30, height=6, font=("Consolas", 10), wrap=tk.NONE)
-        or_v_scrollbar = ttk.Scrollbar(or_text_frame, orient=tk.VERTICAL, command=or_text.yview)
-        or_h_scrollbar = ttk.Scrollbar(or_text_frame, orient=tk.HORIZONTAL, command=or_text.xview)
-        or_text.configure(yscrollcommand=or_v_scrollbar.set, xscrollcommand=or_h_scrollbar.set)
-        
-        or_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
-        or_v_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
-        or_h_scrollbar.grid(row=1, column=0, sticky=(tk.W, tk.E))
-        
-        # 格式说明
-        format_label = ttk.Label(include_frame, text="格式: 词缀名 操作符 数值 (例: 更多通货 >= 170, 物品数量 >= 120, 物品稀有度 >= 80)", 
-                                font=('Microsoft YaHei', 8), foreground='gray')
-        format_label.grid(row=2, column=0, columnspan=2, sticky=(tk.W,), pady=(5, 0))
-        
-        # 填入现有的包含词缀或默认值
-        if is_edit_mode:
-            existing_include = current_params.get('include_affixes', [])
-            if isinstance(existing_include, dict):
-                # 新格式：IncludeAffixesParams结构
-                and_affixes = existing_include.get('and_affixes', [])
-                or_affixes = existing_include.get('or_affixes', [])
-                or_min_count = existing_include.get('or_min_count', 1)
-                if and_affixes:
-                    and_text.insert(tk.END, '\n'.join(and_affixes))
-                if or_affixes:
-                    or_text.insert(tk.END, '\n'.join(or_affixes))
-                # 设置OR满足数量
-                or_min_count_var.set(or_min_count)
-            elif isinstance(existing_include, list):
-                # 旧格式：简单列表，全部放入AND框
-                if existing_include:
-                    and_text.insert(tk.END, '\n'.join(existing_include))
+        # 初始化条件组数据
+        if is_edit_mode and isinstance(current_params.get('include_affixes'), dict) and 'condition_groups' in current_params['include_affixes']:
+            # 新格式：MultiConditionParams
+            existing_groups = current_params['include_affixes']['condition_groups']
+            for group in existing_groups:
+                condition_groups.append({
+                    'name': group.get('name', f'条件组{len(condition_groups)+1}'),
+                    'and_affixes': group.get('and_affixes', []),
+                    'or_affixes': group.get('or_affixes', []),
+                    'or_min_count': group.get('or_min_count', 1),
+                    'exclude_affixes': group.get('exclude_affixes', []),
+                    'total_affix_count': group.get('total_affix_count', 0)
+                })
         else:
-            and_text.insert(tk.END, "")
+            # 默认创建一个条件组
+            condition_groups.append({
+                'name': '条件组1',
+                'and_affixes': [],
+                'or_affixes': [],
+                'or_min_count': 1,
+                'exclude_affixes': [],
+                'total_affix_count': 0
+            })
         
-        # 排除词缀框架
-        exclude_frame = ttk.LabelFrame(main_frame, text="排除词缀 (一行一个)", padding="10")
-        exclude_frame.grid(row=3, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
-        exclude_frame.grid_columnconfigure(0, weight=1)
-        exclude_frame.grid_rowconfigure(0, weight=1)
+        # 创建条件组标签页
+        tab_widgets = []
         
-        # 排除词缀文本框 - 禁用自动换行，使用水平滚动
-        exclude_text_frame = ttk.Frame(exclude_frame)
-        exclude_text_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
-        exclude_text_frame.grid_columnconfigure(0, weight=1)
-        exclude_text_frame.grid_rowconfigure(0, weight=1)
+        def create_condition_tab(group_data, group_index):
+            """创建单个条件组标签页"""
+            tab_frame = ttk.Frame(notebook)
+            notebook.add(tab_frame, text=group_data['name'])
+            
+            # 配置tab_frame的网格权重
+            tab_frame.grid_columnconfigure(0, weight=1)
+            tab_frame.grid_rowconfigure(0, weight=1)
+            
+            # 滚动框架
+            canvas = tk.Canvas(tab_frame, highlightthickness=0)
+            scrollbar = ttk.Scrollbar(tab_frame, orient="vertical", command=canvas.yview)
+            scrollable_frame = ttk.Frame(canvas)
+            
+            scrollable_frame.bind(
+                "<Configure>",
+                lambda e: canvas.configure(scrollregion=canvas.bbox("all"))
+            )
+            
+            canvas_window = canvas.create_window((0, 0), window=scrollable_frame, anchor="nw")
+            canvas.configure(yscrollcommand=scrollbar.set)
+            
+            # 响应式宽度调整
+            def configure_scroll_region(event):
+                canvas.configure(scrollregion=canvas.bbox("all"))
+                # 调整内容框架宽度以匹配画布宽度
+                canvas_width = event.width
+                canvas.itemconfig(canvas_window, width=canvas_width)
+            
+            canvas.bind('<Configure>', configure_scroll_region)
+            
+            # 鼠标滚轮支持
+            def on_mousewheel(event):
+                canvas.yview_scroll(int(-1*(event.delta/120)), "units")
+            
+            canvas.bind("<MouseWheel>", on_mousewheel)
+            
+            # 使用grid布局而非pack
+            canvas.grid(row=0, column=0, sticky="nsew")
+            scrollbar.grid(row=0, column=1, sticky="ns")
+            
+            # 主内容框架
+            content_frame = ttk.Frame(scrollable_frame, padding="10")
+            content_frame.pack(fill=tk.BOTH, expand=True)
+            content_frame.grid_columnconfigure(0, weight=1)
+            
+            # 条件组名称设置
+            name_frame = ttk.LabelFrame(content_frame, text="条件组名称", padding="10")
+            name_frame.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+            
+            name_var = tk.StringVar(value=group_data['name'])
+            name_entry = ttk.Entry(name_frame, textvariable=name_var, width=30)
+            name_entry.pack()
+            
+            # 包含词缀框架
+            include_frame = ttk.LabelFrame(content_frame, text="包含词缀设置", padding="10")
+            include_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+            include_frame.grid_columnconfigure(0, weight=1)
+            include_frame.grid_columnconfigure(1, weight=1)
+            include_frame.grid_rowconfigure(1, weight=1)
+            
+            # AND词缀
+            and_label = ttk.Label(include_frame, text="AND词缀 (所有必须满足, 一行一个)", font=('Microsoft YaHei', 9))
+            and_label.grid(row=0, column=0, sticky=(tk.W,), padx=(0, 5))
+            
+            and_text_frame = ttk.Frame(include_frame)
+            and_text_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), padx=(0, 5))
+            and_text_frame.grid_columnconfigure(0, weight=1)
+            and_text_frame.grid_rowconfigure(0, weight=1)
+            
+            and_text = tk.Text(and_text_frame, width=30, height=6, font=("Consolas", 10), wrap=tk.NONE)
+            and_v_scrollbar = ttk.Scrollbar(and_text_frame, orient=tk.VERTICAL, command=and_text.yview)
+            and_h_scrollbar = ttk.Scrollbar(and_text_frame, orient=tk.HORIZONTAL, command=and_text.xview)
+            and_text.configure(yscrollcommand=and_v_scrollbar.set, xscrollcommand=and_h_scrollbar.set)
+            
+            and_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+            and_v_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+            and_h_scrollbar.grid(row=1, column=0, sticky=(tk.W, tk.E))
+            
+            if group_data['and_affixes']:
+                and_text.insert(tk.END, '\n'.join(group_data['and_affixes']))
+            
+            # OR词缀
+            or_header_frame = ttk.Frame(include_frame)
+            or_header_frame.grid(row=0, column=1, sticky=(tk.W, tk.E), padx=(5, 0))
+            
+            or_label = ttk.Label(or_header_frame, text="OR词缀 (一行一个)", font=('Microsoft YaHei', 9))
+            or_label.pack(side=tk.LEFT)
+            
+            or_count_frame = ttk.Frame(or_header_frame)
+            or_count_frame.pack(side=tk.RIGHT)
+            
+            ttk.Label(or_count_frame, text="需满足:", font=('Microsoft YaHei', 8)).pack(side=tk.LEFT)
+            or_min_count_var = tk.IntVar(value=group_data['or_min_count'])
+            or_count_spinbox = ttk.Spinbox(or_count_frame, from_=1, to=20, width=5, textvariable=or_min_count_var)
+            or_count_spinbox.pack(side=tk.LEFT, padx=(2, 2))
+            ttk.Label(or_count_frame, text="个", font=('Microsoft YaHei', 8)).pack(side=tk.LEFT)
+            
+            or_text_frame = ttk.Frame(include_frame)
+            or_text_frame.grid(row=1, column=1, sticky=(tk.W, tk.E), padx=(5, 0))
+            or_text_frame.grid_columnconfigure(0, weight=1)
+            or_text_frame.grid_rowconfigure(0, weight=1)
+            
+            or_text = tk.Text(or_text_frame, width=30, height=6, font=("Consolas", 10), wrap=tk.NONE)
+            or_v_scrollbar = ttk.Scrollbar(or_text_frame, orient=tk.VERTICAL, command=or_text.yview)
+            or_h_scrollbar = ttk.Scrollbar(or_text_frame, orient=tk.HORIZONTAL, command=or_text.xview)
+            or_text.configure(yscrollcommand=or_v_scrollbar.set, xscrollcommand=or_h_scrollbar.set)
+            
+            or_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+            or_v_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+            or_h_scrollbar.grid(row=1, column=0, sticky=(tk.W, tk.E))
+            
+            if group_data['or_affixes']:
+                or_text.insert(tk.END, '\n'.join(group_data['or_affixes']))
+            
+            # 格式说明
+            format_label = ttk.Label(include_frame, text="格式: 词缀名 操作符 数值 (例: 更多通货 >= 170, 物品数量 >= 120, 物品稀有度 >= 80)", 
+                                    font=('Microsoft YaHei', 8), foreground='gray')
+            format_label.grid(row=2, column=0, columnspan=2, sticky=(tk.W,), pady=(5, 0))
+            
+            # 排除词缀框架
+            exclude_frame = ttk.LabelFrame(content_frame, text="排除词缀 (一行一个)", padding="10")
+            exclude_frame.grid(row=2, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+            exclude_frame.grid_columnconfigure(0, weight=1)
+            exclude_frame.grid_rowconfigure(0, weight=1)
+            
+            exclude_text_frame = ttk.Frame(exclude_frame)
+            exclude_text_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+            exclude_text_frame.grid_columnconfigure(0, weight=1)
+            exclude_text_frame.grid_rowconfigure(0, weight=1)
+            
+            exclude_text = tk.Text(exclude_text_frame, height=4, width=60, font=("Consolas", 10), wrap=tk.NONE)
+            exclude_v_scrollbar = ttk.Scrollbar(exclude_text_frame, orient=tk.VERTICAL, command=exclude_text.yview)
+            exclude_h_scrollbar = ttk.Scrollbar(exclude_text_frame, orient=tk.HORIZONTAL, command=exclude_text.xview)
+            exclude_text.configure(yscrollcommand=exclude_v_scrollbar.set, xscrollcommand=exclude_h_scrollbar.set)
+            
+            exclude_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+            exclude_v_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+            exclude_h_scrollbar.grid(row=1, column=0, sticky=(tk.W, tk.E))
+            
+            if group_data['exclude_affixes']:
+                exclude_text.insert(tk.END, '\n'.join(group_data['exclude_affixes']))
+            
+            # 词缀数量总和设置框架
+            affix_count_frame = ttk.LabelFrame(content_frame, text="词缀数量总和限制", padding="10")
+            affix_count_frame.grid(row=3, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+            
+            count_desc_frame = ttk.Frame(affix_count_frame)
+            count_desc_frame.pack(fill=tk.X, pady=(0, 5))
+            
+            ttk.Label(count_desc_frame, text="前缀和后缀数量总和:", font=('Microsoft YaHei', 9)).pack(side=tk.LEFT)
+            
+            count_input_frame = ttk.Frame(affix_count_frame)
+            count_input_frame.pack(fill=tk.X)
+            
+            total_affix_count_var = tk.IntVar(value=group_data['total_affix_count'])
+            count_spinbox = ttk.Spinbox(count_input_frame, from_=0, to=20, width=8, textvariable=total_affix_count_var)
+            count_spinbox.pack(side=tk.LEFT, padx=(0, 10))
+            
+            ttk.Label(count_input_frame, text="个 (0表示不限制数量，大于0时必须精确等于此值)", 
+                     font=('Microsoft YaHei', 8), foreground='gray').pack(side=tk.LEFT)
+            
+            return {
+                'frame': tab_frame,
+                'name_var': name_var,
+                'and_text': and_text,
+                'or_text': or_text,
+                'or_min_count_var': or_min_count_var,
+                'exclude_text': exclude_text,
+                'total_affix_count_var': total_affix_count_var
+            }
         
-        exclude_text = tk.Text(exclude_text_frame, height=5, width=60, font=("Consolas", 10), 
-                             wrap=tk.NONE)  # 禁用自动换行
+        # 创建初始标签页
+        for i, group in enumerate(condition_groups):
+            tab_widget = create_condition_tab(group, i)
+            
+            # 绑定名称变化事件来更新标签页标题
+            def create_name_updater(tab_index, widget):
+                def update_tab_name(event=None):
+                    new_name = widget['name_var'].get().strip()
+                    if new_name:
+                        notebook.tab(tab_index, text=new_name)
+                return update_tab_name
+            
+            tab_widget['name_var'].trace('w', lambda *args, idx=i, w=tab_widget: create_name_updater(idx, w)())
+            tab_widgets.append(tab_widget)
         
-        # 添加垂直和水平滚动条
-        exclude_v_scrollbar = ttk.Scrollbar(exclude_text_frame, orient=tk.VERTICAL, command=exclude_text.yview)
-        exclude_h_scrollbar = ttk.Scrollbar(exclude_text_frame, orient=tk.HORIZONTAL, command=exclude_text.xview)
-        exclude_text.configure(yscrollcommand=exclude_v_scrollbar.set, xscrollcommand=exclude_h_scrollbar.set)
+        # 标签页管理按钮框架
+        tab_control_frame = ttk.Frame(main_frame)
+        tab_control_frame.grid(row=2, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
         
-        exclude_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
-        exclude_v_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
-        exclude_h_scrollbar.grid(row=1, column=0, sticky=(tk.W, tk.E))
+        def add_condition_group():
+            """添加新的条件组"""
+            new_group = {
+                'name': f'条件组{len(condition_groups)+1}',
+                'and_affixes': [],
+                'or_affixes': [],
+                'or_min_count': 1,
+                'exclude_affixes': [],
+                'total_affix_count': 0
+            }
+            condition_groups.append(new_group)
+            tab_widget = create_condition_tab(new_group, len(tab_widgets))
+            
+            # 绑定名称变化事件来更新标签页标题
+            def update_tab_name(event=None):
+                current_tab_index = len(tab_widgets)
+                new_name = tab_widget['name_var'].get().strip()
+                if new_name:
+                    notebook.tab(current_tab_index, text=new_name)
+            
+            tab_widget['name_var'].trace('w', lambda *args: update_tab_name())
+            tab_widgets.append(tab_widget)
+            # 选中新添加的标签页
+            notebook.select(len(tab_widgets) - 1)
         
-        # 填入现有的排除词缀
+        def remove_condition_group():
+            """删除当前选中的条件组"""
+            if len(condition_groups) <= 1:
+                return  # 至少保留一个条件组
+            
+            current_tab = notebook.index(notebook.select())
+            
+            # 删除标签页
+            notebook.forget(current_tab)
+            
+            # 删除数据
+            condition_groups.pop(current_tab)
+            tab_widgets.pop(current_tab)
+        
+        ttk.Button(tab_control_frame, text="添加条件组", command=add_condition_group).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(tab_control_frame, text="删除当前组", command=remove_condition_group).pack(side=tk.LEFT)
+        ttk.Label(tab_control_frame, text="各条件组之间为OR关系（满足任一组即可）", 
+                 font=('Microsoft YaHei', 9), foreground='blue').pack(side=tk.LEFT, padx=(20, 0))
+        
+        # 全局设置框架
+        global_frame = ttk.LabelFrame(main_frame, text="全局设置", padding="10")
+        global_frame.grid(row=3, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        stop_on_match_var = tk.BooleanVar(value=True)
         if is_edit_mode:
-            existing_exclude = current_params.get('exclude_affixes', [])
-            if existing_exclude:
-                exclude_text.insert(tk.END, '\n'.join(existing_exclude))
-        
-        # 词缀数量总和设置框架
-        affix_count_frame = ttk.LabelFrame(main_frame, text="词缀数量总和限制", padding="10")
-        affix_count_frame.grid(row=2, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
-        
-        # 前缀和后缀数量总和设置
-        count_desc_frame = ttk.Frame(affix_count_frame)
-        count_desc_frame.pack(fill=tk.X, pady=(0, 5))
-        
-        ttk.Label(count_desc_frame, text="前缀和后缀数量总和:", font=('Microsoft YaHei', 9)).pack(side=tk.LEFT)
-        
-        # 数量输入框
-        count_input_frame = ttk.Frame(affix_count_frame)
-        count_input_frame.pack(fill=tk.X)
-        
-        total_affix_count_var = tk.IntVar(value=0)  # 默认值为0
-        count_spinbox = ttk.Spinbox(count_input_frame, from_=0, to=20, width=8, textvariable=total_affix_count_var)
-        count_spinbox.pack(side=tk.LEFT, padx=(0, 10))
-        
-        ttk.Label(count_input_frame, text="个 (0表示不限制数量，大于0时必须精确等于此值)", 
-                 font=('Microsoft YaHei', 8), foreground='gray').pack(side=tk.LEFT)
-        
-        # 填入现有的词缀数量总和设置
-        if is_edit_mode:
-            existing_total_count = current_params.get('total_affix_count', 0)
-            total_affix_count_var.set(existing_total_count)
-        
-        # 符合条件时停止循环设置
-        stop_frame = ttk.LabelFrame(main_frame, text="🔄 循环控制设置 [NEW]", padding="10")
-        stop_frame.grid(row=4, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
-        
-        stop_on_match_var = tk.BooleanVar()
-        # 设置默认值为True（停止）
-        stop_on_match_var.set(True)
-        if is_edit_mode:
-            # 从现有参数中读取设置，默认为True
             stop_on_match_var.set(current_params.get('stop_on_match', True))
         
         stop_checkbox = ttk.Checkbutton(
-            stop_frame, 
+            global_frame, 
             text="符合条件时停止循环（如在镶嵌循环中则停止循环，否则停止整个任务）", 
             variable=stop_on_match_var
         )
-        stop_checkbox.grid(row=0, column=0, sticky=(tk.W,))
+        stop_checkbox.pack(anchor=tk.W)
         
         result = [None]
         
         def confirm():
-            and_lines = and_text.get("1.0", tk.END).strip().split('\n')
-            or_lines = or_text.get("1.0", tk.END).strip().split('\n')
-            exclude_lines = exclude_text.get("1.0", tk.END).strip().split('\n')
+            """确认并收集所有条件组数据"""
+            collected_groups = []
             
-            and_affixes = [line.strip() for line in and_lines if line.strip()]
-            or_affixes = [line.strip() for line in or_lines if line.strip()]
-            exclude_affixes = [line.strip() for line in exclude_lines if line.strip()]
+            for i, tab_widget in enumerate(tab_widgets):
+                # 获取条件组名称
+                name = tab_widget['name_var'].get().strip()
+                if not name:
+                    name = f'条件组{i+1}'
+                
+                # 获取AND词缀
+                and_lines = tab_widget['and_text'].get("1.0", tk.END).strip().split('\n')
+                and_affixes = [line.strip() for line in and_lines if line.strip()]
+                
+                # 获取OR词缀
+                or_lines = tab_widget['or_text'].get("1.0", tk.END).strip().split('\n')
+                or_affixes = [line.strip() for line in or_lines if line.strip()]
+                or_min_count = tab_widget['or_min_count_var'].get()
+                
+                # 获取排除词缀
+                exclude_lines = tab_widget['exclude_text'].get("1.0", tk.END).strip().split('\n')
+                exclude_affixes = [line.strip() for line in exclude_lines if line.strip()]
+                
+                # 获取词缀数量总和
+                total_affix_count = tab_widget['total_affix_count_var'].get()
+                
+                # 检查条件组是否有内容
+                if and_affixes or or_affixes:
+                    collected_groups.append({
+                        'name': name,
+                        'and_affixes': and_affixes,
+                        'or_affixes': or_affixes,
+                        'or_min_count': or_min_count,
+                        'exclude_affixes': exclude_affixes,
+                        'total_affix_count': total_affix_count
+                    })
             
-            # 获取停止循环设置、OR满足数量和词缀数量总和
-            stop_on_match = stop_on_match_var.get()
-            or_min_count = or_min_count_var.get()
-            total_affix_count = total_affix_count_var.get()
+            if not collected_groups:
+                return  # 没有有效的条件组
             
-            # 使用新的IncludeAffixesParams结构
-            include_affixes_params = {
-                'and_affixes': and_affixes,
-                'or_affixes': or_affixes,
-                'or_min_count': or_min_count
+            # 生成描述
+            group_descriptions = []
+            for group in collected_groups:
+                and_count = len(group['and_affixes'])
+                or_count = len(group['or_affixes'])
+                exclude_count = len(group['exclude_affixes'])
+                
+                or_desc = f"OR:{or_count}" if group['or_min_count'] == 1 else f"OR:{or_count}需{group['or_min_count']}个"
+                count_desc = f"总数:{group['total_affix_count']}" if group['total_affix_count'] > 0 else "总数:不限"
+                
+                group_desc = f"{group['name']}(AND:{and_count} {or_desc} 排除:{exclude_count} {count_desc})"
+                group_descriptions.append(group_desc)
+            
+            stop_text = "停止" if stop_on_match_var.get() else "继续"
+            description = f'洗物品[多组] ({" OR ".join(group_descriptions)} 符合时:{stop_text})'
+            
+            # 创建MultiConditionParams结构
+            multi_condition_params = {
+                'condition_groups': collected_groups
             }
-            
-            total_include_count = len(and_affixes) + len(or_affixes)
-            stop_text = "停止" if stop_on_match else "继续"
-            or_desc = f"OR:{len(or_affixes)}" if or_min_count == 1 else f"OR:{len(or_affixes)}需{or_min_count}个"
-            count_desc = f"总数:{total_affix_count}" if total_affix_count > 0 else "总数:不限"
-            description = f'洗物品 (AND:{len(and_affixes)} {or_desc} 排除:{len(exclude_affixes)} {count_desc} 符合时:{stop_text})'
             
             if is_edit_mode:
                 result[0] = {
                     'params': {
-                        'include_affixes': include_affixes_params,
-                        'exclude_affixes': exclude_affixes,
-                        'stop_on_match': stop_on_match,
-                        'total_affix_count': total_affix_count
+                        'include_affixes': multi_condition_params,
+                        'stop_on_match': stop_on_match_var.get()
                     },
                     'description': description
                 }
@@ -1831,18 +1990,16 @@ class TaskEditor:
                     'step': self.step_counter,
                     'type': 'reforge_item',
                     'params': {
-                        'include_affixes': include_affixes_params,
-                        'exclude_affixes': exclude_affixes,
-                        'stop_on_match': stop_on_match,
-                        'total_affix_count': total_affix_count
+                        'include_affixes': multi_condition_params,
+                        'stop_on_match': stop_on_match_var.get()
                     },
                     'description': description
                 }
             dialog.destroy()
         
-        # 按钮框架 - 居中显示
+        # 按钮框架
         button_frame = ttk.Frame(main_frame)
-        button_frame.grid(row=5, column=0, pady=(10, 0))
+        button_frame.grid(row=4, column=0, pady=(10, 0))
         
         confirm_btn = ttk.Button(button_frame, text="确定 (Ctrl+Enter)", command=confirm, width=15)
         cancel_btn = ttk.Button(button_frame, text="取消 (Esc)", command=dialog.destroy, width=15)
@@ -1850,24 +2007,16 @@ class TaskEditor:
         confirm_btn.pack(side=tk.LEFT, padx=(0, 10))
         cancel_btn.pack(side=tk.LEFT)
         
-        # 绑定快捷键 - 使用Ctrl+Enter确定，避免与文本换行冲突
+        # 绑定快捷键
         dialog.bind('<Control-Return>', lambda e: confirm())
         dialog.bind('<Escape>', lambda e: dialog.destroy())
         
-        # 阻止Text组件的Enter键事件传播到dialog
-        def on_text_return(event):
-            # 允许在Text组件中正常换行，阻止事件传播
-            return None
-        
-        and_text.bind('<Return>', on_text_return)
-        or_text.bind('<Return>', on_text_return)
-        exclude_text.bind('<Return>', on_text_return)
-        
-        # 设置焦点到第一个文本框
-        and_text.focus()
-        
         dialog.wait_window()
         return result[0]
+
+    def create_reforge_dialog(self, current_params=None):
+        """创建洗物品对话框，直接使用多条件组模式"""
+        return self.create_multi_condition_dialog(current_params)
     
     def truncate_text(self, text, max_length=30):
         """截断过长的文本并添加省略号"""
@@ -1925,8 +2074,12 @@ class TaskEditor:
                 include_affixes = params.get('include_affixes', [])
                 exclude_count = len(params.get('exclude_affixes', []))
                 
-                if isinstance(include_affixes, dict):
-                    # 新格式：IncludeAffixesParams结构
+                if isinstance(include_affixes, dict) and 'condition_groups' in include_affixes:
+                    # 多条件组格式
+                    group_count = len(include_affixes.get('condition_groups', []))
+                    params_str = f"多条件组({group_count}组)"
+                elif isinstance(include_affixes, dict):
+                    # 单条件组新格式：IncludeAffixesParams结构
                     and_count = len(include_affixes.get('and_affixes', []))
                     or_count = len(include_affixes.get('or_affixes', []))
                     params_str = f"AND:{and_count} OR:{or_count} 排除:{exclude_count}"
@@ -2723,7 +2876,7 @@ class TaskEditor:
             
             if step_index is not None:
                 # 添加编辑菜单项
-                context_menu.add_command(label="📝 编辑步骤", 
+                context_menu.add_command(label="✏ 编辑步骤", 
                                        command=lambda: self.edit_execution_step(None))
                 context_menu.add_separator()
                 
@@ -2748,11 +2901,11 @@ class TaskEditor:
                 insert_menu.add_command(label="物品检测", 
                                       command=lambda: self.insert_step_at_position(step_index, "item_detection"))
                 
-                context_menu.add_cascade(label="➕ 在此前插入步骤", menu=insert_menu)
+                context_menu.add_cascade(label="+ 在此前插入步骤", menu=insert_menu)
                 
                 # 添加删除菜单项  
                 context_menu.add_separator()
-                context_menu.add_command(label="🗑️ 删除步骤", 
+                context_menu.add_command(label="× 删除步骤", 
                                        command=lambda: self.delete_step_at_position(step_index))
         else:
             # 在空白处点击，显示添加菜单
@@ -2962,7 +3115,7 @@ class TaskEditor:
         desc_label.pack(anchor=tk.W, pady=5)
         
         # 执行逻辑
-        logic_frame = tk.LabelFrame(dialog, text="🔄 执行逻辑", 
+        logic_frame = tk.LabelFrame(dialog, text="执行逻辑", 
                                    font=("Microsoft YaHei", 10, "bold"),
                                    bg="#f0f0f0", padx=20, pady=10)
         logic_frame.pack(fill=tk.X, padx=20, pady=(0, 15))

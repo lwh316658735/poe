@@ -83,6 +83,7 @@ class IncludeAffixesParams:
     """包含词缀参数结构"""
     and_affixes: List[str] = None  # AND逻辑：所有词缀都必须满足
     or_affixes: List[str] = None   # OR逻辑：只需满足其中一个词缀
+    or_min_count: int = 1  # OR词缀最少满足数量
     
     def __post_init__(self):
         """初始化后处理"""
@@ -93,11 +94,49 @@ class IncludeAffixesParams:
 
 
 @dataclass
+class ConditionGroup:
+    """条件组：一个红框内的条件"""
+    name: str  # 条件组名称
+    and_affixes: List[str] = None  # AND逻辑：所有词缀都必须满足
+    or_affixes: List[str] = None   # OR逻辑：只需满足其中一个词缀
+    or_min_count: int = 1  # OR词缀最少满足数量
+    exclude_affixes: List[str] = None  # 排除词缀列表
+    total_affix_count: int = 0  # 前缀和后缀数量总和限制，0表示不限制
+    
+    def __post_init__(self):
+        """初始化后处理"""
+        if self.and_affixes is None:
+            self.and_affixes = []
+        if self.or_affixes is None:
+            self.or_affixes = []
+        if self.exclude_affixes is None:
+            self.exclude_affixes = []
+
+
+@dataclass
+class MultiConditionParams:
+    """多条件组参数：支持多个红框条件组"""
+    condition_groups: List[ConditionGroup] = None  # 条件组列表，组之间是OR关系
+    
+    def __post_init__(self):
+        if self.condition_groups is None:
+            self.condition_groups = []
+
+
+@dataclass
 class ReforgeItemParams:
     """洗物品参数"""
-    include_affixes: IncludeAffixesParams  # 包含词缀配置
-    exclude_affixes: List[str]  # 排除词缀列表
-    total_affix_count: int = 0  # 前缀和后缀数量总和限制，0表示不限制
+    include_affixes: Union[IncludeAffixesParams, MultiConditionParams] = None  # 包含词缀配置，支持新旧格式
+    exclude_affixes: List[str] = None  # 排除词缀列表（兼容旧版本）
+    total_affix_count: int = 0  # 前缀和后缀数量总和限制，0表示不限制（兼容旧版本）
+    stop_on_match: bool = True  # 符合条件时是否停止
+    
+    def __post_init__(self):
+        """初始化后处理"""
+        if self.include_affixes is None:
+            self.include_affixes = IncludeAffixesParams()
+        if self.exclude_affixes is None:
+            self.exclude_affixes = []
 
 
 @dataclass  

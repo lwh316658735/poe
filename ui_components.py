@@ -53,7 +53,6 @@ class UIComponents:
         self.create_automation_tab()
         self.create_reforge_tab()
         self.create_settings_tab()
-        self.create_debug_tab()
         
         # 创建状态栏
         self.create_status_bar()
@@ -537,35 +536,6 @@ class UIComponents:
         settings_frame.columnconfigure(0, weight=1)
         settings_frame.rowconfigure(2, weight=1)
     
-    def create_debug_tab(self):
-        """创建调试工具Tab页"""
-        debug_frame = ttk.Frame(self.notebook, padding="10")
-        self.notebook.add(debug_frame, text="调试工具")
-        
-        # 进程调试工具
-        process_frame = ttk.LabelFrame(debug_frame, text="进程调试工具", padding="10")
-        process_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
-        
-        ttk.Button(process_frame, text="打印所有进程", command=self.callbacks['print_all_processes']).grid(row=0, column=0, padx=5)
-        ttk.Button(process_frame, text="查找POE进程", command=self.callbacks['debug_find_poe']).grid(row=0, column=1, padx=5)
-        
-        # 调试信息显示区域
-        info_frame = ttk.LabelFrame(debug_frame, text="调试信息", padding="10")
-        info_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
-        
-        # 创建文本框显示调试信息
-        self.debug_text = tk.Text(info_frame, width=80, height=15, wrap=tk.WORD)
-        debug_scrollbar = ttk.Scrollbar(info_frame, orient=tk.VERTICAL, command=self.debug_text.yview)
-        self.debug_text.configure(yscrollcommand=debug_scrollbar.set)
-        
-        self.debug_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
-        debug_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
-        
-        info_frame.columnconfigure(0, weight=1)
-        info_frame.rowconfigure(0, weight=1)
-        
-        debug_frame.columnconfigure(0, weight=1)
-        debug_frame.rowconfigure(1, weight=1)
     
     def create_status_bar(self):
         """创建状态栏"""

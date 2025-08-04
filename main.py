@@ -95,8 +95,6 @@ class MouseKeyboardSimulator:
             'delete_selected_reforge_task': self.delete_selected_reforge_task,
             'stop_current_task': self.stop_current_task,
             'item_tree_double_click': self.item_tree_double_click,
-            'print_all_processes': self.print_all_processes,
-            'debug_find_poe': self.debug_find_poe,
             'update_status': self.update_status,
             'edit_reforge_task_double_click': self.edit_reforge_task_double_click,
             'save_inventory_config': self.save_inventory_config,
@@ -1223,17 +1221,6 @@ class MouseKeyboardSimulator:
                 self.task_manager.save_app_settings()
         except Exception as e:
             self.update_status(f"取消{hotkey_type}快捷键失败: {str(e)}")
-    
-    # =========================== 调试功能 ===========================
-    
-    def print_all_processes(self):
-        """打印所有进程信息"""
-        self.window_manager.print_all_processes(self.ui.debug_text)
-        self.update_status("已打印所有进程信息")
-    
-    def debug_find_poe(self):
-        """调试查找POE进程"""
-        self.window_manager.debug_find_poe(self.ui.debug_text)
     
     # =========================== 程序退出处理 ===========================
     

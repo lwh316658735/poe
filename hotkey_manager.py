@@ -13,6 +13,7 @@ class HotkeyManager:
     def __init__(self, app_instance):
         self.app = app_instance
         self.registered_hotkeys = {}  # 存储已注册的快捷键
+        self.emergency_stop_registered = False  # ESC紧急停止键是否已注册
         
         # 快捷键映射表
         self.hotkey_configs = {
@@ -191,6 +192,14 @@ class HotkeyManager:
         """取消所有快捷键注册"""
         for hotkey_type in list(self.registered_hotkeys.keys()):
             self.unregister_hotkey(hotkey_type)
+        
+        # 取消ESC紧急停止键
+        if self.emergency_stop_registered:
+            try:
+                keyboard.unhook_key('esc')
+                self.emergency_stop_registered = False
+            except Exception as e:
+                print(f"取消ESC紧急停止键失败: {e}")
     
     def load_hotkeys_from_config(self):
         """从配置文件加载快捷键设置"""
@@ -212,6 +221,57 @@ class HotkeyManager:
         except Exception as e:
             print(f"加载快捷键配置失败: {e}")
     
+    def register_emergency_stop(self):
+        """注册ESC紧急停止键"""
+        try:
+            if self.emergency_stop_registered:
+                return True
+                
+            def emergency_stop_callback():
+                """ESC紧急停止回调函数"""
+                try:
+                    print(f"[调试] ESC键被按下，开始紧急停止...")
+                    
+                    # 停止所有运行中的洗练任务
+                    stopped_count = 0
+                    print(f"[调试] 检查洗练任务，共有{len(self.app.task_manager.reforge_tasks)}个任务")
+                    
+                    for task_id, task in self.app.task_manager.reforge_tasks.items():
+                        print(f"[调试] 任务{task_id}: 运行状态={getattr(task, 'is_running', False)}")
+                        if hasattr(task, 'is_running') and task.is_running:
+                            print(f"[调试] 正在停止任务{task_id}")
+                            self.app.task_manager.stop_reforge_task(task.id)
+                            stopped_count += 1
+                    
+                    # 重置启动标志
+                    if hasattr(self.app, 'reforge_starting'):
+                        print(f"[调试] 重置启动标志，当前值={self.app.reforge_starting}")
+                        self.app.reforge_starting = False
+                    
+                    # 显示停止信息
+                    print(f"[调试] ESC停止完成，停止了{stopped_count}个任务")
+                    if stopped_count > 0:
+                        self.app.update_status(f"ESC紧急停止：已停止{stopped_count}个洗练任务")
+                    else:
+                        self.app.update_status("ESC紧急停止：当前没有运行中的洗练任务")
+                        
+                except Exception as e:
+                    print(f"ESC紧急停止执行失败: {e}")
+                    import traceback
+                    traceback.print_exc()
+            
+            # 注册ESC键
+            keyboard.on_press_key('esc', lambda e: emergency_stop_callback())
+            self.emergency_stop_registered = True
+            
+            print("[信息] ESC紧急停止键已启用")
+            
+            return True
+            
+        except Exception as e:
+            print(f"注册ESC紧急停止键失败: {e}")
+            return False
+
     def auto_register_hotkeys(self):
         """自动注册所有已配置的快捷键"""
         try:
@@ -264,6 +324,9 @@ class HotkeyManager:
             
             # 恢复原来的update_status函数
             self.app.update_status = original_update_status
+            
+            # 注册ESC紧急停止键
+            self.register_emergency_stop()
                 
         except Exception as e:
             print(f"自动注册快捷键失败: {e}")

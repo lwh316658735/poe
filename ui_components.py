@@ -466,13 +466,22 @@ class UIComponents:
         self.app_status_var = tk.StringVar(value="已就绪")
         ttk.Label(app_frame, textvariable=self.app_status_var, foreground="green").grid(row=0, column=1, sticky=tk.W)
         
+        # 任务启动延迟设置
+        ttk.Label(app_frame, text="启动延迟(毫秒):").grid(row=0, column=2, sticky=tk.W, padx=(20, 5))
+        self.task_startup_delay_var = tk.StringVar(value="500")
+        self.task_startup_delay_spinbox = ttk.Spinbox(app_frame, from_=0, to=5000, increment=100,
+                                                     textvariable=self.task_startup_delay_var, width=8,
+                                                     command=self.callbacks.get('update_startup_delay', lambda: None))
+        self.task_startup_delay_spinbox.grid(row=0, column=3, padx=(0, 20))
+        self.task_startup_delay_var.trace('w', lambda *args: self.callbacks.get('update_startup_delay', lambda: None)())
+        
         # 窗口置顶设置
-        ttk.Label(app_frame, text="窗口置顶:").grid(row=0, column=2, sticky=tk.W, padx=(20, 10))
+        ttk.Label(app_frame, text="窗口置顶:").grid(row=0, column=4, sticky=tk.W, padx=(0, 10))
         self.window_topmost_var = tk.BooleanVar(value=False)
         self.window_topmost_check = ttk.Checkbutton(app_frame, text="保持窗口在最前", 
                                                    variable=self.window_topmost_var,
                                                    command=self.callbacks.get('toggle_window_topmost', lambda: None))
-        self.window_topmost_check.grid(row=0, column=3, sticky=tk.W)
+        self.window_topmost_check.grid(row=0, column=5, sticky=tk.W)
         
         # 日志级别设置
         ttk.Label(app_frame, text="日志级别:").grid(row=1, column=0, sticky=tk.W, padx=(0, 10), pady=(10, 0))

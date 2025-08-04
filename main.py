@@ -29,8 +29,8 @@ class MouseKeyboardSimulator:
     def __init__(self, root):
         self.root = root
         self.root.title("流放之路工具")
-        self.root.geometry("800x900")
-        self.root.minsize(800, 700)
+        self.root.geometry("880x900")
+        self.root.minsize(880, 700)
         
         # 设置界面风格
         style = ttk.Style()
@@ -56,6 +56,7 @@ class MouseKeyboardSimulator:
         self.continuous_left_clicking = False
         self.continuous_right_clicking = False
         self.left_hotkey_registered = False
+        self.reforge_starting = False  # 洗练任务启动状态
         self.right_hotkey_registered = False
         self.current_left_hotkey = "f1"
         self.current_right_hotkey = "f2"
@@ -95,6 +96,7 @@ class MouseKeyboardSimulator:
             'save_inventory_config': self.save_inventory_config,
             'load_inventory_config': self.load_inventory_config,
             'set_log_level': self.set_log_level_from_ui,
+            'update_startup_delay': self.update_startup_delay,
             'toggle_window_topmost': self.toggle_window_topmost,
             'apply_hotkey': self.apply_hotkey,
             'cancel_hotkey': self.cancel_hotkey,
@@ -216,6 +218,17 @@ class MouseKeyboardSimulator:
         except Exception as e:
             self.update_status(f"设置日志级别失败: {e}")
     
+    def update_startup_delay(self):
+        """更新任务启动延迟设置"""
+        try:
+            delay = int(self.ui.task_startup_delay_var.get())
+            # 保存到配置
+            self.task_manager.app_settings['task_startup_delay'] = delay
+            self.task_manager.save_app_settings()
+            self.update_status(f"任务启动延迟已设置为 {delay} 毫秒")
+        except Exception as e:
+            self.update_status(f"设置启动延迟失败: {e}")
+    
     def load_item_list(self):
         """加载物品列表"""
         # 更新UI显示
@@ -245,6 +258,10 @@ class MouseKeyboardSimulator:
             # 从TaskManager的app_settings中获取窗口置顶设置
             is_topmost = getattr(self.task_manager, 'app_settings', {}).get('window_topmost', False)
             self.ui.window_topmost_var.set(is_topmost)
+            
+            # 从TaskManager的app_settings中获取启动延迟设置
+            startup_delay = getattr(self.task_manager, 'app_settings', {}).get('task_startup_delay', 500)
+            self.ui.task_startup_delay_var.set(str(startup_delay))
             
             # 应用窗口置顶设置
             self.root.attributes('-topmost', is_topmost)
@@ -365,6 +382,12 @@ class MouseKeyboardSimulator:
         self.ui.append_status_log(message)
         
         #print(f"[状态] {message}")  # 同时输出到控制台
+    
+    def safe_update_status(self, message):
+        """线程安全的状态更新方法"""
+        def update():
+            self.update_status(message)
+        self.root.after(0, update)
     
     # =========================== 连续点击功能 ===========================
     
@@ -832,13 +855,42 @@ class MouseKeyboardSimulator:
                         self.update_status(f"已停止洗练任务: {task_name}")
                         self.refresh_all_lists()
                 else:
-                    # 未运行，启动任务
-                    if self.task_manager.start_reforge_task(task_id):
-                        self.update_status(f"已启动洗练任务: {task_name}")
-                        self.ui.current_running_task_var.set(task_name)
-                        self.refresh_all_lists()
-                    else:
-                        messagebox.showwarning("警告", "任务启动失败")
+                    # 未运行，启动任务 - 添加延迟启动
+                    self.reforge_starting = True
+                    self.update_status(f"洗练任务启动中，请稍候...")
+                    
+                    def delayed_start():
+                        try:
+                            # 获取启动延迟设置
+                            delay_ms = int(self.task_manager.app_settings.get('task_startup_delay', 500))
+                            
+                            import time
+                            time.sleep(delay_ms / 1000.0)  # 转换为秒
+                            
+                            # 检查是否在等待期间被取消
+                            if not self.reforge_starting:
+                                if self.task_manager.log_level >= 3:
+                                    print(f"[调试] 启动被取消，不执行启动")
+                                return
+                                
+                            if self.task_manager.start_reforge_task(task_id):
+                                self.reforge_starting = False  # 重置启动标志
+                                # 使用线程安全的方式更新UI
+                                self.safe_update_status(f"已启动洗练任务: {task_name}")
+                                def update_ui():
+                                    self.ui.current_running_task_var.set(task_name)
+                                    self.refresh_all_lists()
+                                self.root.after(0, update_ui)
+                            else:
+                                self.reforge_starting = False
+                                self.safe_update_status("任务启动失败")
+                        except Exception as e:
+                            self.reforge_starting = False
+                            self.safe_update_status(f"任务启动失败: {e}")
+                    
+                    # 在新线程中执行延迟启动
+                    import threading
+                    threading.Thread(target=delayed_start, daemon=True).start()
                 
         except Exception as e:
             self.update_status(f"洗练任务快捷键执行失败: {str(e)}")

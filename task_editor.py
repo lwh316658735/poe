@@ -55,8 +55,9 @@ class TaskEditor:
         """打开任务创建窗口"""
         # 创建美化的任务创建对话框
         dialog = tk.Toplevel(self.parent)
+        size = "480x620"
         dialog.title("创建洗练任务")
-        dialog.geometry("480x570")
+        dialog.geometry(size)
         dialog.transient(self.parent)
         dialog.grab_set()
         dialog.resizable(False, False)
@@ -65,7 +66,7 @@ class TaskEditor:
         dialog.update_idletasks()
         x = (dialog.winfo_screenwidth() // 2) - (480 // 2)
         y = (dialog.winfo_screenheight() // 2) - (420 // 2)
-        dialog.geometry(f"480x570+{x}+{y}")
+        dialog.geometry(f"{size}+{x}+{y}")
         
         # 主框架 - 美化设计
         main_frame = ttk.Frame(dialog, padding="25")
@@ -90,6 +91,13 @@ class TaskEditor:
         task_name_entry = ttk.Entry(basic_frame, textvariable=task_name_var, width=25, font=("Arial", 10))
         task_name_entry.grid(row=0, column=1, sticky=(tk.W, tk.E), pady=(0, 10))
         task_name_entry.focus()
+        
+        # 任务描述
+        ttk.Label(basic_frame, text="任务描述:", font=("Microsoft YaHei", 10)).grid(
+            row=1, column=0, sticky=tk.W, padx=(0, 15), pady=(0, 10))
+        task_description_var = tk.StringVar()
+        task_description_entry = ttk.Entry(basic_frame, textvariable=task_description_var, width=25, font=("Arial", 10))
+        task_description_entry.grid(row=1, column=1, sticky=(tk.W, tk.E), pady=(0, 10))
         
         # 执行设置框架
         exec_frame = ttk.LabelFrame(main_frame, text="⚙️ 执行设置", padding="15")
@@ -176,7 +184,8 @@ class TaskEditor:
                 return
             
             # 创建任务
-            task_id = self.task_manager.add_reforge_task(task_name, loop_count, interval, [])
+            task_description = task_description_var.get().strip()
+            task_id = self.task_manager.add_reforge_task(task_name, loop_count, interval, [], task_description)
             self.update_status(f"洗练任务 {task_name} 创建成功")
             
             # 刷新任务列表
@@ -283,6 +292,11 @@ class TaskEditor:
         interval_ms = int(self.current_edit_task.interval * 1000)
         self.edit_interval_var = tk.StringVar(value=str(interval_ms))
         ttk.Spinbox(info_frame, from_=1, to=60000, increment=1, textvariable=self.edit_interval_var, width=10).grid(row=0, column=5)
+        
+        # 任务描述（第二行）
+        ttk.Label(info_frame, text="任务描述:").grid(row=1, column=0, sticky=tk.W, padx=(0, 5), pady=(5, 0))
+        self.edit_task_description_var = tk.StringVar(value=getattr(self.current_edit_task, 'description', ''))
+        ttk.Entry(info_frame, textvariable=self.edit_task_description_var, width=60).grid(row=1, column=1, columnspan=5, sticky=(tk.W, tk.E), padx=(0, 5), pady=(5, 0))
         
         # 右下：执行列表
         exec_frame = ttk.LabelFrame(main_frame, text="执行列表", padding="10")
@@ -2690,6 +2704,7 @@ class TaskEditor:
         
         # 更新任务数据
         self.current_edit_task.name = task_name
+        self.current_edit_task.description = self.edit_task_description_var.get().strip()
         self.current_edit_task.loop_count = loop_count
         self.current_edit_task.interval = interval
         self.current_edit_task.execution_steps = self.execution_steps.copy()

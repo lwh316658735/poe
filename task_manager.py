@@ -593,7 +593,7 @@ class TaskManager:
     
     # =========================== 洗练任务管理 ===========================
     
-    def add_reforge_task(self, name: str, loop_count: int, interval: float, execution_steps: List[dict]) -> str:
+    def add_reforge_task(self, name: str, loop_count: int, interval: float, execution_steps: List[dict], description: str = "") -> str:
         """添加洗练任务"""
         if not name.strip():
             raise ValueError("任务名称不能为空")
@@ -623,6 +623,7 @@ class TaskManager:
         task = create_reforge_task(
             task_id=task_id,
             name=name.strip(),
+            description=description.strip(),
             loop_count=loop_count,
             interval=interval,
             execution_steps=steps
@@ -828,6 +829,7 @@ class TaskManager:
                 tasks_data['tasks'][str(task_id)] = {
                     'id': task.id,
                     'name': task.name,
+                    'description': getattr(task, 'description', ''),
                     'loop_count': task.loop_count,
                     'interval': task.interval,
                     'status': '已停止',  # 保存时不保存运行状态
@@ -877,6 +879,7 @@ class TaskManager:
                 task = create_reforge_task(
                     task_id=task_data.get('id', task_id),
                     name=task_data['name'],
+                    description=task_data.get('description', ''),
                     loop_count=task_data['loop_count'],
                     interval=task_data['interval'],
                     execution_steps=steps

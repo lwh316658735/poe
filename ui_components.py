@@ -265,20 +265,22 @@ class UIComponents:
         list_frame.rowconfigure(0, weight=1)
         
         # 创建Treeview显示任务列表 - 美化设计并增加高度
-        columns = ('任务名称', '循环次数', '间隔', '状态')
+        columns = ('任务名称', '描述', '循环次数', '间隔', '状态')
         self.reforge_task_tree = ttk.Treeview(list_frame, columns=columns, show='headings', height=16)
         
         # 设置美化的列标题和宽度
         self.reforge_task_tree.heading('任务名称', text='任务名称', anchor='w')
+        self.reforge_task_tree.heading('描述', text='描述', anchor='w')
         self.reforge_task_tree.heading('循环次数', text='循环次数', anchor='center')
         self.reforge_task_tree.heading('间隔', text='间隔(秒)', anchor='center')
         self.reforge_task_tree.heading('状态', text='状态', anchor='center')
         
         # 优化列宽度分配，增加总宽度利用率
-        self.reforge_task_tree.column('任务名称', width=280, minwidth=200)
-        self.reforge_task_tree.column('循环次数', width=120, minwidth=90, anchor='center')
-        self.reforge_task_tree.column('间隔', width=120, minwidth=90, anchor='center')
-        self.reforge_task_tree.column('状态', width=120, minwidth=90, anchor='center')
+        self.reforge_task_tree.column('任务名称', width=200, minwidth=150)
+        self.reforge_task_tree.column('描述', width=250, minwidth=100)
+        self.reforge_task_tree.column('循环次数', width=100, minwidth=80, anchor='center')
+        self.reforge_task_tree.column('间隔', width=100, minwidth=80, anchor='center')
+        self.reforge_task_tree.column('状态', width=100, minwidth=80, anchor='center')
         
         self.reforge_task_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
@@ -1080,8 +1082,11 @@ class UIComponents:
             loop_text = "无限" if task.loop_count == 0 else str(task.loop_count)
             # 根据is_running状态显示任务状态
             status = '运行中' if task.is_running else '已停止'
+            # 获取任务描述，如果没有则显示空字符串
+            description = getattr(task, 'description', '')
             item_id = self.reforge_task_tree.insert('', 'end', values=(
                 task.name,
+                description,
                 loop_text,
                 task.interval,
                 status

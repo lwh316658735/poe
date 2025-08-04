@@ -175,6 +175,7 @@ class ReforgeTask:
     loop_count: int                 # 执行循环次数
     interval: float                 # 循环间隔时间(秒)
     execution_steps: List[ExecutionStep]  # 执行步骤列表
+    description: str = ""           # 任务描述
     created_time: Optional[str] = None     # 创建时间
     modified_time: Optional[str] = None    # 修改时间
     is_enabled: bool = True                # 是否启用
@@ -284,6 +285,7 @@ class ReforgeTaskData:
     name: str                                  # 任务名称
     loop_count: int                            # 循环次数
     interval: float                            # 间隔时间(秒)
+    description: str = ""                      # 任务描述
     status: str = "已停止"                     # 任务状态
     running: bool = False                      # 是否正在运行
     execution_steps: List[Dict[str, Any]] = None  # 执行步骤列表
@@ -399,7 +401,7 @@ def create_execution_step(step_num: int, step_type: str, params: dict, descripti
 
 
 def create_reforge_task(task_id: str, name: str, loop_count: int, interval: float, 
-                       execution_steps: List[ExecutionStep] = None) -> ReforgeTask:
+                       execution_steps: List[ExecutionStep] = None, description: str = "") -> ReforgeTask:
     """创建洗练任务的工厂函数"""
     if execution_steps is None:
         execution_steps = []
@@ -409,7 +411,8 @@ def create_reforge_task(task_id: str, name: str, loop_count: int, interval: floa
         name=name,
         loop_count=loop_count,
         interval=interval,
-        execution_steps=execution_steps
+        execution_steps=execution_steps,
+        description=description
     )
 
 
@@ -435,6 +438,7 @@ def dict_to_reforge_task_data(data: dict) -> ReforgeTaskData:
         name=data['name'],
         loop_count=data['loop_count'],
         interval=data['interval'],
+        description=data.get('description', ''),
         status=data.get('status', '已停止'),
         running=data.get('running', False),
         execution_steps=data.get('execution_steps', [])
@@ -446,6 +450,7 @@ def reforge_task_data_to_dict(task: ReforgeTaskData) -> dict:
     return {
         'id': task.id,
         'name': task.name,
+        'description': task.description,
         'loop_count': task.loop_count,
         'interval': task.interval,
         'status': task.status,

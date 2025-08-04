@@ -329,6 +329,9 @@ class TaskEditor:
         # 绑定双击编辑事件
         self.exec_tree.bind('<Double-1>', self.edit_execution_step)
         
+        # 绑定右键菜单事件
+        self.exec_tree.bind('<Button-3>', self.show_context_menu)
+        
         # 绑定拖动排序事件
         self.setup_drag_and_drop()
         
@@ -2695,6 +2698,222 @@ class TaskEditor:
             pass
             
         self.update_status(f"已移动步骤到位置 {to_index + 1}")
+    
+    def show_context_menu(self, event):
+        """显示右键菜单"""
+        # 获取点击位置的项目
+        item = self.exec_tree.identify_row(event.y)
+        
+        # 创建右键菜单
+        context_menu = tk.Menu(self.edit_window, tearoff=0)
+        
+        if item:
+            # 选中右键点击的项目
+            self.exec_tree.selection_set(item)
+            self.exec_tree.focus(item)
+            
+            # 获取步骤信息
+            step_num = int(self.exec_tree.item(item)['values'][0])
+            step_index = None
+            for i, step in enumerate(self.execution_steps):
+                step_info = self.get_step_info(step)
+                if step_info['step'] == step_num:
+                    step_index = i
+                    break
+            
+            if step_index is not None:
+                # 添加编辑菜单项
+                context_menu.add_command(label="📝 编辑步骤", 
+                                       command=lambda: self.edit_execution_step(None))
+                context_menu.add_separator()
+                
+                # 添加插入步骤菜单项
+                insert_menu = tk.Menu(context_menu, tearoff=0)
+                insert_menu.add_command(label="延迟", 
+                                      command=lambda: self.insert_step_at_position(step_index, "delay"))
+                insert_menu.add_command(label="鼠标移动", 
+                                      command=lambda: self.insert_step_at_position(step_index, "mouse_move"))
+                insert_menu.add_command(label="鼠标点击", 
+                                      command=lambda: self.insert_step_at_position(step_index, "click"))
+                insert_menu.add_command(label="键盘操作", 
+                                      command=lambda: self.insert_step_at_position(step_index, "keyboard"))
+                insert_menu.add_command(label="循环块", 
+                                      command=lambda: self.insert_step_at_position(step_index, "loop"))
+                insert_menu.add_command(label="洗物品", 
+                                      command=lambda: self.insert_step_at_position(step_index, "reforge_item"))
+                insert_menu.add_command(label="放置物品", 
+                                      command=lambda: self.insert_step_at_position(step_index, "place_item"))
+                insert_menu.add_command(label="背包位置", 
+                                      command=lambda: self.insert_step_at_position(step_index, "backpack_position"))
+                insert_menu.add_command(label="物品检测", 
+                                      command=lambda: self.insert_step_at_position(step_index, "item_detection"))
+                
+                context_menu.add_cascade(label="➕ 在此前插入步骤", menu=insert_menu)
+                
+                # 添加删除菜单项  
+                context_menu.add_separator()
+                context_menu.add_command(label="🗑️ 删除步骤", 
+                                       command=lambda: self.delete_step_at_position(step_index))
+        else:
+            # 在空白处点击，显示添加菜单
+            context_menu.add_command(label="添加延迟", 
+                                   command=lambda: self.add_function("delay"))
+            context_menu.add_command(label="添加鼠标移动", 
+                                   command=lambda: self.add_function("mouse_move"))
+            context_menu.add_command(label="添加鼠标点击", 
+                                   command=lambda: self.add_function("click"))
+            context_menu.add_command(label="添加键盘操作", 
+                                   command=lambda: self.add_function("keyboard"))
+            context_menu.add_command(label="添加循环块", 
+                                   command=lambda: self.add_function("loop"))
+            context_menu.add_command(label="添加洗物品", 
+                                   command=lambda: self.add_function("reforge_item"))
+            context_menu.add_command(label="添加放置物品", 
+                                   command=lambda: self.add_function("place_item"))
+            context_menu.add_command(label="添加背包位置", 
+                                   command=lambda: self.add_function("backpack_position"))
+            context_menu.add_command(label="添加物品检测", 
+                                   command=lambda: self.add_function("item_detection"))
+        
+        # 显示菜单
+        try:
+            context_menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            context_menu.grab_release()
+    
+    def insert_step_at_position(self, position, function_type):
+        """在指定位置插入步骤"""
+        # 保存当前的 step_counter
+        original_counter = self.step_counter
+        
+        # 临时设置 step_counter 为插入位置
+        self.step_counter = position + 1
+        
+        # 根据功能类型创建步骤
+        step = None
+        if function_type == "delay":
+            dialog_result = self.create_delay_dialog()
+            if dialog_result is None:
+                self.step_counter = original_counter
+                return
+            step = dialog_result
+            
+        elif function_type == "mouse_move":
+            dialog = self.create_mouse_move_dialog()
+            if dialog is None:
+                self.step_counter = original_counter
+                return
+            step = dialog
+            
+        elif function_type == "click":
+            dialog = self.create_click_dialog()
+            if dialog is None:
+                self.step_counter = original_counter
+                return
+            step = dialog
+            
+        elif function_type == "keyboard":
+            dialog = self.create_keyboard_dialog()
+            if dialog is None:
+                self.step_counter = original_counter
+                return
+            step = dialog
+            
+        elif function_type == "loop":
+            dialog = self.create_loop_dialog()
+            if dialog is None:
+                self.step_counter = original_counter
+                return
+            
+            # 插入循环开始步骤
+            loop_start_step = dialog['loop_start']
+            loop_start_step['step'] = position + 1
+            self.execution_steps.insert(position, loop_start_step)
+            
+            # 插入循环结束步骤
+            loop_end_step = dialog['loop_end']
+            loop_end_step['step'] = position + 2
+            self.execution_steps.insert(position + 1, loop_end_step)
+            
+            # 重新编号所有步骤
+            self.renumber_all_steps()
+            
+            # 刷新列表并显示状态
+            self.refresh_execution_list()
+            self.update_status(f"已在位置 {position + 1} 插入循环块")
+            return
+            
+        elif function_type == "reforge_item":
+            dialog = self.create_reforge_dialog()
+            if dialog is None:
+                self.step_counter = original_counter
+                return
+            step = dialog
+            
+        elif function_type == "place_item":
+            step = {
+                'step': position + 1,
+                'type': 'place_item',
+                'params': {},
+                'description': '放置物品到指定位置'
+            }
+            
+        elif function_type == "backpack_position":
+            dialog = self.create_backpack_position_dialog()
+            if dialog is None:
+                self.step_counter = original_counter
+                return
+            step = dialog
+            
+        elif function_type == "item_detection":
+            dialog = self.create_item_detection_dialog()
+            if dialog is None:
+                self.step_counter = original_counter
+                return
+            step = dialog
+        
+        if step:
+            # 设置步骤编号
+            step['step'] = position + 1
+            
+            # 在指定位置插入步骤
+            self.execution_steps.insert(position, step)
+            
+            # 重新编号所有步骤
+            self.renumber_all_steps()
+            
+            # 刷新列表
+            self.refresh_execution_list()
+            
+            # 显示状态
+            step_info = self.get_step_info(step)
+            self.update_status(f"已在位置 {position + 1} 插入: {step_info['description']}")
+    
+    def delete_step_at_position(self, position):
+        """删除指定位置的步骤"""
+        if 0 <= position < len(self.execution_steps):
+            step_info = self.get_step_info(self.execution_steps[position])
+            step_desc = step_info['description']
+            
+            # 删除步骤
+            self.execution_steps.pop(position)
+            
+            # 重新编号所有步骤
+            self.renumber_all_steps()
+            
+            # 刷新列表
+            self.refresh_execution_list()
+            
+            # 显示状态
+            self.update_status(f"已删除步骤: {step_desc}")
+    
+    def renumber_all_steps(self):
+        """重新编号所有步骤"""
+        for i, step in enumerate(self.execution_steps):
+            self.update_step_info(step, step_num=i + 1)
+        
+        # 更新计数器
+        self.step_counter = len(self.execution_steps)
     
     def create_item_detection_dialog(self, current_params=None):
         """创建物品检测对话框"""

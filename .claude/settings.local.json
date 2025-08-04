@@ -7,7 +7,8 @@
       "Bash(cp:*)",
       "Bash(timeout:*)",
       "Bash(del test_equipment_parsing.py)",
-      "Bash(rm:*)"
+      "Bash(rm:*)",
+      "Bash(del test_context_menu.py)"
     ],
     "deny": []
   }

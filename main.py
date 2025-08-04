@@ -32,6 +32,12 @@ class MouseKeyboardSimulator:
         self.root.geometry("880x900")
         self.root.minsize(880, 700)
         
+        # 设置窗口图标
+        try:
+            self.root.iconbitmap("game.ico")
+        except Exception as e:
+            print(f"加载图标失败: {e}")
+        
         # 设置界面风格
         style = ttk.Style()
         style.theme_use('clam')

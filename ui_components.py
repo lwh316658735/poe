@@ -245,20 +245,10 @@ class UIComponents:
         item_frame = ttk.Frame(self.reforge_notebook, padding="10")
         self.reforge_notebook.add(item_frame, text="洗练任务")
         
-        # 洗练任务控制区域
-        control_frame = ttk.LabelFrame(item_frame, text="任务控制", padding="10")
-        control_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
-        
-        # 当前运行任务显示
-        ttk.Label(control_frame, text="当前运行任务:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
-        self.current_running_task_var = tk.StringVar(value="无")
-        ttk.Label(control_frame, textvariable=self.current_running_task_var, foreground="blue").grid(row=0, column=1, padx=(0, 20))
-        
-        ttk.Button(control_frame, text="停止当前任务", command=self.callbacks['stop_current_task']).grid(row=0, column=2, padx=5)
         
         # 洗练任务列表区域 - 增强填充效果
         list_frame = ttk.LabelFrame(item_frame, text="📋 洗练任务列表", padding="12")
-        list_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
+        list_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
         
         # 配置列表框架的网格权重，使其能够填充空间
         list_frame.columnconfigure(0, weight=1)
@@ -295,30 +285,9 @@ class UIComponents:
         reforge_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
         self.reforge_task_tree.configure(yscrollcommand=reforge_scrollbar.set)
         
-        # 任务操作按钮区域 - 美化布局
-        button_frame = ttk.LabelFrame(item_frame, text="任务操作", padding="10")
-        button_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(10, 0))
-        
-        # 创建两行按钮布局，更美观
-        # 第一行：基本操作
-        ttk.Button(button_frame, text="添加任务", command=self.callbacks['add_reforge_task'], 
-                  width=15).grid(row=0, column=0, padx=8, pady=5, sticky=tk.W+tk.E)
-        ttk.Button(button_frame, text="编辑任务", command=self.callbacks['edit_selected_task'], 
-                  width=15).grid(row=0, column=1, padx=8, pady=5, sticky=tk.W+tk.E)
-        
-        # 第二行：运行控制
-        ttk.Button(button_frame, text="启动选中任务", command=self.callbacks['start_selected_task'], 
-                  width=15).grid(row=1, column=0, padx=8, pady=5, sticky=tk.W+tk.E)
-        ttk.Button(button_frame, text="删除选中任务", command=self.callbacks['delete_selected_reforge_task'], 
-                  width=15).grid(row=1, column=1, padx=8, pady=5, sticky=tk.W+tk.E)
-        
-        # 配置列权重让按钮均匀分布
-        button_frame.columnconfigure(0, weight=1)
-        button_frame.columnconfigure(1, weight=1)
-        
         # 洗练任务快捷键控制区域 - 紧凑布局
         reforge_hotkey_frame = ttk.LabelFrame(item_frame, text="⌨️ 快捷键控制", padding="10")
-        reforge_hotkey_frame.grid(row=3, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(8, 0))
+        reforge_hotkey_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(8, 0))
         
         # 紧凑的水平布局
         ttk.Label(reforge_hotkey_frame, text="快捷键:", font=("Microsoft YaHei", 9)).grid(row=0, column=0, sticky=tk.W, padx=(0, 8))
@@ -1138,6 +1107,16 @@ class UIComponents:
             # 创建右键菜单
             context_menu = tk.Menu(self.root, tearoff=0)
             context_menu.add_command(
+                label="➕ 添加任务", 
+                command=self.callbacks['add_reforge_task']
+            )
+            context_menu.add_separator()
+            context_menu.add_command(
+                label="🗑 删除任务", 
+                command=self.callbacks['delete_selected_reforge_task']
+            )
+            context_menu.add_separator()
+            context_menu.add_command(
                 label="📤 导出任务", 
                 command=self.callbacks['export_reforge_task']
             )
@@ -1153,8 +1132,13 @@ class UIComponents:
                 # 确保菜单在使用后被销毁
                 context_menu.bind('<FocusOut>', lambda e: context_menu.destroy())
         else:
-            # 如果没有点击在任务项上，只显示导入选项
+            # 如果没有点击在任务项上，显示添加和导入选项
             context_menu = tk.Menu(self.root, tearoff=0)
+            context_menu.add_command(
+                label="➕ 添加任务", 
+                command=self.callbacks['add_reforge_task']
+            )
+            context_menu.add_separator()
             context_menu.add_command(
                 label="📥 导入任务", 
                 command=self.callbacks['import_reforge_task']

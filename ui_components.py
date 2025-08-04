@@ -24,6 +24,9 @@ class UIComponents:
         self.capture_hook = None
         self.original_hotkey_value = None
         
+        # 当前运行任务变量
+        self.current_running_task_var = tk.StringVar(value="无")
+        
         # 创建主界面
         self.create_main_widgets()
     
@@ -308,6 +311,11 @@ class UIComponents:
         ttk.Label(reforge_hotkey_frame, textvariable=self.reforge_hotkey_status_var, 
                  foreground="green", font=("Microsoft YaHei", 9, "bold")).grid(row=0, column=3, sticky=tk.W)
         
+        # 当前运行任务显示
+        ttk.Label(reforge_hotkey_frame, text="当前运行:", font=("Microsoft YaHei", 9)).grid(row=0, column=4, sticky=tk.W, padx=(15, 5))
+        ttk.Label(reforge_hotkey_frame, textvariable=self.current_running_task_var, 
+                 foreground="blue", font=("Microsoft YaHei", 9, "bold")).grid(row=0, column=5, sticky=tk.W)
+        
         # 配置网格权重
         item_frame.columnconfigure(0, weight=1)
         item_frame.rowconfigure(1, weight=1)
@@ -371,6 +379,9 @@ class UIComponents:
         
         # 绑定双击事件
         self.item_tree.bind('<Double-1>', self.callbacks['item_tree_double_click'])
+        
+        # 绑定右键菜单事件
+        self.item_tree.bind('<Button-3>', self.show_item_context_menu)
         
         # 滚动条
         item_scrollbar = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.item_tree.yview)
@@ -1142,6 +1153,46 @@ class UIComponents:
             context_menu.add_command(
                 label="📥 导入任务", 
                 command=self.callbacks['import_reforge_task']
+            )
+            
+            # 显示菜单
+            try:
+                context_menu.post(event.x_root, event.y_root)
+            finally:
+                # 确保菜单在使用后被销毁
+                context_menu.bind('<FocusOut>', lambda e: context_menu.destroy())
+    
+    def show_item_context_menu(self, event):
+        """显示物品坐标列表右键菜单"""
+        # 选中点击的项目
+        item = self.item_tree.identify_row(event.y)
+        if item:
+            self.item_tree.selection_set(item)
+            
+            # 创建右键菜单
+            context_menu = tk.Menu(self.root, tearoff=0)
+            context_menu.add_command(
+                label="➕ 添加物品", 
+                command=self.callbacks['add_item_coordinate']
+            )
+            context_menu.add_separator()
+            context_menu.add_command(
+                label="🗑 删除物品", 
+                command=self.callbacks['delete_selected_item']
+            )
+            
+            # 显示菜单
+            try:
+                context_menu.post(event.x_root, event.y_root)
+            finally:
+                # 确保菜单在使用后被销毁
+                context_menu.bind('<FocusOut>', lambda e: context_menu.destroy())
+        else:
+            # 如果没有点击在物品项上，显示添加选项
+            context_menu = tk.Menu(self.root, tearoff=0)
+            context_menu.add_command(
+                label="➕ 添加物品", 
+                command=self.callbacks['add_item_coordinate']
             )
             
             # 显示菜单

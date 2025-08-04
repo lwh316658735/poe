@@ -33,23 +33,45 @@ class TaskEditor:
     
     def get_step_info(self, step):
         """获取步骤信息"""
-        return {
-            'step': step.step,
-            'type': step.type,
-            'params': step.params,
-            'description': step.description
-        }
+        if hasattr(step, 'step'):
+            # ExecutionStep 对象
+            return {
+                'step': step.step,
+                'type': step.type,
+                'params': step.params,
+                'description': step.description
+            }
+        else:
+            # 字典格式
+            return {
+                'step': step.get('step', 0),
+                'type': step.get('type', ''),
+                'params': step.get('params', {}),
+                'description': step.get('description', '')
+            }
     
     def update_step_info(self, step, step_num=None, step_type=None, params=None, description=None):
         """更新步骤信息"""
-        if step_num is not None:
-            step.step = step_num
-        if step_type is not None:
-            step.type = step_type
-        if params is not None:
-            step.params = params
-        if description is not None:
-            step.description = description
+        if hasattr(step, 'step'):
+            # ExecutionStep 对象
+            if step_num is not None:
+                step.step = step_num
+            if step_type is not None:
+                step.type = step_type
+            if params is not None:
+                step.params = params
+            if description is not None:
+                step.description = description
+        else:
+            # 字典格式
+            if step_num is not None:
+                step['step'] = step_num
+            if step_type is not None:
+                step['type'] = step_type
+            if params is not None:
+                step['params'] = params
+            if description is not None:
+                step['description'] = description
         
     def open_task_create_window(self):
         """打开任务创建窗口"""
@@ -2034,10 +2056,11 @@ class TaskEditor:
             params_str = ""
             
             # 获取步骤信息
-            step_type = step.type
-            params = step.params
-            step_num = step.step
-            description = step.description
+            step_info = self.get_step_info(step)
+            step_type = step_info['type']
+            params = step_info['params']
+            step_num = step_info['step']
+            description = step_info['description']
             
             # 根据步骤类型生成参数描述
             if step_type == 'delay':
@@ -2196,8 +2219,7 @@ class TaskEditor:
             if result:
                 # 更新步骤
                 step = self.execution_steps[step_index]
-                step.params = result['params']
-                step.description = result['description']
+                self.update_step_info(step, params=result['params'], description=result['description'])
                 
                 self.refresh_execution_list()
                 

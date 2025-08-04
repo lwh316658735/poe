@@ -107,7 +107,9 @@ class MouseKeyboardSimulator:
             'apply_hotkey': self.apply_hotkey,
             'cancel_hotkey': self.cancel_hotkey,
             'export_reforge_task': self.export_reforge_task,
-            'import_reforge_task': self.import_reforge_task
+            'import_reforge_task': self.import_reforge_task,
+            'add_item_coordinate': self.add_item_coordinate,
+            'delete_selected_item': self.delete_selected_item
         }
         
         # 创建UI组件
@@ -1012,6 +1014,87 @@ class MouseKeyboardSimulator:
             
         except Exception as e:
             self.update_status(f"双击选择物品失败: {str(e)}")
+    
+    def add_item_coordinate(self):
+        """添加新物品坐标"""
+        try:
+            # 弹出对话框让用户输入物品名称
+            from tkinter import simpledialog
+            item_name = simpledialog.askstring("添加物品", "请输入物品名称:", parent=self.root)
+            
+            if not item_name:
+                return
+                
+            item_name = item_name.strip()
+            if not item_name:
+                self.update_status("物品名称不能为空")
+                return
+                
+            # 检查物品是否已存在
+            if item_name in self.task_manager.item_coordinates:
+                self.update_status(f"物品 '{item_name}' 已存在")
+                return
+            
+            # 添加物品到坐标列表，初始坐标为(0, 0)
+            self.task_manager.item_coordinates[item_name] = (0, 0)
+            
+            # 保存坐标数据
+            self.task_manager.save_item_coordinates()
+            
+            # 刷新物品列表
+            self.load_item_list()
+            
+            # 在下拉框中选择新添加的物品
+            self.ui.item_var.set(item_name)
+            
+            self.update_status(f"已添加物品: {item_name}")
+            
+        except Exception as e:
+            self.update_status(f"添加物品失败: {str(e)}")
+    
+    def delete_selected_item(self):
+        """删除选中的物品坐标"""
+        try:
+            # 获取选中的物品
+            selection = self.ui.item_tree.selection()
+            if not selection:
+                self.update_status("请先选择要删除的物品")
+                return
+            
+            item = selection[0]
+            item_name = self.ui.item_tree.item(item)['values'][0]
+            
+            # 确认删除
+            from tkinter import messagebox
+            result = messagebox.askyesno(
+                "确认删除", 
+                f"确定要删除物品 '{item_name}' 吗？\n此操作不可撤销。",
+                parent=self.root
+            )
+            
+            if not result:
+                return
+            
+            # 从坐标字典中删除物品
+            if item_name in self.task_manager.item_coordinates:
+                del self.task_manager.item_coordinates[item_name]
+                
+                # 保存坐标数据
+                self.task_manager.save_item_coordinates()
+                
+                # 刷新物品列表
+                self.load_item_list()
+                
+                # 如果删除的物品正在下拉框中被选中，清空选择
+                if self.ui.item_var.get() == item_name:
+                    self.ui.item_var.set("")
+                
+                self.update_status(f"已删除物品: {item_name}")
+            else:
+                self.update_status(f"未找到物品: {item_name}")
+                
+        except Exception as e:
+            self.update_status(f"删除物品失败: {str(e)}")
     
     # =========================== 背包配置功能 ===========================
     

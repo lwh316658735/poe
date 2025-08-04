@@ -32,46 +32,24 @@ class TaskEditor:
         self.clipboard_step = None
     
     def get_step_info(self, step):
-        """获取步骤信息，兼容ExecutionStep对象和字典格式"""
-        if hasattr(step, 'type'):
-            # ExecutionStep对象
-            return {
-                'step': step.step,
-                'type': step.type,
-                'params': step.params,
-                'description': step.description
-            }
-        else:
-            # 字典格式
-            return {
-                'step': step.get('step', 0),
-                'type': step.get('type', ''),
-                'params': step.get('params', {}),
-                'description': step.get('description', '')
-            }
+        """获取步骤信息"""
+        return {
+            'step': step.step,
+            'type': step.type,
+            'params': step.params,
+            'description': step.description
+        }
     
     def update_step_info(self, step, step_num=None, step_type=None, params=None, description=None):
-        """更新步骤信息，兼容ExecutionStep对象和字典格式"""
-        if hasattr(step, 'type'):
-            # ExecutionStep对象
-            if step_num is not None:
-                step.step = step_num
-            if step_type is not None:
-                step.type = step_type
-            if params is not None:
-                step.params = params
-            if description is not None:
-                step.description = description
-        else:
-            # 字典格式
-            if step_num is not None:
-                step['step'] = step_num
-            if step_type is not None:
-                step['type'] = step_type
-            if params is not None:
-                step['params'] = params
-            if description is not None:
-                step['description'] = description
+        """更新步骤信息"""
+        if step_num is not None:
+            step.step = step_num
+        if step_type is not None:
+            step.type = step_type
+        if params is not None:
+            step.params = params
+        if description is not None:
+            step.description = description
         
     def open_task_create_window(self):
         """打开任务创建窗口"""
@@ -427,7 +405,7 @@ class TaskEditor:
             return
             
         elif function_type == "loop_start":
-            # 开始循环 (保留旧功能用于兼容性)
+            # 开始循环
             dialog = self.create_loop_start_dialog()
             if dialog is None:
                 self.step_counter -= 1
@@ -435,7 +413,7 @@ class TaskEditor:
             step = dialog
             
         elif function_type == "loop_end":
-            # 停止循环 (保留旧功能用于兼容性)
+            # 停止循环
             step = {
                 'step': self.step_counter,
                 'type': 'loop_end',
@@ -2041,19 +2019,11 @@ class TaskEditor:
         for step in self.execution_steps:
             params_str = ""
             
-            # 兼容处理：支持ExecutionStep对象和字典格式
-            if hasattr(step, 'type'):
-                # ExecutionStep对象
-                step_type = step.type
-                params = step.params
-                step_num = step.step
-                description = step.description
-            else:
-                # 字典格式
-                step_type = step.get('type', '')
-                params = step.get('params', {})
-                step_num = step.get('step', 0)
-                description = step.get('description', '')
+            # 获取步骤信息
+            step_type = step.type
+            params = step.params
+            step_num = step.step
+            description = step.description
             
             # 根据步骤类型生成参数描述
             if step_type == 'delay':
@@ -2091,7 +2061,7 @@ class TaskEditor:
                     or_count = len(include_affixes.get('or_affixes', []))
                     params_str = f"AND:{and_count} OR:{or_count} 排除:{exclude_count}"
                 else:
-                    # 旧格式：简单列表
+                    # 简单列表格式
                     include_count = len(include_affixes) if isinstance(include_affixes, list) else 0
                     params_str = f"包含:{include_count} 排除:{exclude_count}"
             elif step_type == 'backpack_position':
@@ -2210,16 +2180,10 @@ class TaskEditor:
             result = self.create_loop_start_dialog(current_params)
             
             if result:
-                # 更新步骤 - 兼容ExecutionStep对象和字典格式
+                # 更新步骤
                 step = self.execution_steps[step_index]
-                if hasattr(step, 'params'):
-                    # ExecutionStep对象
-                    step.params = result['params']
-                    step.description = result['description']
-                else:
-                    # 字典格式
-                    self.execution_steps[step_index]['params'] = result['params']
-                    self.execution_steps[step_index]['description'] = result['description']
+                step.params = result['params']
+                step.description = result['description']
                 
                 self.refresh_execution_list()
                 

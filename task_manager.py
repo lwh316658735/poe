@@ -600,13 +600,8 @@ class TaskManager:
         
         # 检查名称是否重复
         for task in self.reforge_tasks.values():
-            if hasattr(task, 'name'):
-                if task.name == name.strip():
-                    raise ValueError("任务名称已存在")
-            else:
-                # 兼容旧格式
-                if task.get('name') == name.strip():
-                    raise ValueError("任务名称已存在")
+            if task.name == name.strip():
+                raise ValueError("任务名称已存在")
         
         # 创建新任务
         self.reforge_task_counter += 1
@@ -1039,7 +1034,6 @@ class TaskManager:
                     self.log_debug(f"   ✓ 按键 {key.upper()}")
                 elif action == "keydown":
                     # 按下并保持
-                    # 转换按键名称以确保兼容性
                     normalized_key = self.normalize_key_name(key)
                     self.log_debug(f"   → 原始按键: {key}, 标准化后: {normalized_key}")
                     
@@ -1048,7 +1042,6 @@ class TaskManager:
                     self.log_debug(f"   ✓ 按下 {normalized_key.upper()}")
                 elif action == "keyup":
                     # 松开按键
-                    # 转换按键名称以确保兼容性
                     normalized_key = self.normalize_key_name(key)
                     self.log_debug(f"   → 原始按键: {key}, 标准化后: {normalized_key}")
                     
@@ -1095,16 +1088,8 @@ class TaskManager:
                             if item_info:
                                 comparison_result = self.data_parser.compare_with_multi_condition_criteria(item_info, include_affixes)
                                 item_info['comparison_result'] = comparison_result
-                        elif isinstance(include_affixes, dict) and ('and_affixes' in include_affixes or 'or_affixes' in include_affixes):
-                            # 单条件组新格式：已经是IncludeAffixesParams结构
-                            reforge_criteria = {
-                                'include_affixes': include_affixes,
-                                'exclude_affixes': params.get('exclude_affixes', []),
-                                'total_affix_count': params.get('total_affix_count', 0)
-                            }
-                            item_info = self.data_parser.parse_item_data(clipboard_data, reforge_criteria)
                         else:
-                            # 旧格式：保持原有逻辑
+                            # 单条件组格式：已经是IncludeAffixesParams结构
                             reforge_criteria = {
                                 'include_affixes': include_affixes,
                                 'exclude_affixes': params.get('exclude_affixes', []),
@@ -1430,7 +1415,7 @@ class TaskManager:
             return False
     
     def normalize_key_name(self, key):
-        """标准化按键名称，确保与pyautogui兼容"""
+        """标准化按键名称"""
         # 按键名称映射表 - 统一不分左右
         key_mapping = {
             'CONTROL_L': 'ctrl',
@@ -1518,17 +1503,11 @@ class TaskManager:
                 
             step_info = execution_steps[step_index]
             
-            # 兼容新旧格式获取步骤信息
-            if hasattr(step_info, 'step'):
-                step_num = step_info.step
-                step_type = step_info.type
-                params = step_info.params
-                description = step_info.description
-            else:
-                step_num = step_info.get('step', step_index + 1)
-                step_type = step_info.get('type', '')
-                params = step_info.get('params', {})
-                description = step_info.get('description', '')
+            # 获取步骤信息
+            step_num = step_info.step
+            step_type = step_info.type
+            params = step_info.params
+            description = step_info.description
             
             self.log_info(f"【步骤{step_num}/{total_steps}】{description}")
             
@@ -1670,11 +1649,8 @@ class TaskManager:
         for i in range(loop_start_index + 1, len(execution_steps)):
             step_info = execution_steps[i]
             
-            # 兼容新旧格式获取步骤类型
-            if hasattr(step_info, 'type'):
-                step_type = step_info.type
-            else:
-                step_type = step_info.get('type', '')
+            # 获取步骤类型
+            step_type = step_info.type
             
             if step_type == 'loop_start':
                 nested_level += 1

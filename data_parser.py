@@ -79,7 +79,7 @@ class DataParser:
                             comparison_result = self.compare_with_reforge_criteria(data, include_affixes, exclude_affixes, total_affix_count)              
                             # 打印对比结果
                             self.print_comparison_result(comparison_result)                 
-                            # 为了兼容现有代码，转换为字典格式并添加对比结果
+                            # 转换为字典格式并添加对比结果
                             if hasattr(data, '__dict__'):
                                 # 如果是ItemInfo对象，转换为字典
                                 data_dict = data.__dict__.copy()
@@ -505,7 +505,7 @@ class DataParser:
             #print(f"[地图解析] 解析完成")
             #print(f"[地图解析] 前缀: {len(item_info.prefixes)}个, 后缀: {len(item_info.suffixes)}个")
             
-            # 返回字典格式以保持向后兼容
+            # 返回字典格式
             return item_info.__dict__
             
         except Exception as e:

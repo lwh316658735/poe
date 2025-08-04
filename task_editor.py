@@ -27,6 +27,9 @@ class TaskEditor:
         self.current_edit_task: Optional[Union[ReforgeTask, dict]] = None
         self.execution_steps: List[Union[ExecutionStep, dict]] = []
         self.step_counter: int = 0
+        
+        # 剪贴板变量
+        self.clipboard_step = None
     
     def get_step_info(self, step):
         """获取步骤信息，兼容ExecutionStep对象和字典格式"""
@@ -331,6 +334,10 @@ class TaskEditor:
         
         # 绑定右键菜单事件
         self.exec_tree.bind('<Button-3>', self.show_context_menu)
+        
+        # 绑定键盘快捷键
+        self.exec_tree.bind('<Control-c>', self.on_copy_shortcut)
+        self.exec_tree.bind('<Control-v>', self.on_paste_shortcut)
         
         # 绑定拖动排序事件
         self.setup_drag_and_drop()
@@ -2880,6 +2887,24 @@ class TaskEditor:
                                        command=lambda: self.edit_execution_step(None))
                 context_menu.add_separator()
                 
+                # 添加复制粘贴菜单项
+                context_menu.add_command(label="📋 复制步骤 (Ctrl+C)", 
+                                       command=lambda: self.copy_step(step_index))
+                
+                # 粘贴菜单项（只有剪贴板有内容时才启用）
+                paste_state = "normal" if self.clipboard_step is not None else "disabled"
+                paste_label = "📄 在此前粘贴步骤 (Ctrl+V)" if self.clipboard_step else "📄 在此前粘贴步骤 (剪贴板为空)"
+                context_menu.add_command(label=paste_label, 
+                                       state=paste_state,
+                                       command=lambda: self.paste_step(step_index))
+                
+                # 清空剪贴板选项
+                if self.clipboard_step is not None:
+                    context_menu.add_command(label="🗑 清空剪贴板", 
+                                           command=self.clear_clipboard)
+                
+                context_menu.add_separator()
+                
                 # 添加插入步骤菜单项
                 insert_menu = tk.Menu(context_menu, tearoff=0)
                 insert_menu.add_command(label="延迟", 
@@ -2909,6 +2934,13 @@ class TaskEditor:
                                        command=lambda: self.delete_step_at_position(step_index))
         else:
             # 在空白处点击，显示添加菜单
+            
+            # 粘贴菜单项（在列表末尾粘贴）
+            if self.clipboard_step is not None:
+                context_menu.add_command(label="📄 粘贴步骤 (Ctrl+V)", 
+                                       command=lambda: self.paste_step(len(self.execution_steps)))
+                context_menu.add_separator()
+            
             context_menu.add_command(label="添加延迟", 
                                    command=lambda: self.add_function("delay"))
             context_menu.add_command(label="添加鼠标移动", 
@@ -3059,6 +3091,82 @@ class TaskEditor:
             
             # 显示状态
             self.update_status(f"已删除步骤: {step_desc}")
+    
+    def copy_step(self, step_index):
+        """复制步骤到剪贴板"""
+        if 0 <= step_index < len(self.execution_steps):
+            step = self.execution_steps[step_index]
+            # 深度复制步骤数据
+            import copy
+            self.clipboard_step = copy.deepcopy(step)
+            
+            # 获取步骤信息显示状态
+            step_info = self.get_step_info(step)
+            self.update_status(f"已复制步骤: {step_info['description']}")
+    
+    def paste_step(self, position):
+        """在指定位置粘贴步骤"""
+        if self.clipboard_step is None:
+            self.update_status("剪贴板为空，无法粘贴")
+            return
+        
+        # 深度复制剪贴板中的步骤
+        import copy
+        new_step = copy.deepcopy(self.clipboard_step)
+        
+        # 在指定位置插入步骤
+        self.execution_steps.insert(position, new_step)
+        
+        # 重新编号所有步骤
+        self.renumber_all_steps()
+        
+        # 刷新列表
+        self.refresh_execution_list()
+        
+        # 显示状态
+        step_info = self.get_step_info(new_step)
+        self.update_status(f"已在位置 {position + 1} 粘贴: {step_info['description']}")
+    
+    def clear_clipboard(self):
+        """清空剪贴板"""
+        if self.clipboard_step is not None:
+            step_info = self.get_step_info(self.clipboard_step)
+            self.clipboard_step = None
+            self.update_status(f"已清空剪贴板: {step_info['description']}")
+        else:
+            self.update_status("剪贴板已经是空的")
+    
+    def on_copy_shortcut(self, event):
+        """处理Ctrl+C快捷键复制"""
+        selection = self.exec_tree.selection()
+        if selection:
+            item = selection[0]
+            step_num = int(self.exec_tree.item(item)['values'][0])
+            
+            # 找到对应的步骤索引
+            for i, step in enumerate(self.execution_steps):
+                step_info = self.get_step_info(step)
+                if step_info['step'] == step_num:
+                    self.copy_step(i)
+                    break
+    
+    def on_paste_shortcut(self, event):
+        """处理Ctrl+V快捷键粘贴"""
+        selection = self.exec_tree.selection()
+        if selection:
+            # 粘贴到选中项目之前
+            item = selection[0]
+            step_num = int(self.exec_tree.item(item)['values'][0])
+            
+            # 找到对应的步骤索引
+            for i, step in enumerate(self.execution_steps):
+                step_info = self.get_step_info(step)
+                if step_info['step'] == step_num:
+                    self.paste_step(i)
+                    break
+        else:
+            # 如果没有选中任何项目，粘贴到列表末尾
+            self.paste_step(len(self.execution_steps))
     
     def renumber_all_steps(self):
         """重新编号所有步骤"""

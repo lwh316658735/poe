@@ -418,6 +418,13 @@ class MouseKeyboardSimulator:
             # 检查快捷键冷却期（较短的冷却时间，避免误触）
             if not self.check_hotkey_cooldown('left_click'):
                 return
+            
+            # 检查POE窗口状态并提供用户反馈
+            is_foreground, message = self.window_manager.is_poe_window_foreground()
+            if is_foreground:
+                self.update_status("🖱️ 左键连点已启动 (POE窗口在前台)")
+            else:
+                self.update_status(f"🖱️ 左键连点已启动 (等待POE窗口前台: {message})")
                 
             self.continuous_left_clicking = True
             thread = threading.Thread(target=self.left_continuous_click_worker)
@@ -428,6 +435,7 @@ class MouseKeyboardSimulator:
         """停止左键连续点击"""
         if self.continuous_left_clicking:
             self.continuous_left_clicking = False
+            self.update_status("🛑 左键连点已停止")
             # 释放Ctrl键
             try:
                 pyautogui.keyUp('ctrl')
@@ -440,6 +448,13 @@ class MouseKeyboardSimulator:
             # 检查快捷键冷却期（较短的冷却时间，避免误触）
             if not self.check_hotkey_cooldown('right_click'):
                 return
+            
+            # 检查POE窗口状态并提供用户反馈
+            is_foreground, message = self.window_manager.is_poe_window_foreground()
+            if is_foreground:
+                self.update_status("🖱️ 右键连点已启动 (POE窗口在前台)")
+            else:
+                self.update_status(f"🖱️ 右键连点已启动 (等待POE窗口前台: {message})")
                 
             self.continuous_right_clicking = True
             thread = threading.Thread(target=self.right_continuous_click_worker)
@@ -448,7 +463,9 @@ class MouseKeyboardSimulator:
     
     def stop_right_continuous_click(self, e):
         """停止右键连续点击"""
-        self.continuous_right_clicking = False
+        if self.continuous_right_clicking:
+            self.continuous_right_clicking = False
+            self.update_status("🛑 右键连点已停止")
     
     def left_continuous_click_worker(self):
         """左键连续点击工作线程"""
@@ -457,7 +474,13 @@ class MouseKeyboardSimulator:
             interval = self.get_left_click_interval()
             pyautogui.keyDown('ctrl')       
             while self.continuous_left_clicking:
-                pyautogui.click()
+                # 检查POE窗口是否在前台
+                is_foreground, message = self.window_manager.is_poe_window_foreground()
+                if is_foreground:
+                    pyautogui.click()
+                else:
+                    # POE窗口不在前台时，暂停点击但继续循环
+                    pass
                 time.sleep(interval / 1000.0)
         except Exception as e:
             self.update_status(f"左键连点出错: {str(e)}")
@@ -474,7 +497,13 @@ class MouseKeyboardSimulator:
         try:
             interval = self.get_right_click_interval()
             while self.continuous_right_clicking:
-                pyautogui.rightClick()
+                # 检查POE窗口是否在前台
+                is_foreground, message = self.window_manager.is_poe_window_foreground()
+                if is_foreground:
+                    pyautogui.rightClick()
+                else:
+                    # POE窗口不在前台时，暂停点击但继续循环
+                    pass
                 time.sleep(interval / 1000.0)
         except Exception as e:
             self.update_status(f"右键连点出错: {str(e)}")

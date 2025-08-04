@@ -6,7 +6,7 @@ UI组件模块
 import tkinter as tk
 from tkinter import ttk, messagebox
 import keyboard
-from version import get_version_info, get_version_string, get_latest_changes
+from version import get_version_info, get_version_string, get_latest_changes, get_all_version_history
 
 
 class UIComponents:
@@ -528,7 +528,7 @@ class UIComponents:
         desc_label.grid(row=3, column=1, sticky=tk.W, pady=(5, 0))
         
         # 更新日志区域
-        changelog_frame = ttk.LabelFrame(settings_frame, text="最新更新", padding="10")
+        changelog_frame = ttk.LabelFrame(settings_frame, text="版本历史", padding="10")
         changelog_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
         
         # 创建滚动文本框显示更新内容
@@ -537,10 +537,10 @@ class UIComponents:
         changelog_scrollbar = ttk.Scrollbar(changelog_frame, orient=tk.VERTICAL, command=changelog_text.yview)
         changelog_text.configure(yscrollcommand=changelog_scrollbar.set)
         
-        # 插入更新内容
-        changes = get_latest_changes()
+        # 插入所有版本历史记录
+        all_changes = get_all_version_history()
         changelog_text.delete(1.0, tk.END)
-        for change in changes:
+        for change in all_changes:
             changelog_text.insert(tk.END, f"{change}\n")
         
         # 设置为只读

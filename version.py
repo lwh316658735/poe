@@ -5,7 +5,8 @@
 """
 
 # 版本信息
-VERSION = "1.0.12"
+# 主版本.次版本.修订版本.构建版本
+VERSION = "1.1.0.0"
 BUILD_DATE = "2025-08-04"
 AUTHOR = "lwh"
 DESCRIPTION = "POE自动化工具 - 支持定时任务、洗练任务、坐标管理等功能"
@@ -66,3 +67,24 @@ def get_latest_changes():
     if VERSION_HISTORY:
         return VERSION_HISTORY[0]["changes"]
     return []
+
+def get_all_version_history():
+    """获取所有版本的历史记录"""
+    all_changes = []
+    for version_info in VERSION_HISTORY:
+        version = version_info["version"]
+        date = version_info["date"]
+        changes = version_info["changes"]
+        
+        # 添加版本标题
+        all_changes.append(f"🚀 版本 {version} ({date})")
+        all_changes.append("=" * 50)
+        
+        # 添加该版本的所有更新内容
+        for change in changes:
+            all_changes.append(change)
+        
+        # 添加空行分隔不同版本
+        all_changes.append("")
+    
+    return all_changes

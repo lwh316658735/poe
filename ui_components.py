@@ -560,11 +560,11 @@ class UIComponents:
         status_info_frame.columnconfigure(0, weight=1)
         
         # 创建状态日志区域
-        log_frame = ttk.LabelFrame(self.status_frame, text="状态日志", padding="5")
-        log_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(5, 0))
+        self.log_frame = ttk.LabelFrame(self.status_frame, text="状态日志", padding="5")
+        self.log_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(5, 0))
         
         # 创建日志操作按钮框架
-        log_buttons_frame = ttk.Frame(log_frame)
+        log_buttons_frame = ttk.Frame(self.log_frame)
         log_buttons_frame.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 5))
         
         # 清空日志按钮
@@ -576,9 +576,9 @@ class UIComponents:
         save_log_btn.grid(row=0, column=1, padx=(5, 0))
         
         # 创建Text组件用于显示详细日志 
-        self.status_text = tk.Text(log_frame, height=6, wrap=tk.WORD, font=("Microsoft YaHei", 9), 
+        self.status_text = tk.Text(self.log_frame, height=6, wrap=tk.WORD, font=("Microsoft YaHei", 9), 
                                  bg="#f8f9fa", fg="#212529", selectbackground="#007bff")
-        scrollbar = ttk.Scrollbar(log_frame, orient="vertical", command=self.status_text.yview)
+        scrollbar = ttk.Scrollbar(self.log_frame, orient="vertical", command=self.status_text.yview)
         self.status_text.configure(yscrollcommand=scrollbar.set)
         
         # 设置文本为只读
@@ -592,8 +592,8 @@ class UIComponents:
         scrollbar.grid(row=1, column=1, sticky=(tk.N, tk.S))
         
         # 配置日志区域网格权重
-        log_frame.columnconfigure(0, weight=1)
-        log_frame.rowconfigure(1, weight=1)  # 文本区域可伸缩
+        self.log_frame.columnconfigure(0, weight=1)
+        self.log_frame.rowconfigure(1, weight=1)  # 文本区域可伸缩
         
         # 配置状态栏网格权重
         self.status_frame.columnconfigure(0, weight=1)
@@ -1171,3 +1171,16 @@ class UIComponents:
             finally:
                 # 确保菜单在使用后被销毁
                 context_menu.bind('<FocusOut>', lambda e: context_menu.destroy())
+    
+    def toggle_log_frame_display(self, show):
+        """根据日志级别控制状态日志区域的显示/隐藏"""
+        try:
+            if hasattr(self, 'log_frame'):
+                if show:
+                    # 显示日志区域
+                    self.log_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(5, 0))
+                else:
+                    # 隐藏日志区域
+                    self.log_frame.grid_remove()
+        except Exception as e:
+            print(f"控制日志区域显示失败: {e}")

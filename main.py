@@ -221,6 +221,14 @@ class MouseKeyboardSimulator:
         try:
             level = int(self.ui.log_level_var.get())
             self.task_manager.set_log_level(level)
+            
+            # 根据日志级别控制日志区域显示
+            if level == 0:
+                # 关闭级别：隐藏日志区域
+                self.ui.toggle_log_frame_display(False)
+            else:
+                # 其他级别：显示日志区域
+                self.ui.toggle_log_frame_display(True)
         except Exception as e:
             self.update_status(f"设置日志级别失败: {e}")
     
@@ -255,6 +263,12 @@ class MouseKeyboardSimulator:
         try:
             current_level = self.task_manager.log_level
             self.ui.log_level_var.set(str(current_level))
+            
+            # 根据当前日志级别设置日志区域显示状态
+            if current_level == 0:
+                self.ui.toggle_log_frame_display(False)
+            else:
+                self.ui.toggle_log_frame_display(True)
         except Exception as e:
             print(f"加载日志级别到UI失败: {e}")
     

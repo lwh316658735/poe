@@ -925,8 +925,13 @@ class TaskManager:
             return problematic_steps
         
         for step in execution_steps:
-            step_type = step.type if hasattr(step, 'type') else step.get('type')
-            params = step.params if hasattr(step, 'params') else step.get('params', {})
+            # 兼容对象和字典格式
+            if hasattr(step, 'type'):
+                step_type = step.type
+                params = step.params
+            else:
+                step_type = step.get('type', '')
+                params = step.get('params', {})
             
             if step_type == "mouse_move":
                 if params.get('type') == 'coordinate':
@@ -1203,6 +1208,7 @@ class TaskManager:
                 
                 
                 item_size = params.get('item_size', '1x1')
+                loop_restart = params.get('loop_restart', False)
                 
                 self.log_info(f"   → 移动到背包位置: 第{grid_position}格 ({item_size})")
                 
@@ -1222,11 +1228,16 @@ class TaskManager:
                 is_last_position = self.is_last_backpack_position(grid_position, item_size)
                 
                 if is_last_position:
-                    # 当前是最后一个位置，标记状态
-                    self.log_info(f"   → 当前是最后一个背包位置（第{grid_position}格），循环将在完成后停止")
-                    # 设置一个属性标记这是最后一个背包位置
-                    self.is_last_backpack_position_reached = True
-                    # 不要更新 current_backpack_position，避免重复执行
+                    # 当前是最后一个位置
+                    if loop_restart:
+                        # 开启循环重新开始，重置到第一个位置
+                        self.log_info(f"   → 到达最后背包位置（第{grid_position}格），重新从第一格开始")
+                        self.current_backpack_position = 1
+                        self.is_last_backpack_position_reached = False
+                    else:
+                        # 不开启循环重新开始，标记停止状态
+                        self.log_info(f"   → 当前是最后一个背包位置（第{grid_position}格），循环将在完成后停止")
+                        self.is_last_backpack_position_reached = True
                 else:
                     # 还有下一个位置，寻找并更新
                     next_position = self.get_next_backpack_position(grid_position, item_size)
@@ -1238,7 +1249,13 @@ class TaskManager:
                     else:
                         # 理论上不应该到这里，因为上面已经检查了是否是最后位置
                         self.log_warning(f"   ⚠ 警告：位置计算异常，无法找到下一个位置")
-                        self.is_last_backpack_position_reached = True
+                        if loop_restart:
+                            # 如果开启循环重新开始，重置到第一个位置
+                            self.log_info(f"   → 位置计算异常，重新从第一格开始")
+                            self.current_backpack_position = 1
+                            self.is_last_backpack_position_reached = False
+                        else:
+                            self.is_last_backpack_position_reached = True
                 
             elif step_type == "item_detection":
                 # 物品检测：检查鼠标当前位置是否有物品
@@ -1506,11 +1523,19 @@ class TaskManager:
                 
             step_info = execution_steps[step_index]
             
-            # 获取步骤信息
-            step_num = step_info.step
-            step_type = step_info.type
-            params = step_info.params
-            description = step_info.description
+            # 获取步骤信息（兼容对象和字典格式）
+            if hasattr(step_info, 'step'):
+                # ExecutionStep对象格式
+                step_num = step_info.step
+                step_type = step_info.type
+                params = step_info.params
+                description = step_info.description
+            else:
+                # 字典格式
+                step_num = step_info.get('step', 0)
+                step_type = step_info.get('type', '')
+                params = step_info.get('params', {})
+                description = step_info.get('description', '')
             
             self.log_info(f"【步骤{step_num}/{total_steps}】{description}")
             
@@ -1652,8 +1677,11 @@ class TaskManager:
         for i in range(loop_start_index + 1, len(execution_steps)):
             step_info = execution_steps[i]
             
-            # 获取步骤类型
-            step_type = step_info.type
+            # 获取步骤类型（兼容对象和字典格式）
+            if hasattr(step_info, 'type'):
+                step_type = step_info.type
+            else:
+                step_type = step_info.get('type', '')
             
             if step_type == 'loop_start':
                 nested_level += 1

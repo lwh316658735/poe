@@ -1250,8 +1250,8 @@ class TaskEditor:
         main_frame.grid_columnconfigure(1, weight=1)
         
         # 配置主框架的行权重，让预览区域可以扩展
-        for i in range(5):  # 有5行内容
-            if i == 3:  # 预览区域所在的行
+        for i in range(6):  # 有6行内容
+            if i == 4:  # 预览区域所在的行
                 main_frame.grid_rowconfigure(i, weight=1)
             else:
                 main_frame.grid_rowconfigure(i, weight=0)
@@ -1262,8 +1262,10 @@ class TaskEditor:
         
         # 获取当前参数
         current_item_size = "1x1"
+        current_loop_restart = False
         if current_params:
             current_item_size = current_params.get('item_size', '1x1')
+            current_loop_restart = current_params.get('loop_restart', False)
         
         # 物品大小设置
         ttk.Label(main_frame, text="物品大小:", font=("Microsoft YaHei", 11)).grid(
@@ -1277,11 +1279,20 @@ class TaskEditor:
         # 物品大小说明
         size_info = ttk.Label(main_frame, text="(格式: 宽x高，如2x3表示宽2格高3格)", 
                              font=("Microsoft YaHei", 9), foreground="#666666")
-        size_info.grid(row=2, column=0, columnspan=2, pady=(0, 20))
+        size_info.grid(row=2, column=0, columnspan=2, pady=(0, 15))
+        
+        # 循环重新开始选项
+        loop_restart_var = tk.BooleanVar(value=current_loop_restart)
+        loop_restart_checkbox = ttk.Checkbutton(
+            main_frame, 
+            text="循环次数超过可移动次数时从头继续开始", 
+            variable=loop_restart_var
+        )
+        loop_restart_checkbox.grid(row=3, column=0, columnspan=2, sticky=tk.W, pady=(0, 20))
         
         # 预览区域
         preview_frame = ttk.LabelFrame(main_frame, text="预览信息", padding="15")
-        preview_frame.grid(row=3, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(10, 20))
+        preview_frame.grid(row=4, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(10, 20))
         preview_frame.grid_columnconfigure(0, weight=1)
         preview_frame.grid_rowconfigure(0, weight=1)
         
@@ -1453,11 +1464,14 @@ class TaskEditor:
                     messagebox.showerror("错误", f"无法放置{item_size}大小的物品！\n\n可能原因：\n- 物品大小超出背包边界\n- 背包配置不正确\n\n请检查背包设置或选择合适的物品大小。")
                     return
                 
+                loop_restart = loop_restart_var.get()
+                
                 if is_edit_mode:
                     result[0] = {
                         'params': {
                             'grid_position': grid_pos,
-                            'item_size': item_size
+                            'item_size': item_size,
+                            'loop_restart': loop_restart
                         },
                         'description': f'移动到背包位置 ({item_size})'
                     }
@@ -1467,7 +1481,8 @@ class TaskEditor:
                         'type': 'backpack_position',
                         'params': {
                             'grid_position': grid_pos,
-                            'item_size': item_size
+                            'item_size': item_size,
+                            'loop_restart': loop_restart
                         },
                         'description': f'移动到背包位置 ({item_size})'
                     }
@@ -1478,7 +1493,7 @@ class TaskEditor:
         
         # 按钮框架
         button_frame = ttk.Frame(main_frame)
-        button_frame.grid(row=4, column=0, columnspan=2, pady=(20, 0))
+        button_frame.grid(row=5, column=0, columnspan=2, pady=(20, 0))
         
         confirm_btn = ttk.Button(button_frame, text="确定", command=confirm, width=12)
         cancel_btn = ttk.Button(button_frame, text="取消", command=dialog.destroy, width=12)

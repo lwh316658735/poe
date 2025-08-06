@@ -53,6 +53,7 @@ class UIComponents:
         self.create_automation_tab()
         self.create_reforge_tab()
         self.create_settings_tab()
+        self.create_experimental_tab()
         
         # 创建状态栏
         self.create_status_bar()
@@ -535,6 +536,38 @@ class UIComponents:
         changelog_frame.rowconfigure(0, weight=1)
         settings_frame.columnconfigure(0, weight=1)
         settings_frame.rowconfigure(2, weight=1)
+    
+    def create_experimental_tab(self):
+        """创建实验功能Tab页"""
+        experimental_frame = ttk.Frame(self.notebook, padding="10")
+        self.notebook.add(experimental_frame, text="实验")
+        
+        # 拖动控件区域
+        drag_control_frame = ttk.LabelFrame(experimental_frame, text="拖动控件", padding="10")
+        drag_control_frame.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        # 启动拖动控件按钮
+        drag_control_button = ttk.Button(drag_control_frame, text="启动拖动控件页面", 
+                                       command=self.callbacks.get('open_drag_control_window', lambda: None))
+        drag_control_button.grid(row=0, column=0, padx=5)
+        
+        # 说明文字
+        description_label = ttk.Label(drag_control_frame, text="点击按钮打开一个独立的拖动控件测试窗口")
+        description_label.grid(row=0, column=1, padx=(20, 0), sticky=tk.W)
+        
+        # 添加占位区域用于未来扩展
+        placeholder_frame = ttk.LabelFrame(experimental_frame, text="其他实验功能", padding="10")
+        placeholder_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(10, 0))
+        
+        placeholder_label = ttk.Label(placeholder_frame, text="此区域预留给未来的实验性功能",
+                                    font=("Microsoft YaHei", 10), foreground="gray")
+        placeholder_label.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=20, pady=20)
+        
+        # 配置网格权重
+        experimental_frame.columnconfigure(0, weight=1)
+        experimental_frame.rowconfigure(1, weight=1)
+        placeholder_frame.columnconfigure(0, weight=1)
+        placeholder_frame.rowconfigure(0, weight=1)
     
     
     def create_status_bar(self):

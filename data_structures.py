@@ -62,6 +62,7 @@ class MouseMoveParams:
 class ClickParams:
     """点击参数"""
     click_type: str  # "左键点击", "右键点击", "中键点击"
+    check_item_picked: bool = False  # 是否检查物品被拾取（仅左键点击有效）
 
 
 @dataclass

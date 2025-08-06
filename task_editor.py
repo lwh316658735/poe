@@ -648,7 +648,7 @@ class TaskEditor:
         
         dialog = tk.Toplevel(self.edit_window)
         dialog.title(title)
-        dialog.geometry("350x250")
+        dialog.geometry("350x320")
         dialog.transient(self.edit_window)
         dialog.grab_set()
         dialog.resizable(False, False)
@@ -656,8 +656,8 @@ class TaskEditor:
         # 居中显示
         dialog.update_idletasks()
         x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 175
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 125
-        dialog.geometry(f"350x250+{x}+{y}")
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 160
+        dialog.geometry(f"350x320+{x}+{y}")
         
         # 主框架
         main_frame = ttk.Frame(dialog, padding="25")
@@ -670,8 +670,10 @@ class TaskEditor:
         
         # 获取当前参数
         current_click_type = "左键点击"
+        current_check_item = False
         if current_params:
             current_click_type = current_params.get('click_type', '左键点击')
+            current_check_item = current_params.get('check_item_picked', False)
         
         # 点击类型选择
         ttk.Label(main_frame, text="点击类型:", font=("Microsoft YaHei", 10)).grid(
@@ -686,30 +688,64 @@ class TaskEditor:
         # 说明文字
         info_label = ttk.Label(main_frame, text="选择要执行的鼠标点击类型", 
                               font=("Microsoft YaHei", 9), foreground="#666666")
-        info_label.grid(row=2, column=0, columnspan=2, pady=(5, 25))
+        info_label.grid(row=2, column=0, columnspan=2, pady=(5, 15))
+        
+        # 检查物品复选框（仅左键点击时显示）
+        check_item_var = tk.BooleanVar(value=current_check_item)
+        check_item_cb = ttk.Checkbutton(main_frame, 
+                                       text="点击后检查物品是否被拾取",
+                                       variable=check_item_var)
+        check_item_cb.grid(row=3, column=0, columnspan=2, sticky=tk.W, pady=(0, 5))
+        
+        # 复选框说明
+        check_info = ttk.Label(main_frame, 
+                             text="勾选后会在点击后复制物品信息，\n最多重试5次确保物品被拾取",
+                             font=("Microsoft YaHei", 9), 
+                             foreground="#666666")
+        check_info.grid(row=4, column=0, columnspan=2, pady=(0, 20))
+        
+        # 根据点击类型显示/隐藏复选框
+        def update_checkbox_visibility(*args):
+            if click_type_var.get() == "左键点击":
+                check_item_cb.grid()
+                check_info.grid()
+            else:
+                check_item_cb.grid_remove()
+                check_info.grid_remove()
+                check_item_var.set(False)
+        
+        click_type_var.trace('w', update_checkbox_visibility)
+        update_checkbox_visibility()
         
         result = [None]
         
         def confirm():
             click_type = click_type_var.get()
+            check_item = check_item_var.get() if click_type == "左键点击" else False
             
             if is_edit_mode:
                 result[0] = {
-                    'params': {'click_type': click_type},
-                    'description': click_type
+                    'params': {
+                        'click_type': click_type,
+                        'check_item_picked': check_item
+                    },
+                    'description': f"{click_type}{'(检查物品)' if check_item else ''}"
                 }
             else:
                 result[0] = {
                     'step': self.step_counter,
                     'type': 'click',
-                    'params': {'click_type': click_type},
-                    'description': click_type
+                    'params': {
+                        'click_type': click_type,
+                        'check_item_picked': check_item
+                    },
+                    'description': f"{click_type}{'(检查物品)' if check_item else ''}"
                 }
             dialog.destroy()
         
         # 按钮框架
         button_frame = ttk.Frame(main_frame)
-        button_frame.grid(row=3, column=0, columnspan=2, pady=(10, 0))
+        button_frame.grid(row=5, column=0, columnspan=2, pady=(10, 0))
         
         confirm_btn = ttk.Button(button_frame, text="确定", command=confirm, width=12)
         cancel_btn = ttk.Button(button_frame, text="取消", command=dialog.destroy, width=12)
@@ -2203,9 +2239,10 @@ class TaskEditor:
         result = self.create_click_dialog(current_params)
         
         if result:
-            # 更新步骤
-            self.execution_steps[step_index]['params'] = result['params']
-            self.execution_steps[step_index]['description'] = result['description']
+            # 更新步骤 - 使用统一的更新方法
+            self.update_step_info(self.execution_steps[step_index], 
+                                params=result['params'], 
+                                description=result['description'])
             self.refresh_execution_list()
             
             click_type = result['params']['click_type']

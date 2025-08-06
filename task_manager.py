@@ -1024,9 +1024,44 @@ class TaskManager:
                 
                 # 点击
                 click_type = params['click_type']
+                check_item_picked = params.get('check_item_picked', False)
+                
                 if click_type == "左键点击":
-                    pyautogui.click()
-                    self.log_debug(f"   ✓ 执行左键点击")
+                    if check_item_picked:
+                        # 需要检查物品是否被拾取
+                        self.log_debug(f"   → 执行左键点击（检查物品拾取）")
+                        max_retries = 5
+                        for retry in range(max_retries):
+                            # 清空剪贴板
+                            pyperclip.copy("")
+                            time.sleep(0.05)
+                            
+                            # 执行左键点击
+                            pyautogui.click()
+                            time.sleep(0.03)  # 等待物品被拾取，增加延迟
+                            
+                            # 复制物品信息（Ctrl+C）
+                            pyautogui.hotkey('ctrl', 'c')
+                            time.sleep(0.05)  # 等待复制完成，增加延迟
+                            
+                            # 检查剪贴板是否有内容
+                            clipboard_content = pyperclip.paste()
+                            if clipboard_content and clipboard_content.strip():
+                                self.log_debug(f"   ✓ 物品已被拾取（第{retry+1}次尝试）")
+                                # 打印剪贴板内容的前100个字符
+                                content_preview = clipboard_content[:100] + "..." if len(clipboard_content) > 100 else clipboard_content
+                                self.log_info(f"   → 检测到物品信息：{content_preview.replace(chr(10), ' ')}")
+                                break
+                            else:
+                                if retry < max_retries - 1:
+                                    self.log_debug(f"   → 物品未被拾取，剪贴板为空，重试（{retry+1}/{max_retries}）")
+                                else:
+                                    self.log_warning(f"   ⚠ 物品拾取失败，已尝试{max_retries}次，剪贴板仍为空")
+                                    break  # 跳出最近的循环
+                    else:
+                        # 普通左键点击
+                        pyautogui.click()
+                        self.log_debug(f"   ✓ 执行左键点击")
                 elif click_type == "右键点击":
                     pyautogui.rightClick()
                     self.log_debug(f"   ✓ 执行右键点击")

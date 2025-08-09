@@ -6,13 +6,20 @@
 
 # 版本信息
 # 主版本.次版本.修订版本.构建版本
-VERSION = "1.1.1.4"
-BUILD_DATE = "2025-08-05"
+VERSION = "1.1.2.0"
+BUILD_DATE = "2025-08-06"
 AUTHOR = "lwh"
 DESCRIPTION = "POE自动化工具 - 支持定时任务、洗练任务、坐标管理等功能"
 
 # 版本历史
 VERSION_HISTORY = [
+        {
+        "version": "1.1.2",
+        "date": "2025-08-06",
+        "changes": [
+            "✨ 添加鼠标左键点击检查物品是否被点击起来功能"
+        ]
+    },
     {
         "version": "1.1.1",
         "date": "2025-08-04",

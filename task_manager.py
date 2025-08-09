@@ -1034,7 +1034,7 @@ class TaskManager:
                         for retry in range(max_retries):
                             # 清空剪贴板
                             pyperclip.copy("")
-                            time.sleep(0.05)
+                            #time.sleep(0.05)
                             
                             # 执行左键点击
                             pyautogui.click()

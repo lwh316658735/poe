@@ -335,6 +335,9 @@ class ProcessEditor:
         while y <= y2:
             self.canvas.create_line(x1, y, x2, y, fill="#E0E0E0", tags="grid_line")
             y += current_grid_size
+        
+        # 将所有网格线移动到最底层
+        self.canvas.tag_lower("grid_line")
     
     def select_node_type(self, node_type):
         """选择节点类型"""

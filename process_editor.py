@@ -622,17 +622,530 @@ class ProcessEditor:
         self.canvas.config(cursor="")
     
     def calculate_connection_path(self, start_pos, end_pos):
-        """计算连接路径，绕过所有节点"""
+        """计算连接路径，强制垂直进出，最短距离10像素"""
         start_x, start_y = start_pos
         end_x, end_y = end_pos
         
-        # 简单的直角连接路径（后续可以优化为智能路径规划）
-        mid_x = start_x + (end_x - start_x) * 0.5
+        # 强制垂直进出，最短距离10像素
+        min_vertical_distance = 10
         
-        # 创建路径点
-        path = [start_x, start_y, mid_x, start_y, mid_x, end_y, end_x, end_y]
+        # 从输出点垂直向下10像素，然后到输入点垂直向上10像素
+        # 路径：起点 -> 起点下方10px -> 终点上方10px -> 终点
         
-        return path
+        # 计算垂直延伸点
+        start_extend_y = start_y + min_vertical_distance  # 输出点向下10px
+        end_extend_y = end_y - min_vertical_distance      # 输入点向上10px
+        
+        # 获取可能阻挡路径的节点
+        blocking_nodes = self.get_blocking_nodes_vertical(start_pos, end_pos, 
+                                                        start_extend_y, end_extend_y)
+        
+        if not blocking_nodes:
+            # 没有阻挡，使用简单的垂直路径
+            return self.create_vertical_path(start_x, start_y, end_x, end_y, 
+                                           start_extend_y, end_extend_y)
+        
+        # 有阻挡节点，计算垂直绕过路径
+        return self.create_vertical_avoiding_path(start_x, start_y, end_x, end_y,
+                                                start_extend_y, end_extend_y, blocking_nodes)
+    
+    def get_blocking_nodes_vertical(self, start_pos, end_pos, start_extend_y, end_extend_y):
+        """获取垂直路径上可能阻挡的节点"""
+        start_x, start_y = start_pos
+        end_x, end_y = end_pos
+        
+        blocking_nodes = []
+        
+        # 计算垂直路径的边界框
+        min_x = min(start_x, end_x) - 20  # 增加一些边距
+        max_x = max(start_x, end_x) + 20
+        min_y = min(start_extend_y, end_extend_y) - 20
+        max_y = max(start_extend_y, end_extend_y) + 20
+        
+        for node in self.nodes:
+            # 获取节点的边界框
+            node_left = node['x'] - node['width'] // 2
+            node_right = node['x'] + node['width'] // 2
+            node_top = node['y'] - node['height'] // 2
+            node_bottom = node['y'] + node['height'] // 2
+            
+            # 检查节点是否在路径区域内
+            if (node_right >= min_x and node_left <= max_x and 
+                node_bottom >= min_y and node_top <= max_y):
+                # 排除起点和终点所在的节点
+                start_node = self.get_node_at_position(start_pos)
+                end_node = self.get_node_at_position(end_pos)
+                if node != start_node and node != end_node:
+                    blocking_nodes.append(node)
+        
+        return blocking_nodes
+    
+    def create_vertical_path(self, start_x, start_y, end_x, end_y, start_extend_y, end_extend_y):
+        """创建简单的垂直进出路径"""
+        # 路径：起点 -> 起点下方10px -> 终点上方10px -> 终点
+        return [
+            start_x, start_y,           # 起点（输出点）
+            start_x, start_extend_y,    # 垂直向下10px
+            end_x, end_extend_y,        # 水平到终点上方10px
+            end_x, end_y                # 垂直向上到终点（输入点）
+        ]
+    
+    def create_vertical_avoiding_path(self, start_x, start_y, end_x, end_y, 
+                                    start_extend_y, end_extend_y, blocking_nodes):
+        """创建避开节点的垂直路径"""
+        
+        # 计算所有阻挡节点的边界框
+        if not blocking_nodes:
+            return self.create_vertical_path(start_x, start_y, end_x, end_y, start_extend_y, end_extend_y)
+        
+        # 获取阻挡区域的边界
+        obstacle_bounds = self.get_combined_node_bounds(blocking_nodes)
+        if not obstacle_bounds:
+            return self.create_vertical_path(start_x, start_y, end_x, end_y, start_extend_y, end_extend_y)
+        
+        obstacle_left, obstacle_top, obstacle_right, obstacle_bottom = obstacle_bounds
+        
+        # 添加安全边距
+        safety_margin = 15
+        obstacle_left -= safety_margin
+        obstacle_right += safety_margin
+        obstacle_top -= safety_margin
+        obstacle_bottom += safety_margin
+        
+        # 选择绕过策略：上方绕过或下方绕过
+        # 优先选择距离较短的路径
+        
+        # 上方绕过路径
+        upper_bypass_y = obstacle_top - 10
+        upper_path = [
+            start_x, start_y,
+            start_x, start_extend_y,
+            start_x, upper_bypass_y,    # 向上绕到阻挡区域上方
+            end_x, upper_bypass_y,      # 水平移动
+            end_x, end_extend_y,
+            end_x, end_y
+        ]
+        
+        # 下方绕过路径  
+        lower_bypass_y = obstacle_bottom + 10
+        lower_path = [
+            start_x, start_y,
+            start_x, start_extend_y,
+            start_x, lower_bypass_y,    # 向下绕到阻挡区域下方
+            end_x, lower_bypass_y,      # 水平移动
+            end_x, end_extend_y,
+            end_x, end_y
+        ]
+        
+        # 计算两条路径的成本，选择较短的一条
+        upper_cost = self.calculate_path_cost(upper_path)
+        lower_cost = self.calculate_path_cost(lower_path)
+        
+        # 检查路径是否仍然与节点冲突
+        upper_valid = not self.vertical_path_conflicts(upper_path, blocking_nodes)
+        lower_valid = not self.vertical_path_conflicts(lower_path, blocking_nodes)
+        
+        if upper_valid and lower_valid:
+            # 两条路径都可用，选择成本较低的
+            return upper_path if upper_cost < lower_cost else lower_path
+        elif upper_valid:
+            return upper_path
+        elif lower_valid:
+            return lower_path
+        else:
+            # 两条路径都有冲突，使用扩展绕行
+            return self.create_extended_vertical_path(start_x, start_y, end_x, end_y,
+                                                    obstacle_left, obstacle_right, obstacle_top, obstacle_bottom)
+    
+    def vertical_path_conflicts(self, path, blocking_nodes):
+        """检查垂直路径是否与节点冲突"""
+        if len(path) < 4:
+            return True
+        
+        # 检查路径的每个线段是否与节点相交
+        for i in range(0, len(path) - 2, 2):
+            x1, y1 = path[i], path[i + 1]
+            x2, y2 = path[i + 2], path[i + 3]
+            
+            for node in blocking_nodes:
+                if self.path_intersects_node(x1, y1, x2, y2, node):
+                    return True
+        
+        return False
+    
+    def create_extended_vertical_path(self, start_x, start_y, end_x, end_y,
+                                    obstacle_left, obstacle_right, obstacle_top, obstacle_bottom):
+        """创建扩展的垂直绕行路径"""
+        
+        # 使用更大的扩展边距
+        extend_margin = 30
+        
+        # 计算中点位置来决定绕行方向
+        mid_y = (start_y + end_y) / 2
+        obstacle_center_y = (obstacle_top + obstacle_bottom) / 2
+        
+        if mid_y < obstacle_center_y:
+            # 路径中点在阻挡区域上方，从上方扩展绕行
+            bypass_y = obstacle_top - extend_margin
+        else:
+            # 路径中点在阻挡区域下方，从下方扩展绕行
+            bypass_y = obstacle_bottom + extend_margin
+        
+        return [
+            start_x, start_y,
+            start_x, start_y + 10,      # 向下10px
+            start_x, bypass_y,          # 到绕行高度
+            end_x, bypass_y,            # 水平移动
+            end_x, end_y - 10,          # 到终点上方10px
+            end_x, end_y                # 到终点
+        ]
+    
+    def get_blocking_nodes(self, start_pos, end_pos):
+        """获取可能阻挡连线路径的节点"""
+        start_x, start_y = start_pos
+        end_x, end_y = end_pos
+        
+        blocking_nodes = []
+        
+        # 计算起点到终点的边界框（扩展一些边距）
+        margin = 20
+        min_x = min(start_x, end_x) - margin
+        max_x = max(start_x, end_x) + margin
+        min_y = min(start_y, end_y) - margin
+        max_y = max(start_y, end_y) + margin
+        
+        for node in self.nodes:
+            # 获取节点的边界框
+            node_left = node['x'] - node['width'] // 2
+            node_right = node['x'] + node['width'] // 2
+            node_top = node['y'] - node['height'] // 2
+            node_bottom = node['y'] + node['height'] // 2
+            
+            # 检查节点是否在路径区域内
+            if (node_right >= min_x and node_left <= max_x and 
+                node_bottom >= min_y and node_top <= max_y):
+                # 排除起点和终点所在的节点
+                start_node = self.get_node_at_position(start_pos)
+                end_node = self.get_node_at_position(end_pos)
+                if node != start_node and node != end_node:
+                    blocking_nodes.append(node)
+        
+        return blocking_nodes
+    
+    def get_node_at_position(self, pos):
+        """获取指定位置的节点"""
+        x, y = pos
+        for node in self.nodes:
+            # 检查位置是否在节点的连接点附近
+            for point in node.get('input_points', []) + node.get('output_points', []):
+                coords = self.canvas.coords(point)
+                if len(coords) >= 4:
+                    point_x = (coords[0] + coords[2]) / 2
+                    point_y = (coords[1] + coords[3]) / 2
+                    if abs(x - point_x) < 10 and abs(y - point_y) < 10:
+                        return node
+        return None
+    
+    def create_simple_path(self, start_pos, end_pos):
+        """创建简单的直角路径"""
+        start_x, start_y = start_pos
+        end_x, end_y = end_pos
+        
+        # 判断连接方向，选择最佳的转折点
+        if abs(end_x - start_x) > abs(end_y - start_y):
+            # 水平距离更大，优先水平走向
+            mid_x = start_x + (end_x - start_x) * 0.7
+            return [start_x, start_y, mid_x, start_y, mid_x, end_y, end_x, end_y]
+        else:
+            # 垂直距离更大，优先垂直走向
+            mid_y = start_y + (end_y - start_y) * 0.7
+            return [start_x, start_y, start_x, mid_y, end_x, mid_y, end_x, end_y]
+    
+    def create_avoiding_path(self, start_pos, end_pos, blocking_nodes):
+        """创建避开节点的路径"""
+        start_x, start_y = start_pos
+        end_x, end_y = end_pos
+        
+        # 检查起点和终点的距离
+        distance = ((end_x - start_x) ** 2 + (end_y - start_y) ** 2) ** 0.5
+        
+        # 如果距离很近，使用特殊的近距离路径算法
+        if distance < 150:  # 150像素内算作近距离
+            return self.create_close_distance_path(start_pos, end_pos, blocking_nodes)
+        
+        # 距离较远时使用原有算法
+        path_points = [start_x, start_y]
+        
+        # 为每个阻挡节点计算绕行路径
+        current_x, current_y = start_x, start_y
+        target_x, target_y = end_x, end_y
+        
+        for node in blocking_nodes:
+            # 获取节点边界（添加安全边距）
+            safety_margin = 15
+            node_left = node['x'] - node['width'] // 2 - safety_margin
+            node_right = node['x'] + node['width'] // 2 + safety_margin
+            node_top = node['y'] - node['height'] // 2 - safety_margin
+            node_bottom = node['y'] + node['height'] // 2 + safety_margin
+            
+            # 判断是否需要绕过这个节点
+            if self.path_intersects_node(current_x, current_y, target_x, target_y, node):
+                # 需要绕过，选择绕行方向
+                bypass_points = self.calculate_bypass_points(
+                    current_x, current_y, target_x, target_y, 
+                    node_left, node_right, node_top, node_bottom
+                )
+                
+                # 添加绕行点到路径
+                for point in bypass_points:
+                    path_points.extend(point)
+                    current_x, current_y = point
+        
+        # 添加终点
+        path_points.extend([target_x, target_y])
+        
+        return path_points
+    
+    def create_close_distance_path(self, start_pos, end_pos, blocking_nodes):
+        """为近距离节点创建特殊路径"""
+        start_x, start_y = start_pos
+        end_x, end_y = end_pos
+        
+        # 如果没有阻挡节点，使用简单路径
+        if not blocking_nodes:
+            return self.create_simple_path(start_pos, end_pos)
+        
+        # 计算所有阻挡节点的边界框联合
+        all_nodes_bounds = self.get_combined_node_bounds(blocking_nodes)
+        
+        if not all_nodes_bounds:
+            return [start_x, start_y, end_x, end_y]
+        
+        left, top, right, bottom = all_nodes_bounds
+        
+        # 增加更大的安全边距，确保在近距离时也能避开
+        safety_margin = 25
+        left -= safety_margin
+        right += safety_margin
+        top -= safety_margin
+        bottom += safety_margin
+        
+        # 根据起点和终点的相对位置选择最佳绕行策略
+        return self.calculate_optimal_close_path(start_x, start_y, end_x, end_y, 
+                                               left, right, top, bottom)
+    
+    def get_combined_node_bounds(self, nodes):
+        """获取多个节点的组合边界框"""
+        if not nodes:
+            return None
+        
+        # 初始化边界
+        first_node = nodes[0]
+        min_left = first_node['x'] - first_node['width'] // 2
+        max_right = first_node['x'] + first_node['width'] // 2
+        min_top = first_node['y'] - first_node['height'] // 2
+        max_bottom = first_node['y'] + first_node['height'] // 2
+        
+        # 扩展边界包含所有节点
+        for node in nodes[1:]:
+            node_left = node['x'] - node['width'] // 2
+            node_right = node['x'] + node['width'] // 2
+            node_top = node['y'] - node['height'] // 2
+            node_bottom = node['y'] + node['height'] // 2
+            
+            min_left = min(min_left, node_left)
+            max_right = max(max_right, node_right)
+            min_top = min(min_top, node_top)
+            max_bottom = max(max_bottom, node_bottom)
+        
+        return (min_left, min_top, max_right, max_bottom)
+    
+    def calculate_optimal_close_path(self, start_x, start_y, end_x, end_y, 
+                                   obstacle_left, obstacle_right, obstacle_top, obstacle_bottom):
+        """计算近距离的最优路径"""
+        
+        # 计算四种可能的绕行路径的成本
+        paths = []
+        
+        # 路径1：从左侧绕过
+        if start_x < obstacle_left or end_x < obstacle_left:
+            left_path = [
+                start_x, start_y,
+                obstacle_left - 15, start_y,
+                obstacle_left - 15, end_y,
+                end_x, end_y
+            ]
+            left_cost = self.calculate_path_cost(left_path)
+            paths.append(('left', left_path, left_cost))
+        
+        # 路径2：从右侧绕过
+        if start_x > obstacle_right or end_x > obstacle_right:
+            right_path = [
+                start_x, start_y,
+                obstacle_right + 15, start_y,
+                obstacle_right + 15, end_y,
+                end_x, end_y
+            ]
+            right_cost = self.calculate_path_cost(right_path)
+            paths.append(('right', right_path, right_cost))
+        
+        # 路径3：从上方绕过
+        if start_y < obstacle_top or end_y < obstacle_top:
+            top_path = [
+                start_x, start_y,
+                start_x, obstacle_top - 15,
+                end_x, obstacle_top - 15,
+                end_x, end_y
+            ]
+            top_cost = self.calculate_path_cost(top_path)
+            paths.append(('top', top_path, top_cost))
+        
+        # 路径4：从下方绕过
+        if start_y > obstacle_bottom or end_y > obstacle_bottom:
+            bottom_path = [
+                start_x, start_y,
+                start_x, obstacle_bottom + 15,
+                end_x, obstacle_bottom + 15,
+                end_x, end_y
+            ]
+            bottom_cost = self.calculate_path_cost(bottom_path)
+            paths.append(('bottom', bottom_path, bottom_cost))
+        
+        # 如果没有合适的绕行路径，使用扩展路径
+        if not paths:
+            return self.create_extended_path(start_x, start_y, end_x, end_y, 
+                                           obstacle_left, obstacle_right, obstacle_top, obstacle_bottom)
+        
+        # 选择成本最低的路径
+        best_path = min(paths, key=lambda x: x[2])
+        return best_path[1]
+    
+    def calculate_path_cost(self, path):
+        """计算路径成本（总长度）"""
+        if len(path) < 4:
+            return float('inf')
+        
+        total_cost = 0
+        for i in range(0, len(path) - 2, 2):
+            x1, y1 = path[i], path[i + 1]
+            x2, y2 = path[i + 2], path[i + 3]
+            total_cost += ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5
+        
+        return total_cost
+    
+    def create_extended_path(self, start_x, start_y, end_x, end_y, 
+                           obstacle_left, obstacle_right, obstacle_top, obstacle_bottom):
+        """创建扩展绕行路径，适用于极近距离的情况"""
+        
+        # 计算扩展的绕行区域
+        extend_margin = 40
+        
+        # 选择最优的扩展方向
+        center_x = (obstacle_left + obstacle_right) / 2
+        center_y = (obstacle_top + obstacle_bottom) / 2
+        
+        # 判断起点和终点相对于阻挡区域的位置
+        start_to_center_x = start_x - center_x
+        start_to_center_y = start_y - center_y
+        end_to_center_x = end_x - center_x
+        end_to_center_y = end_y - center_y
+        
+        # 选择绕行方向：选择起点和终点都偏向的方向
+        if abs(start_to_center_x) > abs(start_to_center_y) and abs(end_to_center_x) > abs(end_to_center_y):
+            # 水平方向绕行
+            if start_to_center_x < 0 and end_to_center_x < 0:
+                # 都在左侧，从左侧绕行
+                bypass_x = obstacle_left - extend_margin
+                return [start_x, start_y, bypass_x, start_y, bypass_x, end_y, end_x, end_y]
+            elif start_to_center_x > 0 and end_to_center_x > 0:
+                # 都在右侧，从右侧绕行
+                bypass_x = obstacle_right + extend_margin
+                return [start_x, start_y, bypass_x, start_y, bypass_x, end_y, end_x, end_y]
+            else:
+                # 分布在两侧，选择较远的一侧绕行
+                if abs(start_to_center_x) > abs(end_to_center_x):
+                    bypass_x = obstacle_left - extend_margin if start_to_center_x < 0 else obstacle_right + extend_margin
+                else:
+                    bypass_x = obstacle_left - extend_margin if end_to_center_x < 0 else obstacle_right + extend_margin
+                return [start_x, start_y, bypass_x, start_y, bypass_x, end_y, end_x, end_y]
+        else:
+            # 垂直方向绕行
+            if start_to_center_y < 0 and end_to_center_y < 0:
+                # 都在上方，从上方绕行
+                bypass_y = obstacle_top - extend_margin
+                return [start_x, start_y, start_x, bypass_y, end_x, bypass_y, end_x, end_y]
+            elif start_to_center_y > 0 and end_to_center_y > 0:
+                # 都在下方，从下方绕行
+                bypass_y = obstacle_bottom + extend_margin
+                return [start_x, start_y, start_x, bypass_y, end_x, bypass_y, end_x, end_y]
+            else:
+                # 分布在上下两侧，选择较远的一侧绕行
+                if abs(start_to_center_y) > abs(end_to_center_y):
+                    bypass_y = obstacle_top - extend_margin if start_to_center_y < 0 else obstacle_bottom + extend_margin
+                else:
+                    bypass_y = obstacle_top - extend_margin if end_to_center_y < 0 else obstacle_bottom + extend_margin
+                return [start_x, start_y, start_x, bypass_y, end_x, bypass_y, end_x, end_y]
+    
+    def path_intersects_node(self, x1, y1, x2, y2, node):
+        """检查直线路径是否与节点相交"""
+        # 获取节点边界
+        node_left = node['x'] - node['width'] // 2
+        node_right = node['x'] + node['width'] // 2
+        node_top = node['y'] - node['height'] // 2
+        node_bottom = node['y'] + node['height'] // 2
+        
+        # 使用线段与矩形相交检测
+        return self.line_intersects_rect(x1, y1, x2, y2, node_left, node_top, node_right, node_bottom)
+    
+    def line_intersects_rect(self, x1, y1, x2, y2, rect_left, rect_top, rect_right, rect_bottom):
+        """检查线段是否与矩形相交"""
+        # 检查线段是否完全在矩形外
+        if ((x1 < rect_left and x2 < rect_left) or
+            (x1 > rect_right and x2 > rect_right) or
+            (y1 < rect_top and y2 < rect_top) or
+            (y1 > rect_bottom and y2 > rect_bottom)):
+            return False
+        
+        # 检查线段端点是否在矩形内
+        if ((rect_left <= x1 <= rect_right and rect_top <= y1 <= rect_bottom) or
+            (rect_left <= x2 <= rect_right and rect_top <= y2 <= rect_bottom)):
+            return True
+        
+        # 检查线段是否与矩形边相交
+        return (self.line_intersects_line(x1, y1, x2, y2, rect_left, rect_top, rect_right, rect_top) or  # 上边
+                self.line_intersects_line(x1, y1, x2, y2, rect_right, rect_top, rect_right, rect_bottom) or  # 右边
+                self.line_intersects_line(x1, y1, x2, y2, rect_right, rect_bottom, rect_left, rect_bottom) or  # 下边
+                self.line_intersects_line(x1, y1, x2, y2, rect_left, rect_bottom, rect_left, rect_top))  # 左边
+    
+    def line_intersects_line(self, x1, y1, x2, y2, x3, y3, x4, y4):
+        """检查两条线段是否相交"""
+        # 使用向量叉积判断
+        def ccw(A, B, C):
+            return (C[1] - A[1]) * (B[0] - A[0]) > (B[1] - A[1]) * (C[0] - A[0])
+        
+        A, B, C, D = (x1, y1), (x2, y2), (x3, y3), (x4, y4)
+        return ccw(A, C, D) != ccw(B, C, D) and ccw(A, B, C) != ccw(A, B, D)
+    
+    def calculate_bypass_points(self, start_x, start_y, end_x, end_y, 
+                               node_left, node_right, node_top, node_bottom):
+        """计算绕过节点的路径点"""
+        # 选择绕行方向：上下还是左右
+        if abs(end_x - start_x) > abs(end_y - start_y):
+            # 水平距离更大，选择上下绕行
+            if start_y < node_top:
+                # 从上方绕过
+                return [(start_x, node_top - 10), (end_x, node_top - 10)]
+            else:
+                # 从下方绕过
+                return [(start_x, node_bottom + 10), (end_x, node_bottom + 10)]
+        else:
+            # 垂直距离更大，选择左右绕行
+            if start_x < node_left:
+                # 从左侧绕过
+                return [(node_left - 10, start_y), (node_left - 10, end_y)]
+            else:
+                # 从右侧绕过
+                return [(node_right + 10, start_y), (node_right + 10, end_y)]
     
     def update_node_connections(self, moved_node):
         """更新与指定节点相关的所有连接线"""

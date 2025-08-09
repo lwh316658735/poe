@@ -6,6 +6,8 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 from tkinter import Canvas
+import random
+import math
 
 
 class ProcessEditor:
@@ -16,6 +18,11 @@ class ProcessEditor:
         self.window = None
         self.canvas = None
         self.selected_node_type = None
+        
+        # 初始化缩放相关属性
+        self.scale = 1.0
+        self.min_scale = 0.2
+        self.max_scale = 3.0
         
     def open_editor(self):
         """打开流程编辑器窗口"""
@@ -31,10 +38,13 @@ class ProcessEditor:
         
         # 设置窗口图标(如果有的话)
         try:
-            if self.parent:
-                self.window.iconbitmap(self.parent.iconbitmap())
-        except:
-            pass
+            if self.parent and hasattr(self.parent, 'iconbitmap'):
+                icon_path = self.parent.iconbitmap()
+                if icon_path:
+                    self.window.iconbitmap(icon_path)
+        except Exception as e:
+            # 忽略图标设置错误
+            print(f"设置窗口图标失败: {e}")
         
         # 配置网格权重
         self.window.columnconfigure(1, weight=1)
@@ -75,6 +85,9 @@ class ProcessEditor:
                            bg=color, relief="raised", 
                            command=lambda t=node_type: self.select_node_type(t))
             btn.grid(row=i//2, column=i%2, padx=2, pady=2)
+            
+            # 添加拖拽事件绑定
+            self.bind_drag_events(btn, node_type)
         
         # 游戏操作节点
         game_frame = ttk.LabelFrame(left_frame, text="游戏操作", padding="5")
@@ -93,6 +106,9 @@ class ProcessEditor:
                            bg=color, relief="raised",
                            command=lambda t=node_type: self.select_node_type(t))
             btn.grid(row=i//2, column=i%2, padx=2, pady=2)
+            
+            # 添加拖拽事件绑定
+            self.bind_drag_events(btn, node_type)
         
         # 循环控制节点
         loop_frame = ttk.LabelFrame(left_frame, text="循环控制", padding="5")
@@ -110,6 +126,9 @@ class ProcessEditor:
                            bg=color, relief="raised",
                            command=lambda t=node_type: self.select_node_type(t))
             btn.grid(row=i//2, column=i%2, padx=2, pady=2)
+            
+            # 添加拖拽事件绑定
+            self.bind_drag_events(btn, node_type)
         
         # 当前选择显示
         self.selected_label = ttk.Label(left_frame, text="未选择节点", foreground="blue")
@@ -117,6 +136,57 @@ class ProcessEditor:
         
         # 配置左侧面板网格权重
         left_frame.columnconfigure(0, weight=1)
+    
+    def bind_drag_events(self, widget, node_type):
+        """为节点按钮绑定拖拽事件"""
+        def on_button_press(event):
+            self.drag_start_widget = widget
+            self.dragging_node_type = node_type
+            widget.config(relief="sunken")
+        
+        def on_button_motion(event):
+            if self.dragging_node_type:
+                # 获取鼠标在窗口中的绝对位置
+                x = widget.winfo_rootx() + event.x
+                y = widget.winfo_rooty() + event.y
+                
+                # 创建或更新拖拽幽灵节点
+                self.update_drag_ghost(x, y)
+        
+        def on_button_release(event):
+            if self.dragging_node_type:
+                # 获取鼠标释放位置
+                x = widget.winfo_rootx() + event.x
+                y = widget.winfo_rooty() + event.y
+                
+                # 检查是否释放在画板区域
+                canvas_x1 = self.canvas.winfo_rootx()
+                canvas_y1 = self.canvas.winfo_rooty()
+                canvas_x2 = canvas_x1 + self.canvas.winfo_width()
+                canvas_y2 = canvas_y1 + self.canvas.winfo_height()
+                
+                if canvas_x1 <= x <= canvas_x2 and canvas_y1 <= y <= canvas_y2:
+                    # 转换为画板内的坐标
+                    canvas_x = self.canvas.canvasx(x - canvas_x1)
+                    canvas_y = self.canvas.canvasy(y - canvas_y1)
+                    
+                    # 对齐到网格
+                    grid_size = 20 * self.scale
+                    canvas_x = round(canvas_x / grid_size) * grid_size
+                    canvas_y = round(canvas_y / grid_size) * grid_size
+                    
+                    # 在画板中创建节点
+                    self.create_node(canvas_x, canvas_y, self.dragging_node_type)
+                
+                # 清理拖拽状态
+                self.cleanup_drag()
+            
+            widget.config(relief="raised")
+        
+        # 绑定事件
+        widget.bind('<Button-1>', on_button_press)
+        widget.bind('<B1-Motion>', on_button_motion)
+        widget.bind('<ButtonRelease-1>', on_button_release)
     
     def create_canvas_panel(self):
         """创建右侧画板面板"""
@@ -140,6 +210,16 @@ class ProcessEditor:
         
         self.canvas.configure(yscrollcommand=v_scrollbar.set, xscrollcommand=h_scrollbar.set)
         
+        # 绑定滚动条事件，确保滚动时重绘网格
+        def on_scroll(*args):
+            self.canvas.update_idletasks()
+            if hasattr(self, '_grid_redraw_id'):
+                self.window.after_cancel(self._grid_redraw_id)
+            self._grid_redraw_id = self.window.after(50, self.draw_grid)
+        
+        v_scrollbar.configure(command=lambda *args: (self.canvas.yview(*args), on_scroll()))
+        h_scrollbar.configure(command=lambda *args: (self.canvas.xview(*args), on_scroll()))
+        
         # 布局画板和滚动条
         self.canvas.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         v_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
@@ -158,6 +238,17 @@ class ProcessEditor:
         self.canvas.bind("<B1-Motion>", self.on_canvas_drag)
         self.canvas.bind("<ButtonRelease-1>", self.on_canvas_release)
         
+        # 绑定鼠标滚轮缩放事件
+        self.canvas.bind("<Control-MouseWheel>", self.on_mouse_wheel)
+        self.canvas.bind("<Control-Button-4>", self.on_mouse_wheel)  # Linux
+        self.canvas.bind("<Control-Button-5>", self.on_mouse_wheel)  # Linux
+        
+        # 绑定滚动事件，确保滚动时重绘网格
+        self.canvas.bind("<Configure>", self.on_canvas_configure)
+        
+        # 让画板可以获得焦点以接收键盘事件
+        self.canvas.focus_set()
+        
         # 绘制网格
         self.draw_grid()
         
@@ -165,6 +256,11 @@ class ProcessEditor:
         self.nodes = []
         self.connections = []
         self.dragging = None
+        
+        # 拖拽相关
+        self.dragging_node_type = None
+        self.drag_ghost = None
+        self.drag_start_widget = None
         
     def create_toolbar(self):
         """创建底部工具栏"""
@@ -177,26 +273,68 @@ class ProcessEditor:
         ttk.Button(toolbar_frame, text="加载流程", command=self.load_process).grid(row=0, column=2, padx=5)
         ttk.Button(toolbar_frame, text="导出图片", command=self.export_image).grid(row=0, column=3, padx=5)
         
+        # 缩放信息显示
+        ttk.Label(toolbar_frame, text="缩放:").grid(row=0, column=4, padx=(20, 5))
+        self.scale_label = ttk.Label(toolbar_frame, text="100%", foreground="blue")
+        self.scale_label.grid(row=0, column=5, padx=5)
+        
+        # 重置缩放按钮
+        ttk.Button(toolbar_frame, text="重置缩放", command=self.reset_scale).grid(row=0, column=6, padx=5)
+        
         # 右侧关闭按钮
-        ttk.Button(toolbar_frame, text="关闭", command=self.close_window).grid(row=0, column=4, padx=(20, 5))
+        ttk.Button(toolbar_frame, text="关闭", command=self.close_window).grid(row=0, column=7, padx=(20, 5))
         
     def draw_grid(self):
         """绘制网格背景"""
         # 清除之前的网格
         self.canvas.delete("grid_line")
         
-        # 获取画板大小
-        canvas_width = 2000
-        canvas_height = 2000
-        grid_size = 20
+        # 获取当前可视区域和滚动区域的并集
+        # 可视区域
+        visible_x1 = self.canvas.canvasx(0)
+        visible_y1 = self.canvas.canvasy(0)
+        visible_x2 = self.canvas.canvasx(self.canvas.winfo_width())
+        visible_y2 = self.canvas.canvasy(self.canvas.winfo_height())
+        
+        # 滚动区域
+        scroll_region = self.canvas.cget("scrollregion")
+        if scroll_region:
+            scroll_coords = [float(x) for x in scroll_region.split()]
+            scroll_x1, scroll_y1, scroll_x2, scroll_y2 = scroll_coords
+        else:
+            # 如果没有滚动区域，使用默认值
+            base_size = 2000 * self.scale
+            scroll_x1, scroll_y1, scroll_x2, scroll_y2 = 0, 0, base_size, base_size
+        
+        # 取并集，确保网格覆盖可视区域和滚动区域
+        x1 = min(visible_x1, scroll_x1)
+        y1 = min(visible_y1, scroll_y1)
+        x2 = max(visible_x2, scroll_x2)
+        y2 = max(visible_y2, scroll_y2)
+        
+        # 基础网格大小
+        base_grid_size = 20
+        current_grid_size = base_grid_size * self.scale
+        
+        # 如果网格太密，跳过绘制
+        if current_grid_size < 2:
+            return
+        
+        # 计算网格起始位置（确保网格线对齐）
+        start_x = int(x1 // current_grid_size) * current_grid_size
+        start_y = int(y1 // current_grid_size) * current_grid_size
         
         # 绘制垂直线
-        for x in range(0, canvas_width, grid_size):
-            self.canvas.create_line(x, 0, x, canvas_height, fill="#E0E0E0", tags="grid_line")
+        x = start_x
+        while x <= x2:
+            self.canvas.create_line(x, y1, x, y2, fill="#E0E0E0", tags="grid_line")
+            x += current_grid_size
         
         # 绘制水平线
-        for y in range(0, canvas_height, grid_size):
-            self.canvas.create_line(0, y, canvas_width, y, fill="#E0E0E0", tags="grid_line")
+        y = start_y
+        while y <= y2:
+            self.canvas.create_line(x1, y, x2, y, fill="#E0E0E0", tags="grid_line")
+            y += current_grid_size
     
     def select_node_type(self, node_type):
         """选择节点类型"""
@@ -238,7 +376,7 @@ class ProcessEditor:
             dx = new_x - self.drag_start_x
             dy = new_y - self.drag_start_y
             
-            # 移动节点
+            # 移动节点的所有图形元素
             for item in self.dragging['items']:
                 self.canvas.move(item, dx, dy)
             
@@ -253,6 +391,179 @@ class ProcessEditor:
     def on_canvas_release(self, event):
         """画板释放事件"""
         self.dragging = None
+    
+    def on_canvas_configure(self, event):
+        """画板配置变化事件（窗口大小改变、滚动等）"""
+        # 延迟重绘网格，避免频繁更新
+        if hasattr(self, '_grid_redraw_id'):
+            self.window.after_cancel(self._grid_redraw_id)
+        self._grid_redraw_id = self.window.after(50, self.draw_grid)
+    
+    def update_drag_ghost(self, x, y):
+        """更新拖拽幽灵节点位置"""
+        if not self.dragging_node_type:
+            return
+        
+        # 如果幽灵节点不存在，创建一个
+        if not self.drag_ghost:
+            self.drag_ghost = tk.Toplevel(self.window)
+            self.drag_ghost.wm_overrideredirect(True)  # 去掉窗口装饰
+            self.drag_ghost.configure(bg='')
+            self.drag_ghost.attributes('-alpha', 0.7)  # 设置透明度
+            self.drag_ghost.attributes('-topmost', True)  # 置于最前
+            
+            # 创建标签显示节点类型
+            label = tk.Label(self.drag_ghost, text=self.get_node_display_name(self.dragging_node_type),
+                           bg=self.get_node_color(self.dragging_node_type),
+                           fg='black', font=('Microsoft YaHei', 8, 'bold'),
+                           relief='solid', bd=1, padx=5, pady=2)
+            label.pack()
+        
+        # 更新幽灵节点位置
+        self.drag_ghost.geometry(f'+{x+10}+{y+10}')
+    
+    def cleanup_drag(self):
+        """清理拖拽状态"""
+        if self.drag_ghost:
+            self.drag_ghost.destroy()
+            self.drag_ghost = None
+        
+        self.dragging_node_type = None
+        self.drag_start_widget = None
+    
+    def get_node_display_name(self, node_type):
+        """获取节点显示名称"""
+        names = {
+            "start": "开始", "end": "结束", "process": "流程",
+            "decision": "决策", "delay": "延迟", "click": "点击",
+            "keypress": "按键", "move": "移动", "wait": "等待",
+            "check_item": "检查物品", "loop_start": "循环开始", "loop_end": "循环结束",
+            "break": "跳出循环", "continue": "继续循环"
+        }
+        return names.get(node_type, node_type)
+    
+    def get_node_color(self, node_type):
+        """获取节点颜色"""
+        colors = {
+            "start": "#90EE90", "end": "#FFB6C1", "process": "#87CEEB",
+            "decision": "#FFD700", "delay": "#DDA0DD", "click": "#FFA07A",
+            "keypress": "#98FB98", "move": "#F0E68C", "wait": "#D3D3D3",
+            "check_item": "#FFE4E1", "loop_start": "#FFEFD5", "loop_end": "#FFEFD5",
+            "break": "#F5DEB3", "continue": "#F5DEB3"
+        }
+        return colors.get(node_type, "#CCCCCC")
+    
+    def on_mouse_wheel(self, event):
+        """处理鼠标滚轮缩放事件"""
+        # 获取鼠标在画板中的位置
+        mouse_x = self.canvas.canvasx(event.x)
+        mouse_y = self.canvas.canvasy(event.y)
+        
+        # 计算缩放因子
+        if event.delta > 0 or event.num == 4:  # 向上滚动，放大
+            scale_factor = 1.1
+        else:  # 向下滚动，缩小
+            scale_factor = 0.9
+        
+        # 计算新的缩放级别
+        new_scale = self.scale * scale_factor
+        
+        # 限制缩放范围
+        if new_scale < self.min_scale:
+            scale_factor = self.min_scale / self.scale
+            new_scale = self.min_scale
+        elif new_scale > self.max_scale:
+            scale_factor = self.max_scale / self.scale
+            new_scale = self.max_scale
+        
+        # 如果缩放级别没有变化，直接返回
+        if abs(new_scale - self.scale) < 0.001:
+            return
+        
+        # 更新缩放级别
+        self.scale = new_scale
+        
+        # 缩放所有画板内容
+        self.canvas.scale("all", mouse_x, mouse_y, scale_factor, scale_factor)
+        
+        # 更新网格
+        self.draw_grid()
+        
+        # 更新节点信息中的坐标
+        self.update_node_positions_after_scale(mouse_x, mouse_y, scale_factor)
+        
+        # 更新滚动区域
+        self.update_scroll_region()
+        
+        # 更新缩放显示
+        self.update_scale_display()
+    
+    def update_node_positions_after_scale(self, center_x, center_y, scale_factor):
+        """缩放后更新节点位置信息"""
+        for node in self.nodes:
+            # 计算节点相对于缩放中心的位置
+            dx = node['x'] - center_x
+            dy = node['y'] - center_y
+            
+            # 应用缩放
+            node['x'] = center_x + dx * scale_factor
+            node['y'] = center_y + dy * scale_factor
+    
+    def update_scroll_region(self):
+        """更新滚动区域以适应缩放"""
+        if not self.canvas:
+            return
+        
+        # 获取所有对象的边界框
+        bbox = self.canvas.bbox("all")
+        if bbox:
+            x1, y1, x2, y2 = bbox
+            # 添加一些边距
+            margin = 200 * self.scale
+            scroll_region = (x1 - margin, y1 - margin, x2 + margin, y2 + margin)
+        else:
+            # 如果没有对象，使用默认区域
+            base_size = 2000
+            scaled_size = base_size * self.scale
+            scroll_region = (0, 0, scaled_size, scaled_size)
+        
+        self.canvas.configure(scrollregion=scroll_region)
+    
+    def update_scale_display(self):
+        """更新缩放比例显示"""
+        if hasattr(self, 'scale_label'):
+            percentage = int(self.scale * 100)
+            self.scale_label.config(text=f"{percentage}%")
+    
+    def reset_scale(self):
+        """重置缩放到100%"""
+        if abs(self.scale - 1.0) < 0.001:
+            return  # 已经是100%了
+        
+        # 计算画板中心点
+        canvas_center_x = self.canvas.canvasx(self.canvas.winfo_width() / 2)
+        canvas_center_y = self.canvas.canvasy(self.canvas.winfo_height() / 2)
+        
+        # 计算需要的缩放因子
+        reset_scale_factor = 1.0 / self.scale
+        
+        # 缩放所有画板内容
+        self.canvas.scale("all", canvas_center_x, canvas_center_y, reset_scale_factor, reset_scale_factor)
+        
+        # 更新缩放级别
+        self.scale = 1.0
+        
+        # 更新网格
+        self.draw_grid()
+        
+        # 更新节点信息中的坐标
+        self.update_node_positions_after_scale(canvas_center_x, canvas_center_y, reset_scale_factor)
+        
+        # 更新滚动区域
+        self.update_scroll_region()
+        
+        # 更新缩放显示
+        self.update_scale_display()
     
     def create_node(self, x, y, node_type):
         """在指定位置创建节点"""
@@ -277,25 +588,73 @@ class ProcessEditor:
         color = colors.get(node_type, "#CCCCCC")
         name = names.get(node_type, node_type)
         
-        # 根据节点类型决定形状
-        if node_type in ["start", "end"]:
-            # 圆形节点
-            oval = self.canvas.create_oval(x-30, y-20, x+30, y+20, 
-                                         fill=color, outline="black", width=2)
-            text = self.canvas.create_text(x, y, text=name, font=("Microsoft YaHei", 9, "bold"))
-            items = [oval, text]
-        elif node_type == "decision":
-            # 菱形节点
-            diamond = self.canvas.create_polygon(x, y-25, x+35, y, x, y+25, x-35, y,
-                                               fill=color, outline="black", width=2)
-            text = self.canvas.create_text(x, y, text=name, font=("Microsoft YaHei", 9, "bold"))
-            items = [diamond, text]
+        # 节点基础尺寸（不考虑缩放，因为canvas.scale会处理）
+        base_width = 80
+        base_height = 40
+        node_width = base_width
+        node_height = base_height
+        
+        # 随机生成输入输出点数量（1-4个）
+        input_count = random.randint(1, 4)
+        output_count = random.randint(1, 4)
+        
+        # 连接点和线条的基础大小（不考虑缩放）
+        point_radius = 4
+        line_width = 2
+        
+        # 创建矩形节点
+        rect = self.canvas.create_rectangle(x - node_width//2, y - node_height//2, 
+                                          x + node_width//2, y + node_height//2,
+                                          fill=color, outline="black", width=line_width)
+        
+        # 创建节点文本（使用基础字体大小）
+        font_size = 9
+        text = self.canvas.create_text(x, y, text=name, font=("Microsoft YaHei", font_size, "bold"))
+        
+        # 创建输入点（在矩形上方）
+        input_points = []
+        if input_count > 1:
+            # 多个输入点平均分布
+            spacing = node_width / (input_count + 1)
+            for i in range(input_count):
+                point_x = x - node_width//2 + spacing * (i + 1)
+                point_y = y - node_height//2
+                point = self.canvas.create_oval(point_x - point_radius, point_y - point_radius, 
+                                              point_x + point_radius, point_y + point_radius,
+                                              fill="white", outline="blue", width=line_width)
+                input_points.append(point)
         else:
-            # 矩形节点
-            rect = self.canvas.create_rectangle(x-40, y-20, x+40, y+20,
-                                              fill=color, outline="black", width=2)
-            text = self.canvas.create_text(x, y, text=name, font=("Microsoft YaHei", 9, "bold"))
-            items = [rect, text]
+            # 单个输入点居中
+            point_x = x
+            point_y = y - node_height//2
+            point = self.canvas.create_oval(point_x - point_radius, point_y - point_radius, 
+                                          point_x + point_radius, point_y + point_radius,
+                                          fill="white", outline="blue", width=line_width)
+            input_points.append(point)
+        
+        # 创建输出点（在矩形下方）
+        output_points = []
+        if output_count > 1:
+            # 多个输出点平均分布
+            spacing = node_width / (output_count + 1)
+            for i in range(output_count):
+                point_x = x - node_width//2 + spacing * (i + 1)
+                point_y = y + node_height//2
+                point = self.canvas.create_oval(point_x - point_radius, point_y - point_radius, 
+                                              point_x + point_radius, point_y + point_radius,
+                                              fill="white", outline="red", width=line_width)
+                output_points.append(point)
+        else:
+            # 单个输出点居中
+            point_x = x
+            point_y = y + node_height//2
+            point = self.canvas.create_oval(point_x - point_radius, point_y - point_radius, 
+                                          point_x + point_radius, point_y + point_radius,
+                                          fill="white", outline="red", width=line_width)
+            output_points.append(point)
+        
+        # 所有图形元素
+        items = [rect, text] + input_points + output_points
         
         # 存储节点信息
         node = {
@@ -304,9 +663,25 @@ class ProcessEditor:
             'name': name,
             'x': x,
             'y': y,
-            'items': items
+            'width': node_width,
+            'height': node_height,
+            'input_count': input_count,
+            'output_count': output_count,
+            'items': items,
+            'rect': rect,
+            'text': text,
+            'input_points': input_points,
+            'output_points': output_points
         }
         self.nodes.append(node)
+        
+        # 如果当前有缩放，对新创建的节点应用缩放
+        if abs(self.scale - 1.0) > 0.001:
+            for item in items:
+                self.canvas.scale(item, x, y, self.scale, self.scale)
+        
+        # 更新滚动区域
+        self.update_scroll_region()
         
         # 清除选择
         self.selected_node_type = None
@@ -319,6 +694,11 @@ class ProcessEditor:
             self.canvas.delete("all")
             self.nodes.clear()
             self.connections.clear()
+            
+            # 重置缩放
+            self.scale = 1.0
+            self.update_scale_display()
+            
             self.draw_grid()
     
     def save_process(self):
@@ -335,6 +715,9 @@ class ProcessEditor:
     
     def close_window(self):
         """关闭窗口"""
+        # 清理拖拽状态
+        self.cleanup_drag()
+        
         if self.window:
             self.window.destroy()
             self.window = None

@@ -622,32 +622,130 @@ class ProcessEditor:
         self.canvas.config(cursor="")
     
     def calculate_connection_path(self, start_pos, end_pos):
-        """计算连接路径，强制垂直进出，最短距离10像素"""
+        """计算连接路径，强制垂直和水平直线，最短距离10像素"""
         start_x, start_y = start_pos
         end_x, end_y = end_pos
         
         # 强制垂直进出，最短距离10像素
         min_vertical_distance = 10
         
-        # 从输出点垂直向下10像素，然后到输入点垂直向上10像素
-        # 路径：起点 -> 起点下方10px -> 终点上方10px -> 终点
-        
         # 计算垂直延伸点
         start_extend_y = start_y + min_vertical_distance  # 输出点向下10px
         end_extend_y = end_y - min_vertical_distance      # 输入点向上10px
         
-        # 获取可能阻挡路径的节点
-        blocking_nodes = self.get_blocking_nodes_vertical(start_pos, end_pos, 
-                                                        start_extend_y, end_extend_y)
+        # 直接创建安全的垂直路径，这样可以确保所有路径都是直线
+        return self.create_safe_orthogonal_path(start_x, start_y, end_x, end_y, 
+                                              start_extend_y, end_extend_y)
+    
+    def create_safe_orthogonal_path(self, start_x, start_y, end_x, end_y, start_extend_y, end_extend_y):
+        """创建安全的正交（垂直+水平）路径"""
         
-        if not blocking_nodes:
-            # 没有阻挡，使用简单的垂直路径
-            return self.create_vertical_path(start_x, start_y, end_x, end_y, 
-                                           start_extend_y, end_extend_y)
+        # 获取所有需要避开的节点
+        all_obstacles = []
+        for node in self.nodes:
+            # 排除起点和终点节点
+            start_node = self.get_node_at_position((start_x, start_y))
+            end_node = self.get_node_at_position((end_x, end_y))
+            
+            if node != start_node and node != end_node:
+                # 添加安全边距
+                safe_distance = 15
+                obstacle = {
+                    'left': node['x'] - node['width'] // 2 - safe_distance,
+                    'right': node['x'] + node['width'] // 2 + safe_distance,
+                    'top': node['y'] - node['height'] // 2 - safe_distance,
+                    'bottom': node['y'] + node['height'] // 2 + safe_distance,
+                    'node': node
+                }
+                all_obstacles.append(obstacle)
         
-        # 有阻挡节点，计算垂直绕过路径
-        return self.create_vertical_avoiding_path(start_x, start_y, end_x, end_y,
-                                                start_extend_y, end_extend_y, blocking_nodes)
+        # 找到安全的水平路径高度
+        safe_y = self.find_safe_horizontal_y(start_x, end_x, start_extend_y, end_extend_y, all_obstacles)
+        
+        # 构建纯正交路径：垂直-水平-垂直
+        path = []
+        
+        # 1. 从起点垂直向下到extend点
+        if abs(start_y - start_extend_y) > 0.1:
+            path.extend([start_x, start_y, start_x, start_extend_y])
+        else:
+            path.extend([start_x, start_y])
+        
+        # 2. 从start_extend_y垂直到安全高度（如果需要）
+        if abs(start_extend_y - safe_y) > 0.1:
+            path.extend([start_x, safe_y])
+        
+        # 3. 水平移动到终点x坐标
+        if abs(start_x - end_x) > 0.1:
+            path.extend([end_x, safe_y])
+        
+        # 4. 从安全高度垂直到end_extend_y（如果需要）
+        if abs(safe_y - end_extend_y) > 0.1:
+            path.extend([end_x, end_extend_y])
+        
+        # 5. 从end_extend_y垂直到终点
+        if abs(end_extend_y - end_y) > 0.1:
+            path.extend([end_x, end_y])
+        else:
+            if len(path) < 2 or path[-2] != end_x or path[-1] != end_y:
+                path.extend([end_x, end_y])
+        
+        return path
+    
+    def find_safe_horizontal_y(self, start_x, end_x, start_extend_y, end_extend_y, obstacles):
+        """找到安全的水平路径Y坐标"""
+        min_x = min(start_x, end_x)
+        max_x = max(start_x, end_x)
+        
+        # 候选水平高度
+        candidates = []
+        
+        # 1. 尝试中间高度
+        mid_y = (start_extend_y + end_extend_y) / 2
+        candidates.append(mid_y)
+        
+        # 2. 尝试start_extend_y高度
+        candidates.append(start_extend_y)
+        
+        # 3. 尝试end_extend_y高度  
+        candidates.append(end_extend_y)
+        
+        if obstacles:
+            # 4. 尝试所有障碍物上方
+            max_bottom = max(obs['bottom'] for obs in obstacles)
+            candidates.append(max_bottom + 20)
+            
+            # 5. 尝试所有障碍物下方
+            min_top = min(obs['top'] for obs in obstacles)
+            candidates.append(min_top - 20)
+        
+        # 检查每个候选高度
+        for y in candidates:
+            if self.is_horizontal_y_safe(min_x, max_x, y, obstacles):
+                return y
+        
+        # 如果没有找到安全高度，使用更大的偏移
+        if obstacles:
+            max_bottom = max(obs['bottom'] for obs in obstacles)
+            min_top = min(obs['top'] for obs in obstacles)
+            
+            # 选择偏移更小的方向
+            upper_offset = abs(min_top - 30 - mid_y)
+            lower_offset = abs(max_bottom + 30 - mid_y) 
+            
+            return min_top - 30 if upper_offset < lower_offset else max_bottom + 30
+        
+        # 默认返回中间高度
+        return mid_y
+    
+    def is_horizontal_y_safe(self, min_x, max_x, y, obstacles):
+        """检查水平线在指定Y坐标是否安全"""
+        for obs in obstacles:
+            # 检查水平线段是否与障碍物相交
+            if (obs['left'] < max_x and obs['right'] > min_x and 
+                obs['top'] <= y <= obs['bottom']):
+                return False
+        return True
     
     def get_blocking_nodes_vertical(self, start_pos, end_pos, start_extend_y, end_extend_y):
         """获取垂直路径上可能阻挡的节点"""
@@ -681,124 +779,205 @@ class ProcessEditor:
         return blocking_nodes
     
     def create_vertical_path(self, start_x, start_y, end_x, end_y, start_extend_y, end_extend_y):
-        """创建简单的垂直进出路径"""
-        # 路径：起点 -> 起点下方10px -> 终点上方10px -> 终点
-        return [
+        """创建简单的垂直进出路径（纯直线，无斜线）"""
+        # 检查简单路径是否与任何节点距离过近
+        simple_path = [
             start_x, start_y,           # 起点（输出点）
             start_x, start_extend_y,    # 垂直向下10px
             end_x, end_extend_y,        # 水平到终点上方10px
             end_x, end_y                # 垂直向上到终点（输入点）
         ]
+        
+        # 检查路径是否与节点距离过近
+        if self.path_too_close_to_nodes(simple_path):
+            # 如果距离过近，需要绕行
+            return self.create_safe_vertical_path(start_x, start_y, end_x, end_y, start_extend_y, end_extend_y)
+        
+        return simple_path
     
-    def create_vertical_avoiding_path(self, start_x, start_y, end_x, end_y, 
-                                    start_extend_y, end_extend_y, blocking_nodes):
-        """创建避开节点的垂直路径"""
+    def path_too_close_to_nodes(self, path):
+        """检查路径是否距离任何节点太近（<=10像素）"""
+        min_distance = 10
         
-        # 计算所有阻挡节点的边界框
-        if not blocking_nodes:
-            return self.create_vertical_path(start_x, start_y, end_x, end_y, start_extend_y, end_extend_y)
-        
-        # 获取阻挡区域的边界
-        obstacle_bounds = self.get_combined_node_bounds(blocking_nodes)
-        if not obstacle_bounds:
-            return self.create_vertical_path(start_x, start_y, end_x, end_y, start_extend_y, end_extend_y)
-        
-        obstacle_left, obstacle_top, obstacle_right, obstacle_bottom = obstacle_bounds
-        
-        # 添加安全边距
-        safety_margin = 15
-        obstacle_left -= safety_margin
-        obstacle_right += safety_margin
-        obstacle_top -= safety_margin
-        obstacle_bottom += safety_margin
-        
-        # 选择绕过策略：上方绕过或下方绕过
-        # 优先选择距离较短的路径
-        
-        # 上方绕过路径
-        upper_bypass_y = obstacle_top - 10
-        upper_path = [
-            start_x, start_y,
-            start_x, start_extend_y,
-            start_x, upper_bypass_y,    # 向上绕到阻挡区域上方
-            end_x, upper_bypass_y,      # 水平移动
-            end_x, end_extend_y,
-            end_x, end_y
-        ]
-        
-        # 下方绕过路径  
-        lower_bypass_y = obstacle_bottom + 10
-        lower_path = [
-            start_x, start_y,
-            start_x, start_extend_y,
-            start_x, lower_bypass_y,    # 向下绕到阻挡区域下方
-            end_x, lower_bypass_y,      # 水平移动
-            end_x, end_extend_y,
-            end_x, end_y
-        ]
-        
-        # 计算两条路径的成本，选择较短的一条
-        upper_cost = self.calculate_path_cost(upper_path)
-        lower_cost = self.calculate_path_cost(lower_path)
-        
-        # 检查路径是否仍然与节点冲突
-        upper_valid = not self.vertical_path_conflicts(upper_path, blocking_nodes)
-        lower_valid = not self.vertical_path_conflicts(lower_path, blocking_nodes)
-        
-        if upper_valid and lower_valid:
-            # 两条路径都可用，选择成本较低的
-            return upper_path if upper_cost < lower_cost else lower_path
-        elif upper_valid:
-            return upper_path
-        elif lower_valid:
-            return lower_path
-        else:
-            # 两条路径都有冲突，使用扩展绕行
-            return self.create_extended_vertical_path(start_x, start_y, end_x, end_y,
-                                                    obstacle_left, obstacle_right, obstacle_top, obstacle_bottom)
-    
-    def vertical_path_conflicts(self, path, blocking_nodes):
-        """检查垂直路径是否与节点冲突"""
-        if len(path) < 4:
-            return True
-        
-        # 检查路径的每个线段是否与节点相交
+        # 检查路径的每个线段
         for i in range(0, len(path) - 2, 2):
             x1, y1 = path[i], path[i + 1]
             x2, y2 = path[i + 2], path[i + 3]
             
-            for node in blocking_nodes:
-                if self.path_intersects_node(x1, y1, x2, y2, node):
+            # 检查这个线段与所有节点的距离
+            for node in self.nodes:
+                # 获取起点和终点所在的节点，不检查它们
+                start_node = self.get_node_at_position((path[0], path[1]))
+                end_node = self.get_node_at_position((path[-2], path[-1]))
+                
+                if node == start_node or node == end_node:
+                    continue
+                
+                distance = self.distance_line_to_rect(x1, y1, x2, y2, node)
+                if distance <= min_distance:
                     return True
         
         return False
     
-    def create_extended_vertical_path(self, start_x, start_y, end_x, end_y,
-                                    obstacle_left, obstacle_right, obstacle_top, obstacle_bottom):
-        """创建扩展的垂直绕行路径"""
+    def distance_line_to_rect(self, x1, y1, x2, y2, node):
+        """计算线段到矩形的最短距离"""
+        # 获取节点的边界框
+        rect_left = node['x'] - node['width'] // 2
+        rect_right = node['x'] + node['width'] // 2
+        rect_top = node['y'] - node['height'] // 2
+        rect_bottom = node['y'] + node['height'] // 2
         
-        # 使用更大的扩展边距
-        extend_margin = 30
+        # 如果线段是垂直的
+        if abs(x1 - x2) < 1:
+            line_x = x1
+            line_y1, line_y2 = min(y1, y2), max(y1, y2)
+            
+            # 检查垂直线与矩形的距离
+            if rect_left <= line_x <= rect_right:
+                # 线在矩形的垂直范围内
+                if line_y2 < rect_top:
+                    return rect_top - line_y2
+                elif line_y1 > rect_bottom:
+                    return line_y1 - rect_bottom
+                else:
+                    return 0  # 相交
+            else:
+                # 线在矩形外
+                horizontal_dist = min(abs(line_x - rect_left), abs(line_x - rect_right))
+                if line_y2 < rect_top:
+                    return ((horizontal_dist ** 2) + ((rect_top - line_y2) ** 2)) ** 0.5
+                elif line_y1 > rect_bottom:
+                    return ((horizontal_dist ** 2) + ((line_y1 - rect_bottom) ** 2)) ** 0.5
+                else:
+                    return horizontal_dist
         
-        # 计算中点位置来决定绕行方向
-        mid_y = (start_y + end_y) / 2
-        obstacle_center_y = (obstacle_top + obstacle_bottom) / 2
+        # 如果线段是水平的
+        elif abs(y1 - y2) < 1:
+            line_y = y1
+            line_x1, line_x2 = min(x1, x2), max(x1, x2)
+            
+            # 检查水平线与矩形的距离
+            if rect_top <= line_y <= rect_bottom:
+                # 线在矩形的水平范围内
+                if line_x2 < rect_left:
+                    return rect_left - line_x2
+                elif line_x1 > rect_right:
+                    return line_x1 - rect_right
+                else:
+                    return 0  # 相交
+            else:
+                # 线在矩形外
+                vertical_dist = min(abs(line_y - rect_top), abs(line_y - rect_bottom))
+                if line_x2 < rect_left:
+                    return ((vertical_dist ** 2) + ((rect_left - line_x2) ** 2)) ** 0.5
+                elif line_x1 > rect_right:
+                    return ((vertical_dist ** 2) + ((line_x1 - rect_right) ** 2)) ** 0.5
+                else:
+                    return vertical_dist
         
-        if mid_y < obstacle_center_y:
-            # 路径中点在阻挡区域上方，从上方扩展绕行
-            bypass_y = obstacle_top - extend_margin
-        else:
-            # 路径中点在阻挡区域下方，从下方扩展绕行
-            bypass_y = obstacle_bottom + extend_margin
+        # 如果不是纯水平或垂直线（理论上不应该发生）
+        return float('inf')
+    
+    def create_safe_vertical_path(self, start_x, start_y, end_x, end_y, start_extend_y, end_extend_y):
+        """创建与所有节点保持安全距离的垂直路径"""
+        safe_distance = 15  # 安全距离
         
-        return [
-            start_x, start_y,
-            start_x, start_y + 10,      # 向下10px
-            start_x, bypass_y,          # 到绕行高度
-            end_x, bypass_y,            # 水平移动
-            end_x, end_y - 10,          # 到终点上方10px
-            end_x, end_y                # 到终点
+        # 获取所有节点的边界信息
+        all_obstacles = []
+        for node in self.nodes:
+            # 排除起点和终点节点
+            start_node = self.get_node_at_position((start_x, start_y))
+            end_node = self.get_node_at_position((end_x, end_y))
+            
+            if node != start_node and node != end_node:
+                obstacle = {
+                    'left': node['x'] - node['width'] // 2 - safe_distance,
+                    'right': node['x'] + node['width'] // 2 + safe_distance,
+                    'top': node['y'] - node['height'] // 2 - safe_distance,
+                    'bottom': node['y'] + node['height'] // 2 + safe_distance
+                }
+                all_obstacles.append(obstacle)
+        
+        # 找到安全的水平路径高度
+        safe_horizontal_y = self.find_safe_horizontal_level(start_x, end_x, start_extend_y, end_extend_y, all_obstacles)
+        
+        # 构建安全路径
+        path = [
+            start_x, start_y,              # 起点
+            start_x, start_extend_y,       # 垂直向下10px
+            start_x, safe_horizontal_y,    # 垂直到安全水平高度
+            end_x, safe_horizontal_y,      # 水平移动到终点x坐标
+            end_x, end_extend_y,          # 垂直到终点上方10px
+            end_x, end_y                   # 垂直到终点
         ]
+        
+        return path
+    
+    def find_safe_horizontal_level(self, start_x, end_x, start_extend_y, end_extend_y, obstacles):
+        """找到安全的水平路径高度"""
+        # 计算需要检查的x范围
+        min_x = min(start_x, end_x)
+        max_x = max(start_x, end_x)
+        
+        # 尝试几个可能的水平高度
+        candidate_levels = []
+        
+        # 1. 尝试中间高度
+        mid_y = (start_extend_y + end_extend_y) / 2
+        candidate_levels.append(mid_y)
+        
+        # 2. 尝试在所有障碍物上方
+        if obstacles:
+            max_obstacle_bottom = max(obs['bottom'] for obs in obstacles) + 10
+            candidate_levels.append(max_obstacle_bottom)
+        
+        # 3. 尝试在所有障碍物下方
+        if obstacles:
+            min_obstacle_top = min(obs['top'] for obs in obstacles) - 10
+            candidate_levels.append(min_obstacle_top)
+        
+        # 检查每个候选高度是否安全
+        for level_y in candidate_levels:
+            if self.is_horizontal_level_safe(min_x, max_x, level_y, obstacles):
+                return level_y
+        
+        # 如果都不安全，使用更大的偏移
+        if obstacles:
+            max_bottom = max(obs['bottom'] for obs in obstacles)
+            min_top = min(obs['top'] for obs in obstacles)
+            
+            # 尝试更远的上方和下方
+            upper_level = min_top - 30
+            lower_level = max_bottom + 30
+            
+            # 选择距离起点和终点更近的一个
+            upper_dist = abs(upper_level - start_extend_y) + abs(upper_level - end_extend_y)
+            lower_dist = abs(lower_level - start_extend_y) + abs(lower_level - end_extend_y)
+            
+            return upper_level if upper_dist < lower_dist else lower_level
+        
+        # 默认返回中间高度
+        return (start_extend_y + end_extend_y) / 2
+    
+    def is_horizontal_level_safe(self, min_x, max_x, level_y, obstacles):
+        """检查指定的水平高度是否与所有障碍物保持安全距离"""
+        for obstacle in obstacles:
+            # 检查水平线是否与障碍物相交或过近
+            if (obstacle['left'] <= max_x and obstacle['right'] >= min_x and
+                obstacle['top'] <= level_y <= obstacle['bottom']):
+                return False
+        return True
+    
+    def create_vertical_avoiding_path(self, start_x, start_y, end_x, end_y, 
+                                    start_extend_y, end_extend_y, blocking_nodes):
+        """创建避开节点的垂直路径（纯直线，安全距离）"""
+        
+        # 如果没有阻挡节点，直接使用简单路径
+        if not blocking_nodes:
+            return self.create_vertical_path(start_x, start_y, end_x, end_y, start_extend_y, end_extend_y)
+        
+        # 使用更严格的安全路径创建方法
+        return self.create_safe_vertical_path(start_x, start_y, end_x, end_y, start_extend_y, end_extend_y)
     
     def get_blocking_nodes(self, start_pos, end_pos):
         """获取可能阻挡连线路径的节点"""

@@ -23,7 +23,6 @@ from ui_components import UIComponents
 from task_editor import TaskEditor
 from data_structures import ReforgeTask, ExecutionStep
 from hotkey_manager import HotkeyManager
-from drag_control_window import DragControlWindow
 
 
 class MouseKeyboardSimulator:
@@ -84,8 +83,6 @@ class MouseKeyboardSimulator:
         # 鼠标坐标更新定时器
         self.coordinate_timer = None
         
-        # 拖动控件窗口
-        self.drag_control_window = None
         
         # 创建UI界面回调函数字典
         self.ui_callbacks = {
@@ -112,7 +109,6 @@ class MouseKeyboardSimulator:
             'import_reforge_task': self.import_reforge_task,
             'add_item_coordinate': self.add_item_coordinate,
             'delete_selected_item': self.delete_selected_item,
-            'open_drag_control_window': self.open_drag_control_window
         }
         
         # 创建UI组件
@@ -1202,18 +1198,6 @@ class MouseKeyboardSimulator:
         except Exception as e:
             self.update_status(f"设置窗口置顶失败: {str(e)}")
     
-    def open_drag_control_window(self):
-        """打开拖动控件窗口"""
-        try:
-            if self.drag_control_window is None:
-                self.drag_control_window = DragControlWindow(self.root)
-            
-            self.drag_control_window.show()
-            self.update_status("已打开拖动控件窗口")
-            
-        except Exception as e:
-            self.update_status(f"打开拖动控件窗口失败: {str(e)}")
-            messagebox.showerror("错误", f"打开拖动控件窗口失败: {str(e)}")
     
     def apply_hotkey(self, hotkey_type):
         """应用快捷键设置"""

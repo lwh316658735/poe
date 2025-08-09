@@ -237,6 +237,7 @@ class ProcessEditor:
         self.canvas.bind("<Button-1>", self.on_canvas_click)
         self.canvas.bind("<B1-Motion>", self.on_canvas_drag)
         self.canvas.bind("<ButtonRelease-1>", self.on_canvas_release)
+        self.canvas.bind("<Double-Button-1>", self.on_canvas_double_click)
         
         # 绑定鼠标滚轮缩放事件
         self.canvas.bind("<Control-MouseWheel>", self.on_mouse_wheel)
@@ -394,6 +395,28 @@ class ProcessEditor:
     def on_canvas_release(self, event):
         """画板释放事件"""
         self.dragging = None
+    
+    def on_canvas_double_click(self, event):
+        """画板双击事件"""
+        # 转换坐标到画板坐标系
+        x = self.canvas.canvasx(event.x)
+        y = self.canvas.canvasy(event.y)
+        
+        # 查找被点击的节点
+        clicked_item = self.canvas.find_closest(x, y)[0]
+        clicked_node = None
+        
+        for node in self.nodes:
+            if clicked_item in node['items']:
+                clicked_node = node
+                break
+        
+        if clicked_node:
+            print(f"[编辑功能] 双击了节点: {clicked_node['name']} (类型: {clicked_node['type']}, ID: {clicked_node['id']})")
+            print(f"[编辑功能] 节点位置: X={clicked_node['x']:.1f}, Y={clicked_node['y']:.1f}")
+            print(f"[编辑功能] 输入点数量: {clicked_node.get('input_count', 0)}, 输出点数量: {clicked_node.get('output_count', 0)}")
+        else:
+            print("[编辑功能] 双击了空白区域，没有找到节点")
     
     def on_canvas_configure(self, event):
         """画板配置变化事件（窗口大小改变、滚动等）"""

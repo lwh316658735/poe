@@ -23,6 +23,7 @@ from ui_components import UIComponents
 from task_editor import TaskEditor
 from data_structures import ReforgeTask, ExecutionStep
 from hotkey_manager import HotkeyManager
+from process_editor import ProcessEditor
 
 
 class MouseKeyboardSimulator:
@@ -109,6 +110,7 @@ class MouseKeyboardSimulator:
             'import_reforge_task': self.import_reforge_task,
             'add_item_coordinate': self.add_item_coordinate,
             'delete_selected_item': self.delete_selected_item,
+            'create_process': self.create_process,
         }
         
         # 创建UI组件
@@ -119,6 +121,9 @@ class MouseKeyboardSimulator:
         
         # 创建任务编辑器
         self.task_editor = TaskEditor(root, self.task_manager, self.update_status, self.refresh_all_lists)
+        
+        # 创建流程编辑器
+        self.process_editor = ProcessEditor(root)
         
         # 启动坐标更新
         self.start_coordinate_update()
@@ -1237,6 +1242,18 @@ class MouseKeyboardSimulator:
                 self.task_manager.save_app_settings()
         except Exception as e:
             self.update_status(f"取消{hotkey_type}快捷键失败: {str(e)}")
+    
+    # =========================== 流程管理 ===========================
+    
+    def create_process(self):
+        """创建新流程"""
+        try:
+            # 打开流程编辑器
+            self.process_editor.open_editor()
+            self.update_status("流程编辑器已打开")
+        except Exception as e:
+            self.update_status(f"打开流程编辑器失败: {str(e)}")
+            messagebox.showerror("错误", f"打开流程编辑器失败: {str(e)}")
     
     # =========================== 程序退出处理 ===========================
     

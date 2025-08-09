@@ -538,24 +538,52 @@ class UIComponents:
         settings_frame.rowconfigure(2, weight=1)
     
     def create_experimental_tab(self):
-        """创建实验功能Tab页"""
+        """创建流程Tab页"""
         experimental_frame = ttk.Frame(self.notebook, padding="10")
-        self.notebook.add(experimental_frame, text="实验")
+        self.notebook.add(experimental_frame, text="流程")
         
         
-        # 添加占位区域用于未来扩展
-        placeholder_frame = ttk.LabelFrame(experimental_frame, text="其他实验功能", padding="10")
-        placeholder_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        # 流程管理区域
+        process_management_frame = ttk.LabelFrame(experimental_frame, text="流程管理", padding="10")
+        process_management_frame.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
         
-        placeholder_label = ttk.Label(placeholder_frame, text="此区域预留给未来的实验性功能",
-                                    font=("Microsoft YaHei", 10), foreground="gray")
-        placeholder_label.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=20, pady=20)
+        # 创建流程按钮
+        ttk.Button(process_management_frame, text="创建流程", 
+                  command=self.callbacks.get('create_process', lambda: None)).grid(row=0, column=0, padx=5)
+        
+        # 流程列表区域
+        process_list_frame = ttk.LabelFrame(experimental_frame, text="流程列表", padding="10")
+        process_list_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
+        
+        # 创建Treeview显示流程列表
+        columns = ('流程名称', '描述', '状态', '修改时间')
+        self.process_tree = ttk.Treeview(process_list_frame, columns=columns, show='headings', height=12)
+        
+        # 设置列标题和宽度
+        self.process_tree.heading('流程名称', text='流程名称', anchor='w')
+        self.process_tree.heading('描述', text='描述', anchor='w')
+        self.process_tree.heading('状态', text='状态', anchor='center')
+        self.process_tree.heading('修改时间', text='修改时间', anchor='center')
+        
+        self.process_tree.column('流程名称', width=150, minwidth=100)
+        self.process_tree.column('描述', width=200, minwidth=150)
+        self.process_tree.column('状态', width=80, minwidth=60, anchor='center')
+        self.process_tree.column('修改时间', width=150, minwidth=120, anchor='center')
+        
+        self.process_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        
+        # 滚动条
+        process_scrollbar = ttk.Scrollbar(process_list_frame, orient=tk.VERTICAL, command=self.process_tree.yview)
+        process_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        self.process_tree.configure(yscrollcommand=process_scrollbar.set)
+        
+        # 配置网格权重
+        process_list_frame.columnconfigure(0, weight=1)
+        process_list_frame.rowconfigure(0, weight=1)
         
         # 配置网格权重
         experimental_frame.columnconfigure(0, weight=1)
         experimental_frame.rowconfigure(1, weight=1)
-        placeholder_frame.columnconfigure(0, weight=1)
-        placeholder_frame.rowconfigure(0, weight=1)
     
     
     def create_status_bar(self):

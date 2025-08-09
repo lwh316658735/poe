@@ -238,6 +238,7 @@ class ProcessEditor:
         self.canvas.bind("<B1-Motion>", self.on_canvas_drag)
         self.canvas.bind("<ButtonRelease-1>", self.on_canvas_release)
         self.canvas.bind("<Double-Button-1>", self.on_canvas_double_click)
+        self.canvas.bind("<Motion>", self.on_canvas_motion)
         
         # 绑定鼠标滚轮缩放事件
         self.canvas.bind("<Control-MouseWheel>", self.on_mouse_wheel)
@@ -262,6 +263,13 @@ class ProcessEditor:
         self.dragging_node_type = None
         self.drag_ghost = None
         self.drag_start_widget = None
+        
+        # 连接相关
+        self.connecting = False
+        self.connection_start_node = None
+        self.connection_start_point = None
+        self.connection_start_coords = None
+        self.temp_connection_line = None
         
     def create_toolbar(self):
         """创建底部工具栏"""
@@ -350,11 +358,18 @@ class ProcessEditor:
     
     def on_canvas_click(self, event):
         """画板点击事件"""
+        # 转换坐标到画板坐标系
+        x = self.canvas.canvasx(event.x)
+        y = self.canvas.canvasy(event.y)
+        
+        # 查找点击的元素
+        clicked_item = self.canvas.find_closest(x, y)[0]
+        
+        # 检查是否点击了连接点
+        if self.handle_connection_point_click(clicked_item, x, y):
+            return
+        
         if self.selected_node_type:
-            # 转换坐标到画板坐标系
-            x = self.canvas.canvasx(event.x)
-            y = self.canvas.canvasy(event.y)
-            
             # 对齐到网格
             x = round(x / 20) * 20
             y = round(y / 20) * 20
@@ -362,13 +377,17 @@ class ProcessEditor:
             # 创建节点
             self.create_node(x, y, self.selected_node_type)
         else:
+            # 如果正在连接，结束连接
+            if self.connecting:
+                self.end_connection()
+                return
+            
             # 检查是否点击了节点
-            clicked_item = self.canvas.find_closest(self.canvas.canvasx(event.x), self.canvas.canvasy(event.y))[0]
             for node in self.nodes:
                 if clicked_item in node['items']:
                     self.dragging = node
-                    self.drag_start_x = self.canvas.canvasx(event.x)
-                    self.drag_start_y = self.canvas.canvasy(event.y)
+                    self.drag_start_x = x
+                    self.drag_start_y = y
                     break
     
     def on_canvas_drag(self, event):
@@ -387,6 +406,9 @@ class ProcessEditor:
             # 更新节点位置
             self.dragging['x'] += dx
             self.dragging['y'] += dy
+            
+            # 更新相关的连接线
+            self.update_node_connections(self.dragging)
             
             # 更新拖拽起点
             self.drag_start_x = new_x
@@ -417,6 +439,249 @@ class ProcessEditor:
             print(f"[编辑功能] 输入点数量: {clicked_node.get('input_count', 0)}, 输出点数量: {clicked_node.get('output_count', 0)}")
         else:
             print("[编辑功能] 双击了空白区域，没有找到节点")
+    
+    def on_canvas_motion(self, event):
+        """画板鼠标移动事件"""
+        if self.connecting and self.temp_connection_line:
+            # 更新临时连接线
+            x = self.canvas.canvasx(event.x)
+            y = self.canvas.canvasy(event.y)
+            
+            # 计算绕过节点的路径
+            path = self.calculate_connection_path(self.connection_start_coords, (x, y))
+            
+            # 删除旧的临时连接线
+            self.canvas.delete(self.temp_connection_line)
+            
+            # 绘制新的临时连接线
+            if len(path) >= 4:
+                self.temp_connection_line = self.canvas.create_line(
+                    path, fill="blue", width=2, tags="temp_connection",
+                    dash=(5, 5)  # 虚线表示临时连接
+                )
+    
+    def handle_connection_point_click(self, clicked_item, x, y):
+        """处理连接点的点击"""
+        print(f"[调试] 点击了元素 ID: {clicked_item}, 坐标: ({x:.1f}, {y:.1f})")
+        
+        # 改用距离检测的方式，更可靠
+        closest_point = None
+        closest_distance = float('inf')
+        closest_node = None
+        closest_type = None
+        closest_index = None
+        
+        # 查找最近的连接点
+        for node in self.nodes:
+            # 检查输出点
+            if 'output_points' in node:
+                for i, output_point in enumerate(node['output_points']):
+                    coords = self.canvas.coords(output_point)
+                    if len(coords) >= 4:
+                        point_x = (coords[0] + coords[2]) / 2
+                        point_y = (coords[1] + coords[3]) / 2
+                        distance = ((x - point_x) ** 2 + (y - point_y) ** 2) ** 0.5
+                        
+                        if distance < 15 and distance < closest_distance:  # 15像素内
+                            closest_distance = distance
+                            closest_point = output_point
+                            closest_node = node
+                            closest_type = 'output'
+                            closest_index = i
+            
+            # 检查输入点
+            if 'input_points' in node:
+                for i, input_point in enumerate(node['input_points']):
+                    coords = self.canvas.coords(input_point)
+                    if len(coords) >= 4:
+                        point_x = (coords[0] + coords[2]) / 2
+                        point_y = (coords[1] + coords[3]) / 2
+                        distance = ((x - point_x) ** 2 + (y - point_y) ** 2) ** 0.5
+                        
+                        if distance < 15 and distance < closest_distance:  # 15像素内
+                            closest_distance = distance
+                            closest_point = input_point
+                            closest_node = node
+                            closest_type = 'input'
+                            closest_index = i
+        
+        if closest_point:
+            print(f"[调试] 识别为节点 {closest_node['name']} 的{closest_type}点 {closest_index} (距离: {closest_distance:.1f})")
+            
+            if closest_type == 'output':
+                if not self.connecting:
+                    # 开始连接
+                    self.start_connection(closest_node, 'output', closest_index, x, y)
+                else:
+                    # 正在连接时点击了输出点，给出提示
+                    print("[连接] 无法连接到输出点，请点击输入点（蓝色圆圈）")
+                return True
+            
+            elif closest_type == 'input':
+                if self.connecting:
+                    # 完成连接
+                    self.complete_connection(closest_node, 'input', closest_index, x, y)
+                else:
+                    print("[连接] 请先点击一个输出点（红色圆圈）开始连接")
+                return True
+        
+        print("[调试] 未识别为连接点")
+        return False
+    
+    def start_connection(self, node, point_type, point_index, x, y):
+        """开始连接"""
+        if point_type != 'output':
+            return  # 只能从输出点开始连接
+        
+        # 获取输出点的实际坐标
+        output_point = node['output_points'][point_index]
+        coords = self.canvas.coords(output_point)
+        if len(coords) >= 4:
+            # 圆形的中心坐标
+            actual_x = (coords[0] + coords[2]) / 2
+            actual_y = (coords[1] + coords[3]) / 2
+        else:
+            actual_x, actual_y = x, y
+        
+        self.connecting = True
+        self.connection_start_node = node
+        self.connection_start_point = point_index
+        self.connection_start_coords = (actual_x, actual_y)
+        
+        print(f"[连接] 开始从节点 {node['name']} 的输出点 {point_index} 连接")
+        print("[连接] 请点击目标节点的输入点（蓝色圆圈）来完成连接")
+        
+        # 创建临时连接线
+        self.temp_connection_line = self.canvas.create_line(
+            actual_x, actual_y, actual_x, actual_y, fill="blue", width=2, tags="temp_connection",
+            dash=(5, 5)
+        )
+        
+        # 改变鼠标光标
+        self.canvas.config(cursor="crosshair")
+    
+    def complete_connection(self, target_node, point_type, point_index, x, y):
+        """完成连接"""
+        if point_type != 'input':
+            return  # 只能连接到输入点
+        
+        if target_node == self.connection_start_node:
+            print("[连接] 无法连接到自身节点")
+            self.end_connection()
+            return
+        
+        # 获取输入点的实际坐标
+        input_point = target_node['input_points'][point_index]
+        coords = self.canvas.coords(input_point)
+        if len(coords) >= 4:
+            # 圆形的中心坐标
+            actual_x = (coords[0] + coords[2]) / 2
+            actual_y = (coords[1] + coords[3]) / 2
+        else:
+            actual_x, actual_y = x, y
+        
+        # 计算最终连接路径
+        path = self.calculate_connection_path(self.connection_start_coords, (actual_x, actual_y))
+        
+        # 创建永久连接线
+        connection_line = self.canvas.create_line(
+            path, fill="black", width=2, tags="connection"
+        )
+        
+        # 存储连接信息
+        connection = {
+            'id': len(self.connections),
+            'from_node': self.connection_start_node,
+            'from_point': self.connection_start_point,
+            'to_node': target_node,
+            'to_point': point_index,
+            'line': connection_line,
+            'path': path
+        }
+        self.connections.append(connection)
+        
+        print(f"[连接] 完成连接: {self.connection_start_node['name']} -> {target_node['name']}")
+        
+        self.end_connection()
+    
+    def end_connection(self):
+        """结束连接"""
+        if self.connecting:
+            print("[连接] 连接已取消")
+            
+        if self.temp_connection_line:
+            self.canvas.delete(self.temp_connection_line)
+            self.temp_connection_line = None
+        
+        self.connecting = False
+        self.connection_start_node = None
+        self.connection_start_point = None
+        self.connection_start_coords = None
+        
+        # 恢复鼠标光标
+        self.canvas.config(cursor="")
+    
+    def calculate_connection_path(self, start_pos, end_pos):
+        """计算连接路径，绕过所有节点"""
+        start_x, start_y = start_pos
+        end_x, end_y = end_pos
+        
+        # 简单的直角连接路径（后续可以优化为智能路径规划）
+        mid_x = start_x + (end_x - start_x) * 0.5
+        
+        # 创建路径点
+        path = [start_x, start_y, mid_x, start_y, mid_x, end_y, end_x, end_y]
+        
+        return path
+    
+    def update_node_connections(self, moved_node):
+        """更新与指定节点相关的所有连接线"""
+        for connection in self.connections:
+            need_update = False
+            new_start_coords = None
+            new_end_coords = None
+            
+            # 检查是否是起始节点
+            if connection['from_node'] == moved_node:
+                # 获取输出点的新坐标
+                output_point = moved_node['output_points'][connection['from_point']]
+                coords = self.canvas.coords(output_point)
+                if len(coords) >= 4:
+                    new_start_coords = ((coords[0] + coords[2]) / 2, (coords[1] + coords[3]) / 2)
+                    need_update = True
+            
+            # 检查是否是结束节点
+            if connection['to_node'] == moved_node:
+                # 获取输入点的新坐标
+                input_point = moved_node['input_points'][connection['to_point']]
+                coords = self.canvas.coords(input_point)
+                if len(coords) >= 4:
+                    new_end_coords = ((coords[0] + coords[2]) / 2, (coords[1] + coords[3]) / 2)
+                    need_update = True
+            
+            if need_update:
+                # 保持原有的起点和终点坐标（如果没有更新的话）
+                if new_start_coords is None:
+                    # 获取原来的起点坐标
+                    from_output = connection['from_node']['output_points'][connection['from_point']]
+                    from_coords = self.canvas.coords(from_output)
+                    if len(from_coords) >= 4:
+                        new_start_coords = ((from_coords[0] + from_coords[2]) / 2, (from_coords[1] + from_coords[3]) / 2)
+                
+                if new_end_coords is None:
+                    # 获取原来的终点坐标
+                    to_input = connection['to_node']['input_points'][connection['to_point']]
+                    to_coords = self.canvas.coords(to_input)
+                    if len(to_coords) >= 4:
+                        new_end_coords = ((to_coords[0] + to_coords[2]) / 2, (to_coords[1] + to_coords[3]) / 2)
+                
+                if new_start_coords and new_end_coords:
+                    # 重新计算路径
+                    new_path = self.calculate_connection_path(new_start_coords, new_end_coords)
+                    
+                    # 更新连接线
+                    self.canvas.coords(connection['line'], *new_path)
+                    connection['path'] = new_path
     
     def on_canvas_configure(self, event):
         """画板配置变化事件（窗口大小改变、滚动等）"""
@@ -620,8 +885,8 @@ class ProcessEditor:
         node_width = base_width
         node_height = base_height
         
-        # 随机生成输入输出点数量（1-4个）
-        input_count = random.randint(1, 4)
+        # 固定输入输出点数量（输入1个，输出随机1-4个）
+        input_count = 1
         output_count = random.randint(1, 4)
         
         # 连接点和线条的基础大小（不考虑缩放）
@@ -721,6 +986,9 @@ class ProcessEditor:
             self.nodes.clear()
             self.connections.clear()
             
+            # 结束当前连接操作
+            self.end_connection()
+            
             # 重置缩放
             self.scale = 1.0
             self.update_scale_display()
@@ -743,6 +1011,9 @@ class ProcessEditor:
         """关闭窗口"""
         # 清理拖拽状态
         self.cleanup_drag()
+        
+        # 清理连接状态
+        self.end_connection()
         
         if self.window:
             self.window.destroy()

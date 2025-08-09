@@ -662,35 +662,76 @@ class ProcessEditor:
         # 找到安全的水平路径高度
         safe_y = self.find_safe_horizontal_y(start_x, end_x, start_extend_y, end_extend_y, all_obstacles)
         
-        # 构建纯正交路径：垂直-水平-垂直
-        path = []
+        # 构建优化的正交路径，避免重复点和往回走
+        path = [start_x, start_y]  # 起点
         
-        # 1. 从起点垂直向下到extend点
-        if abs(start_y - start_extend_y) > 0.1:
-            path.extend([start_x, start_y, start_x, start_extend_y])
-        else:
-            path.extend([start_x, start_y])
+        # 当前位置
+        current_x, current_y = start_x, start_y
         
-        # 2. 从start_extend_y垂直到安全高度（如果需要）
-        if abs(start_extend_y - safe_y) > 0.1:
-            path.extend([start_x, safe_y])
+        # 1. 垂直向下到start_extend_y（如果需要）
+        if abs(current_y - start_extend_y) > 0.1:
+            current_y = start_extend_y
+            path.extend([current_x, current_y])
         
-        # 3. 水平移动到终点x坐标
-        if abs(start_x - end_x) > 0.1:
-            path.extend([end_x, safe_y])
+        # 2. 垂直移动到安全高度（如果需要且不同）
+        if abs(current_y - safe_y) > 0.1:
+            current_y = safe_y
+            path.extend([current_x, current_y])
         
-        # 4. 从安全高度垂直到end_extend_y（如果需要）
-        if abs(safe_y - end_extend_y) > 0.1:
-            path.extend([end_x, end_extend_y])
+        # 3. 水平移动到终点x坐标（如果需要）
+        if abs(current_x - end_x) > 0.1:
+            current_x = end_x
+            path.extend([current_x, current_y])
         
-        # 5. 从end_extend_y垂直到终点
-        if abs(end_extend_y - end_y) > 0.1:
+        # 4. 垂直移动到end_extend_y（如果需要且不同）
+        if abs(current_y - end_extend_y) > 0.1:
+            current_y = end_extend_y
+            path.extend([current_x, current_y])
+        
+        # 5. 垂直移动到终点（如果需要且不同）
+        if abs(current_y - end_y) > 0.1:
+            current_y = end_y
+            path.extend([current_x, current_y])
+        
+        # 确保终点被包含（如果最后一点不是终点）
+        if len(path) < 2 or path[-2] != end_x or path[-1] != end_y:
             path.extend([end_x, end_y])
-        else:
-            if len(path) < 2 or path[-2] != end_x or path[-1] != end_y:
-                path.extend([end_x, end_y])
         
-        return path
+        # 清理路径：移除重复的连续点
+        cleaned_path = self.clean_path(path)
+        
+        return cleaned_path
+    
+    def clean_path(self, path):
+        """清理路径，移除重复点和优化线段"""
+        if len(path) < 4:
+            return path
+        
+        cleaned = [path[0], path[1]]  # 起点
+        
+        for i in range(2, len(path), 2):
+            x, y = path[i], path[i + 1]
+            prev_x, prev_y = cleaned[-2], cleaned[-1]
+            
+            # 跳过重复点
+            if abs(x - prev_x) < 0.1 and abs(y - prev_y) < 0.1:
+                continue
+            
+            # 检查是否与前一个线段在同一直线上
+            if len(cleaned) >= 4:
+                prev_prev_x, prev_prev_y = cleaned[-4], cleaned[-3]
+                
+                # 如果三点共线且在同一直线上，移除中间点
+                if ((abs(prev_x - prev_prev_x) < 0.1 and abs(x - prev_x) < 0.1) or  # 垂直线
+                    (abs(prev_y - prev_prev_y) < 0.1 and abs(y - prev_y) < 0.1)):   # 水平线
+                    # 更新最后一点而不是添加中间点
+                    cleaned[-2], cleaned[-1] = x, y
+                else:
+                    cleaned.extend([x, y])
+            else:
+                cleaned.extend([x, y])
+        
+        return cleaned
     
     def find_safe_horizontal_y(self, start_x, end_x, start_extend_y, end_extend_y, obstacles):
         """找到安全的水平路径Y坐标"""

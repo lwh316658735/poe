@@ -284,6 +284,9 @@ class ProcessEditor:
         self.canvas_drag_start_x = 0
         self.canvas_drag_start_y = 0
         
+        # 节点复制相关
+        self.copied_node = None
+        
     def create_toolbar(self):
         """创建底部工具栏"""
         toolbar_frame = ttk.Frame(self.window)
@@ -1852,9 +1855,8 @@ class ProcessEditor:
             for item in items:
                 self.canvas.scale(item, x, y, self.scale, self.scale)
         
-        # 确保正确的图层顺序：网格 -> 连接线 -> 节点
-        # 使用更安全的图层管理策略
-        self.manage_canvas_layers()
+        # 确保新节点的内部图层顺序正确，但不影响节点间的相对顺序
+        self.ensure_node_internal_order(node)
         
         # 更新滚动区域
         self.update_scroll_region()
@@ -2273,25 +2275,278 @@ class ProcessEditor:
         x = self.canvas.canvasx(event.x)
         y = self.canvas.canvasy(event.y)
         
-        # 查找点击的节点
+        # 首先尝试通过canvas的find_closest找到实际被点击的元素
         clicked_item = self.canvas.find_closest(x, y)[0]
         clicked_node = None
         
+        # 查找这个元素属于哪个节点
         for node in self.nodes:
             if clicked_item in node['items']:
                 clicked_node = node
                 break
         
+        # 如果没有直接找到节点，或者用户想要循环选择重叠节点
+        if not clicked_node:
+            # 查找点击位置的所有重叠节点
+            overlapping_nodes = self.find_overlapping_nodes(x, y)
+            
+            if overlapping_nodes:
+                # 如果有重叠节点，选择第一个
+                clicked_node = overlapping_nodes[0]
+        
         if clicked_node:
             # 选中节点并显示调整手柄
             self.select_node(clicked_node)
+            # 显示节点右键菜单，并传递重叠信息
+            overlapping_nodes = self.find_overlapping_nodes(x, y)
+            self.show_node_context_menu(event, clicked_node, overlapping_nodes)
         else:
             # 点击空白区域，取消所有选中
             for node in self.nodes:
                 if node['selected']:
                     node['selected'] = False
                     self.hide_resize_handles(node)
+            # 显示画布右键菜单
+            self.show_canvas_context_menu(event)
     
+    def find_overlapping_nodes(self, x, y):
+        """查找指定位置的所有重叠节点"""
+        overlapping_nodes = []
+        
+        for node in self.nodes:
+            # 检查点击位置是否在节点范围内
+            node_left = node['x'] - node['width'] // 2
+            node_right = node['x'] + node['width'] // 2
+            node_top = node['y'] - node['height'] // 2
+            node_bottom = node['y'] + node['height'] // 2
+            
+            if node_left <= x <= node_right and node_top <= y <= node_bottom:
+                overlapping_nodes.append(node)
+        
+        # 按照图层顺序排序（从上到下）
+        # 使用canvas的图层顺序来排序
+        overlapping_nodes.sort(key=lambda n: self.get_node_layer_order(n), reverse=True)
+        
+        return overlapping_nodes
+    
+    def get_node_layer_order(self, node):
+        """获取节点的图层顺序（数值越大越在上层）"""
+        # 使用节点矩形的图层位置作为排序依据
+        try:
+            # 获取所有canvas对象
+            all_items = self.canvas.find_all()
+            # 返回节点矩形在所有对象中的位置索引
+            return all_items.index(node['rect'])
+        except (ValueError, KeyError):
+            return 0
+    
+    def get_next_overlapping_node(self, overlapping_nodes):
+        """从重叠节点中获取下一个要选择的节点"""
+        if not hasattr(self, '_last_selected_overlapping_node'):
+            self._last_selected_overlapping_node = None
+        
+        # 如果上次选择的节点还在重叠列表中，选择下一个
+        if self._last_selected_overlapping_node in overlapping_nodes:
+            current_index = overlapping_nodes.index(self._last_selected_overlapping_node)
+            next_index = (current_index + 1) % len(overlapping_nodes)
+            selected_node = overlapping_nodes[next_index]
+        else:
+            # 否则选择第一个（最上层的）
+            selected_node = overlapping_nodes[0]
+        
+        # 记录这次选择的节点
+        self._last_selected_overlapping_node = selected_node
+        
+        print(f"[图层选择] 在 {len(overlapping_nodes)} 个重叠节点中选择: {selected_node['name']}")
+        
+        return selected_node
+    
+    def show_node_context_menu(self, event, node, overlapping_nodes=None):
+        """显示节点右键菜单"""
+        # 创建右键菜单
+        context_menu = tk.Menu(self.window, tearoff=0)
+        
+        # 如果有多个重叠节点，添加选择其他节点的选项
+        if overlapping_nodes and len(overlapping_nodes) > 1:
+            select_menu = tk.Menu(context_menu, tearoff=0)
+            for i, overlap_node in enumerate(overlapping_nodes):
+                label = f"{overlap_node['name']} (ID: {overlap_node['id']})"
+                if overlap_node == node:
+                    label += " ✓"  # 标记当前选中的节点
+                select_menu.add_command(
+                    label=label, 
+                    command=lambda n=overlap_node: self.select_overlapping_node(n, event)
+                )
+            context_menu.add_cascade(label=f"选择节点 ({len(overlapping_nodes)}个重叠)", menu=select_menu)
+            context_menu.add_separator()
+        
+        # 添加常规菜单项
+        context_menu.add_command(label="置顶图层", command=lambda: self.bring_node_to_front(node))
+        context_menu.add_command(label="置底图层", command=lambda: self.send_node_to_back(node))
+        context_menu.add_separator()
+        context_menu.add_command(label="复制节点", command=lambda: self.copy_node(node))
+        context_menu.add_command(label="删除节点", command=lambda: self.delete_node(node))
+        context_menu.add_separator()
+        context_menu.add_command(label="节点属性", command=lambda: self.show_node_properties(node))
+        
+        # 显示菜单
+        try:
+            context_menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            context_menu.grab_release()
+    
+    def select_overlapping_node(self, node, event):
+        """选择重叠节点中的指定节点"""
+        # 取消所有节点的选中状态
+        for n in self.nodes:
+            if n['selected']:
+                n['selected'] = False
+                self.hide_resize_handles(n)
+        
+        # 选中指定节点
+        self.select_node(node)
+        print(f"[图层选择] 已选择重叠节点: {node['name']} (ID: {node['id']})")
+    
+    def show_canvas_context_menu(self, event):
+        """显示画布右键菜单"""
+        # 创建右键菜单
+        context_menu = tk.Menu(self.window, tearoff=0)
+        
+        # 添加菜单项
+        context_menu.add_command(label="粘贴节点", command=lambda: self.paste_node(event))
+        context_menu.add_separator()
+        context_menu.add_command(label="清空画板", command=self.clear_canvas)
+        context_menu.add_command(label="重置缩放", command=self.reset_scale)
+        
+        # 显示菜单
+        try:
+            context_menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            context_menu.grab_release()
+    
+    def bring_node_to_front(self, node):
+        """将节点置顶"""
+        # 将节点的所有图形元素移到最顶层
+        # 按照正确的顺序：矩形 -> 文本 -> 连接点
+        
+        # 1. 先提升矩形
+        if node.get('rect'):
+            self.canvas.tag_raise(node['rect'])
+        
+        # 2. 再提升文本，确保在矩形之上
+        if node.get('text'):
+            self.canvas.tag_raise(node['text'])
+        
+        # 3. 最后提升连接点，确保在文本之上
+        for point in node.get('input_points', []) + node.get('output_points', []):
+            self.canvas.tag_raise(point)
+        
+        # 4. 确保连接线仍在最顶层（如果有的话）
+        for connection in self.connections:
+            self.canvas.tag_raise(connection['line'])
+        
+        # 5. 确保临时连接线在最顶层
+        if hasattr(self, 'temp_connection_line') and self.temp_connection_line:
+            self.canvas.tag_raise(self.temp_connection_line)
+        
+        print(f"[图层管理] 节点 {node['name']} 已置顶")
+    
+    def ensure_node_internal_order(self, node):
+        """确保单个节点内部元素的正确图层顺序"""
+        # 确保节点内部的图层顺序：矩形 -> 文本 -> 连接点
+        if node.get('rect') and node.get('text'):
+            self.canvas.tag_raise(node['text'], node['rect'])
+        
+        # 确保连接点在文本之上
+        for point in node.get('input_points', []) + node.get('output_points', []):
+            if node.get('text'):
+                self.canvas.tag_raise(point, node['text'])
+            elif node.get('rect'):
+                self.canvas.tag_raise(point, node['rect'])
+    
+    def send_node_to_back(self, node):
+        """将节点置底"""
+        # 先将矩形背景移到最底层（但在网格之上）
+        self.canvas.tag_lower(node['rect'])
+        
+        # 然后将连接点移到适当位置
+        for point in node['input_points'] + node['output_points']:
+            self.canvas.tag_lower(point)
+        
+        # 确保文本在矩形之上
+        self.canvas.tag_raise(node['text'], node['rect'])
+        
+        # 确保网格仍在最底层
+        self.canvas.tag_lower("grid_line")
+        
+        print(f"[图层管理] 节点 {node['name']} 已置底")
+    
+    def copy_node(self, node):
+        """复制节点"""
+        # 存储复制的节点信息
+        self.copied_node = {
+            'type': node['type'],
+            'name': node['name'],
+            'width': node.get('width', 100),
+            'height': node.get('height', 60)
+        }
+        print(f"[节点操作] 已复制节点: {node['name']}")
+    
+    def paste_node(self, event):
+        """粘贴节点"""
+        if hasattr(self, 'copied_node') and self.copied_node:
+            # 转换坐标到画板坐标系
+            x = self.canvas.canvasx(event.x)
+            y = self.canvas.canvasy(event.y)
+            
+            # 对齐到网格
+            x, y = self.snap_to_grid(x, y)
+            
+            # 创建新节点
+            self.create_node(x, y, self.copied_node['type'])
+            print(f"[节点操作] 已粘贴节点: {self.copied_node['name']}")
+        else:
+            print("[节点操作] 没有可粘贴的节点")
+    
+    def delete_node(self, node):
+        """删除节点"""
+        # 删除与该节点相关的所有连接
+        connections_to_remove = []
+        for connection in self.connections:
+            if connection['from_node'] == node or connection['to_node'] == node:
+                connections_to_remove.append(connection)
+        
+        for connection in connections_to_remove:
+            self.canvas.delete(connection['line'])
+            self.connections.remove(connection)
+        
+        # 删除节点的所有图形元素
+        for item in node['items']:
+            self.canvas.delete(item)
+        
+        # 删除调整手柄
+        for handle in node['resize_handles']:
+            self.canvas.delete(handle)
+        
+        # 从节点列表中移除
+        self.nodes.remove(node)
+        
+        print(f"[节点操作] 已删除节点: {node['name']}")
+    
+    def show_node_properties(self, node):
+        """显示节点属性对话框"""
+        from tkinter import simpledialog
+        
+        # 简单的属性编辑对话框
+        new_name = simpledialog.askstring("节点属性", f"节点名称:", initialvalue=node['name'])
+        if new_name:
+            node['name'] = new_name
+            # 更新节点显示的文本
+            for item in node['items']:
+                if self.canvas.type(item) == 'text':
+                    self.canvas.itemconfig(item, text=new_name)
+            print(f"[节点操作] 节点名称已更新为: {new_name}")
+
     def update_connection_points_position(self, node, left, top, right, bottom):
         """更新连接点位置"""
         center_x = (left + right) / 2

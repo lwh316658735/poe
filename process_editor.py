@@ -250,6 +250,13 @@ class ProcessEditor:
         # 让画板可以获得焦点以接收键盘事件
         self.canvas.focus_set()
         
+        # 绑定键盘事件
+        self.canvas.bind("<KeyPress-Delete>", self.on_delete_key)
+        self.canvas.bind("<KeyPress-BackSpace>", self.on_delete_key)  # 也支持退格键
+        
+        # 确保画布在点击时获得焦点
+        self.canvas.bind("<Button-1>", self.on_canvas_click_with_focus, add="+")
+        
         # 绘制网格
         self.draw_grid()
         
@@ -2557,6 +2564,23 @@ class ProcessEditor:
                 if self.canvas.type(item) == 'text':
                     self.canvas.itemconfig(item, text=new_name)
             print(f"[节点操作] 节点名称已更新为: {new_name}")
+    
+    def on_delete_key(self, event):
+        """处理删除键事件"""
+        # 查找当前选中的节点
+        selected_nodes = [node for node in self.nodes if node.get('selected', False)]
+        
+        if selected_nodes:
+            # 删除所有选中的节点
+            for node in selected_nodes:
+                self.delete_node(node)
+            print(f"[快捷键] 已删除 {len(selected_nodes)} 个选中的节点")
+        else:
+            print("[快捷键] 没有选中的节点可删除")
+    
+    def on_canvas_click_with_focus(self, event):
+        """画布点击时确保获得焦点"""
+        self.canvas.focus_set()
 
     def update_connection_points_position(self, node, left, top, right, bottom):
         """更新连接点位置"""

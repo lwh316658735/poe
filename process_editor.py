@@ -476,39 +476,8 @@ class ProcessEditor:
             return
             
         if self.dragging:
-            # 检查释放位置是否与其他节点重叠
-            current_x, current_y = self.dragging['x'], self.dragging['y']
-            
-            # 临时移除当前节点以便检查重叠
-            temp_node = self.dragging
-            self.nodes.remove(temp_node)
-            
-            # 查找不重叠的位置
-            adjusted_x, adjusted_y = self.find_non_overlapping_position(current_x, current_y)
-            
-            # 如果位置需要调整
-            if abs(adjusted_x - current_x) > 0.1 or abs(adjusted_y - current_y) > 0.1:
-                # 计算调整的偏移量
-                adjust_dx = adjusted_x - current_x
-                adjust_dy = adjusted_y - current_y
-                
-                # 移动节点到调整后的位置
-                for item in temp_node['items']:
-                    self.canvas.move(item, adjust_dx, adjust_dy)
-                
-                # 移动调整手柄
-                for handle in temp_node['resize_handles']:
-                    self.canvas.move(handle, adjust_dx, adjust_dy)
-                
-                # 更新节点坐标
-                temp_node['x'] = adjusted_x
-                temp_node['y'] = adjusted_y
-            
-            # 重新添加节点到列表
-            self.nodes.append(temp_node)
-            
-            # 更新相关的连接线
-            self.update_node_connections(temp_node)
+            # 允许节点重叠，直接更新连接线
+            self.update_node_connections(self.dragging)
         
         self.dragging = None
     
@@ -1690,79 +1659,11 @@ class ProcessEditor:
         # 更新缩放显示
         self.update_scale_display()
     
-    def find_non_overlapping_position(self, x, y):
-        """查找不与现有节点重叠的位置"""
-        node_width = 80
-        node_height = 40
-        min_distance = 20  # 节点之间的最小距离
-        
-        # 检查当前位置是否与现有节点重叠
-        if not self.position_overlaps_with_nodes(x, y, node_width, node_height, min_distance):
-            return x, y
-        
-        # 如果重叠，寻找附近的可用位置
-        search_radius = 50
-        search_step = 20
-        
-        # 使用螺旋搜索模式寻找可用位置
-        for radius in range(search_step, search_radius * 3, search_step):
-            # 在当前半径上测试多个角度
-            for angle_step in range(8):  # 8个方向
-                angle = angle_step * 45  # 每45度一个方向
-                test_x = x + radius * math.cos(math.radians(angle))
-                test_y = y + radius * math.sin(math.radians(angle))
-                
-                # 对齐到网格
-                test_x, test_y = self.snap_to_grid(test_x, test_y)
-                
-                if not self.position_overlaps_with_nodes(test_x, test_y, node_width, node_height, min_distance):
-                    return test_x, test_y
-        
-        # 如果螺旋搜索没找到，使用网格搜索
-        for offset_y in range(0, 200, search_step):
-            for offset_x in range(0, 200, search_step):
-                # 测试四个象限
-                for dx, dy in [(1, 1), (-1, 1), (1, -1), (-1, -1)]:
-                    test_x = x + offset_x * dx
-                    test_y = y + offset_y * dy
-                    
-                    # 对齐到网格
-                    test_x, test_y = self.snap_to_grid(test_x, test_y)
-                    
-                    if not self.position_overlaps_with_nodes(test_x, test_y, node_width, node_height, min_distance):
-                        return test_x, test_y
-        
-        # 如果还是没找到，返回原位置（强制创建）
-        return x, y
-    
-    def position_overlaps_with_nodes(self, x, y, width, height, min_distance):
-        """检查指定位置和尺寸是否与现有节点重叠"""
-        # 计算新节点的边界（包含最小距离）
-        new_left = x - width // 2 - min_distance
-        new_right = x + width // 2 + min_distance  
-        new_top = y - height // 2 - min_distance
-        new_bottom = y + height // 2 + min_distance
-        
-        # 检查与每个现有节点的重叠
-        for node in self.nodes:
-            # 计算现有节点的边界
-            node_left = node['x'] - node['width'] // 2
-            node_right = node['x'] + node['width'] // 2
-            node_top = node['y'] - node['height'] // 2
-            node_bottom = node['y'] + node['height'] // 2
-            
-            # 检查是否重叠
-            if (new_right > node_left and new_left < node_right and
-                new_bottom > node_top and new_top < node_bottom):
-                return True
-        
-        return False
+    # 防重叠功能已移除，允许节点重叠
     
     def create_node(self, x, y, node_type):
         """在指定位置创建节点"""
-        # 检查并调整位置以避免重叠
-        adjusted_x, adjusted_y = self.find_non_overlapping_position(x, y)
-        x, y = adjusted_x, adjusted_y
+        # 允许节点重叠，不需要调整位置
         
         # 节点颜色映射
         colors = {

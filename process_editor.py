@@ -2180,6 +2180,9 @@ class ProcessEditor:
             # 更新连接点位置
             self.update_connection_points_position(node, new_left, new_top, new_right, new_bottom)
             
+            # 更新调整手柄位置
+            self.update_resize_handles_position(node, new_left, new_top, new_right, new_bottom)
+            
             # 更新存储的逻辑尺寸（用于后续操作）
             node['width'] = (new_right - new_left) / self.scale
             node['height'] = (new_bottom - new_top) / self.scale
@@ -2339,3 +2342,34 @@ class ProcessEditor:
             self.canvas.coords(node['output_points'][0], 
                              point_x - point_radius, point_y - point_radius,
                              point_x + point_radius, point_y + point_radius)
+    
+    def update_resize_handles_position(self, node, left, top, right, bottom):
+        """更新调整手柄位置"""
+        if not node['resize_handles']:
+            return
+        
+        center_x = (left + right) / 2
+        center_y = (top + bottom) / 2
+        handle_size = 8  # 固定大小
+        
+        # 8个调整手柄的新位置：四个角 + 四个边中点
+        new_positions = [
+            # 四个角
+            (left, top),           # 左上 (nw)
+            (right, top),          # 右上 (ne)
+            (left, bottom),        # 左下 (sw)
+            (right, bottom),       # 右下 (se)
+            # 四个边中点
+            (center_x, top),       # 上中 (n)
+            (right, center_y),     # 右中 (e)
+            (center_x, bottom),    # 下中 (s)
+            (left, center_y)       # 左中 (w)
+        ]
+        
+        # 更新每个调整手柄的位置
+        for i, (hx, hy) in enumerate(new_positions):
+            if i < len(node['resize_handles']):
+                handle = node['resize_handles'][i]
+                self.canvas.coords(handle,
+                                 hx - handle_size//2, hy - handle_size//2,
+                                 hx + handle_size//2, hy + handle_size//2)

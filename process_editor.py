@@ -2091,8 +2091,16 @@ class ProcessEditor:
         self.resize_handle = direction
         self.resize_start_x = self.canvas.canvasx(event.x)
         self.resize_start_y = self.canvas.canvasy(event.y)
-        self.resize_start_width = node['width']
-        self.resize_start_height = node['height']
+        # 从Canvas中获取节点矩形的实际显示尺寸
+        rect_coords = self.canvas.coords(node['rect'])
+        if len(rect_coords) >= 4:
+            left, top, right, bottom = rect_coords
+            self.resize_start_width = right - left
+            self.resize_start_height = bottom - top
+        else:
+            # 如果无法获取坐标，使用存储的值
+            self.resize_start_width = node['width']
+            self.resize_start_height = node['height']
         
         # 改变鼠标光标
         cursor_map = {
@@ -2115,6 +2123,7 @@ class ProcessEditor:
         current_x = self.canvas.canvasx(event.x)
         current_y = self.canvas.canvasy(event.y)
         
+        # 计算鼠标移动距离
         dx = current_x - self.resize_start_x
         dy = current_y - self.resize_start_y
         
@@ -2124,21 +2133,58 @@ class ProcessEditor:
         new_x = node['x']
         new_y = node['y']
         
-        # 根据拖拽方向调整大小和位置
-        if 'e' in direction:  # 右边
-            new_width = max(node['min_width'], self.resize_start_width + dx)
-        elif 'w' in direction:  # 左边
-            new_width = max(node['min_width'], self.resize_start_width - dx)
-            new_x = node['x'] + (self.resize_start_width - new_width) / 2
-        
-        if 's' in direction:  # 下边
-            new_height = max(node['min_height'], self.resize_start_height + dy)
-        elif 'n' in direction:  # 上边
-            new_height = max(node['min_height'], self.resize_start_height - dy)
-            new_y = node['y'] + (self.resize_start_height - new_height) / 2
-        
-        # 更新节点
-        self.update_node_size(node, new_x, new_y, new_width, new_height)
+        # 获取当前矩形的实际坐标
+        rect_coords = self.canvas.coords(node['rect'])
+        if len(rect_coords) >= 4:
+            left, top, right, bottom = rect_coords
+            center_x = (left + right) / 2
+            center_y = (top + bottom) / 2
+            
+            # 根据拖拽方向计算新的边界
+            new_left, new_top, new_right, new_bottom = left, top, right, bottom
+            
+            if 'e' in direction:  # 右边
+                new_right = left + self.resize_start_width + dx
+            elif 'w' in direction:  # 左边
+                new_left = right - self.resize_start_width - dx
+            
+            if 's' in direction:  # 下边
+                new_bottom = top + self.resize_start_height + dy
+            elif 'n' in direction:  # 上边
+                new_top = bottom - self.resize_start_height - dy
+            
+            # 应用最小尺寸限制（基于显示尺寸）
+            min_display_width = node['min_width'] * self.scale
+            min_display_height = node['min_height'] * self.scale
+            
+            if new_right - new_left < min_display_width:
+                if 'e' in direction:
+                    new_right = new_left + min_display_width
+                elif 'w' in direction:
+                    new_left = new_right - min_display_width
+            
+            if new_bottom - new_top < min_display_height:
+                if 's' in direction:
+                    new_bottom = new_top + min_display_height
+                elif 'n' in direction:
+                    new_top = new_bottom - min_display_height
+            
+            # 直接更新Canvas中的矩形坐标
+            self.canvas.coords(node['rect'], new_left, new_top, new_right, new_bottom)
+            
+            # 更新文本位置到新的中心
+            new_center_x = (new_left + new_right) / 2
+            new_center_y = (new_top + new_bottom) / 2
+            self.canvas.coords(node['text'], new_center_x, new_center_y)
+            
+            # 更新连接点位置
+            self.update_connection_points_position(node, new_left, new_top, new_right, new_bottom)
+            
+            # 更新存储的逻辑尺寸（用于后续操作）
+            node['width'] = (new_right - new_left) / self.scale
+            node['height'] = (new_bottom - new_top) / self.scale
+            node['x'] = new_center_x / self.scale if self.scale != 0 else new_center_x
+            node['y'] = new_center_y / self.scale if self.scale != 0 else new_center_y
         
         return "break"
     
@@ -2250,3 +2296,46 @@ class ProcessEditor:
                 if node['selected']:
                     node['selected'] = False
                     self.hide_resize_handles(node)
+    
+    def update_connection_points_position(self, node, left, top, right, bottom):
+        """更新连接点位置"""
+        center_x = (left + right) / 2
+        center_y = (top + bottom) / 2
+        
+        # 更新输入点位置
+        input_count = len(node['input_points'])
+        if input_count > 1:
+            spacing = (right - left) / (input_count + 1)
+            for i, point in enumerate(node['input_points']):
+                point_x = left + spacing * (i + 1)
+                point_y = top
+                point_radius = 4 * self.scale  # 连接点大小跟随缩放
+                self.canvas.coords(point, 
+                                 point_x - point_radius, point_y - point_radius,
+                                 point_x + point_radius, point_y + point_radius)
+        elif input_count == 1:
+            point_x = center_x
+            point_y = top
+            point_radius = 4 * self.scale
+            self.canvas.coords(node['input_points'][0], 
+                             point_x - point_radius, point_y - point_radius,
+                             point_x + point_radius, point_y + point_radius)
+        
+        # 更新输出点位置
+        output_count = len(node['output_points'])
+        if output_count > 1:
+            spacing = (right - left) / (output_count + 1)
+            for i, point in enumerate(node['output_points']):
+                point_x = left + spacing * (i + 1)
+                point_y = bottom
+                point_radius = 4 * self.scale
+                self.canvas.coords(point, 
+                                 point_x - point_radius, point_y - point_radius,
+                                 point_x + point_radius, point_y + point_radius)
+        elif output_count == 1:
+            point_x = center_x
+            point_y = bottom
+            point_radius = 4 * self.scale
+            self.canvas.coords(node['output_points'][0], 
+                             point_x - point_radius, point_y - point_radius,
+                             point_x + point_radius, point_y + point_radius)

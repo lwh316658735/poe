@@ -21,8 +21,8 @@ class ProcessEditor:
         
         # 初始化缩放相关属性
         self.scale = 1.0
-        self.min_scale = 0.2
-        self.max_scale = 3.0
+        self.min_scale = 0.5  # 最小缩放50%
+        self.max_scale = 5.0  # 最大缩放500%
         
     def open_editor(self):
         """打开流程编辑器窗口"""
@@ -171,9 +171,7 @@ class ProcessEditor:
                     canvas_y = self.canvas.canvasy(y - canvas_y1)
                     
                     # 对齐到网格
-                    grid_size = 20 * self.scale
-                    canvas_x = round(canvas_x / grid_size) * grid_size
-                    canvas_y = round(canvas_y / grid_size) * grid_size
+                    canvas_x, canvas_y = self.snap_to_grid(canvas_x, canvas_y)
                     
                     # 在画板中创建节点
                     self.create_node(canvas_x, canvas_y, self.dragging_node_type)
@@ -239,6 +237,7 @@ class ProcessEditor:
         self.canvas.bind("<ButtonRelease-1>", self.on_canvas_release)
         self.canvas.bind("<Double-Button-1>", self.on_canvas_double_click)
         self.canvas.bind("<Motion>", self.on_canvas_motion)
+        self.canvas.bind("<Button-3>", self.on_canvas_right_click)  # 右键点击
         
         # 绑定鼠标滚轮缩放事件
         self.canvas.bind("<Control-MouseWheel>", self.on_mouse_wheel)
@@ -271,6 +270,15 @@ class ProcessEditor:
         self.connection_start_coords = None
         self.temp_connection_line = None
         
+        # 节点大小调整相关
+        self.resizing = None
+        self.resize_handle = None
+        self.resize_start_x = 0
+        self.resize_start_y = 0
+        self.resize_start_width = 0
+        self.resize_start_height = 0
+        self.resize_handles = []  # 存储当前显示的调整手柄
+        
     def create_toolbar(self):
         """创建底部工具栏"""
         toolbar_frame = ttk.Frame(self.window)
@@ -294,59 +302,72 @@ class ProcessEditor:
         ttk.Button(toolbar_frame, text="关闭", command=self.close_window).grid(row=0, column=7, padx=(20, 5))
         
     def draw_grid(self):
-        """绘制网格背景"""
+        """绘制固定间距的网格背景"""
         # 清除之前的网格
         self.canvas.delete("grid_line")
         
-        # 获取当前可视区域和滚动区域的并集
-        # 可视区域
+        # 获取当前可视区域
         visible_x1 = self.canvas.canvasx(0)
         visible_y1 = self.canvas.canvasy(0)
         visible_x2 = self.canvas.canvasx(self.canvas.winfo_width())
         visible_y2 = self.canvas.canvasy(self.canvas.winfo_height())
         
-        # 滚动区域
-        scroll_region = self.canvas.cget("scrollregion")
-        if scroll_region:
-            scroll_coords = [float(x) for x in scroll_region.split()]
-            scroll_x1, scroll_y1, scroll_x2, scroll_y2 = scroll_coords
-        else:
-            # 如果没有滚动区域，使用默认值
-            base_size = 2000 * self.scale
-            scroll_x1, scroll_y1, scroll_x2, scroll_y2 = 0, 0, base_size, base_size
+        # 扩展可视区域以确保完整覆盖
+        margin = 100
+        x1 = visible_x1 - margin
+        y1 = visible_y1 - margin  
+        x2 = visible_x2 + margin
+        y2 = visible_y2 + margin
         
-        # 取并集，确保网格覆盖可视区域和滚动区域
-        x1 = min(visible_x1, scroll_x1)
-        y1 = min(visible_y1, scroll_y1)
-        x2 = max(visible_x2, scroll_x2)
-        y2 = max(visible_y2, scroll_y2)
-        
-        # 基础网格大小
-        base_grid_size = 20
-        current_grid_size = base_grid_size * self.scale
-        
-        # 如果网格太密，跳过绘制
-        if current_grid_size < 2:
-            return
+        # 固定的网格大小（在画布坐标系中的实际大小，不受缩放影响）
+        grid_size = 20
         
         # 计算网格起始位置（确保网格线对齐）
-        start_x = int(x1 // current_grid_size) * current_grid_size
-        start_y = int(y1 // current_grid_size) * current_grid_size
+        start_x = int(x1 // grid_size) * grid_size
+        start_y = int(y1 // grid_size) * grid_size
+        
+        # 根据缩放调整网格外观，但不改变间距
+        grid_color, line_width = self.calculate_grid_appearance()
         
         # 绘制垂直线
         x = start_x
         while x <= x2:
-            self.canvas.create_line(x, y1, x, y2, fill="#E0E0E0", tags="grid_line")
-            x += current_grid_size
+            self.canvas.create_line(x, y1, x, y2, fill=grid_color, width=line_width, tags="grid_line")
+            x += grid_size
         
         # 绘制水平线
         y = start_y
         while y <= y2:
-            self.canvas.create_line(x1, y, x2, y, fill="#E0E0E0", tags="grid_line")
-            y += current_grid_size
+            self.canvas.create_line(x1, y, x2, y, fill=grid_color, width=line_width, tags="grid_line")
+            y += grid_size
         
         # 将所有网格线移动到最底层
         self.canvas.tag_lower("grid_line")
+    
+    def calculate_grid_appearance(self):
+        """根据缩放级别计算网格的外观（颜色和线宽）"""
+        if self.scale >= 1.5:
+            # 放大时使用较淡的颜色
+            return "#F0F0F0", 1
+        elif self.scale >= 0.7:
+            # 正常缩放时使用标准外观
+            return "#E0E0E0", 1
+        else:
+            # 缩小时使用稍微明显一点的颜色
+            return "#D0D0D0", 1
+    
+    def get_grid_size(self):
+        """获取固定的网格大小（用于对齐）"""
+        return 20  # 固定20像素网格，不受缩放影响
+    
+    def snap_to_grid(self, x, y):
+        """将坐标对齐到网格"""
+        grid_size = self.get_grid_size()
+        if grid_size > 0:
+            aligned_x = round(x / grid_size) * grid_size
+            aligned_y = round(y / grid_size) * grid_size
+            return aligned_x, aligned_y
+        return x, y
     
     def select_node_type(self, node_type):
         """选择节点类型"""
@@ -365,14 +386,15 @@ class ProcessEditor:
         # 查找点击的元素
         clicked_item = self.canvas.find_closest(x, y)[0]
         
+        # 调整手柄的事件已经通过tag_bind直接绑定，不需要在这里处理
+        
         # 检查是否点击了连接点
         if self.handle_connection_point_click(clicked_item, x, y):
             return
         
         if self.selected_node_type:
             # 对齐到网格
-            x = round(x / 20) * 20
-            y = round(y / 20) * 20
+            x, y = self.snap_to_grid(x, y)
             
             # 创建节点
             self.create_node(x, y, self.selected_node_type)
@@ -382,16 +404,44 @@ class ProcessEditor:
                 self.end_connection()
                 return
             
+            # 检查是否点击了调整手柄
+            clicked_handle_node = None
+            for node in self.nodes:
+                if clicked_item in node['resize_handles']:
+                    clicked_handle_node = node
+                    break
+            
+            if clicked_handle_node:
+                # 点击了调整手柄，不做任何处理（事件已经通过tag_bind处理）
+                return
+            
             # 检查是否点击了节点
+            clicked_node = None
             for node in self.nodes:
                 if clicked_item in node['items']:
-                    self.dragging = node
-                    self.drag_start_x = x
-                    self.drag_start_y = y
+                    clicked_node = node
                     break
+            
+            if clicked_node:
+                # 选中节点
+                self.select_node(clicked_node)
+                self.dragging = clicked_node
+                self.drag_start_x = x
+                self.drag_start_y = y
+            else:
+                # 点击空白区域，取消所有选中
+                for node in self.nodes:
+                    if node['selected']:
+                        node['selected'] = False
+                        self.hide_resize_handles(node)
     
     def on_canvas_drag(self, event):
         """画板拖拽事件"""
+        # 如果正在调整大小，处理调整大小事件
+        if self.resizing:
+            self.do_resize(event, self.resizing, self.resize_handle)
+            return
+            
         if self.dragging:
             # 计算移动距离
             new_x = self.canvas.canvasx(event.x)
@@ -399,9 +449,13 @@ class ProcessEditor:
             dx = new_x - self.drag_start_x
             dy = new_y - self.drag_start_y
             
-            # 移动节点的所有图形元素
+            # 移动节点的所有图形元素（包括调整手柄）
             for item in self.dragging['items']:
                 self.canvas.move(item, dx, dy)
+            
+            # 移动调整手柄
+            for handle in self.dragging['resize_handles']:
+                self.canvas.move(handle, dx, dy)
             
             # 更新节点位置
             self.dragging['x'] += dx
@@ -416,6 +470,46 @@ class ProcessEditor:
     
     def on_canvas_release(self, event):
         """画板释放事件"""
+        # 如果正在调整大小，结束调整
+        if self.resizing:
+            self.end_resize(event, self.resizing)
+            return
+            
+        if self.dragging:
+            # 检查释放位置是否与其他节点重叠
+            current_x, current_y = self.dragging['x'], self.dragging['y']
+            
+            # 临时移除当前节点以便检查重叠
+            temp_node = self.dragging
+            self.nodes.remove(temp_node)
+            
+            # 查找不重叠的位置
+            adjusted_x, adjusted_y = self.find_non_overlapping_position(current_x, current_y)
+            
+            # 如果位置需要调整
+            if abs(adjusted_x - current_x) > 0.1 or abs(adjusted_y - current_y) > 0.1:
+                # 计算调整的偏移量
+                adjust_dx = adjusted_x - current_x
+                adjust_dy = adjusted_y - current_y
+                
+                # 移动节点到调整后的位置
+                for item in temp_node['items']:
+                    self.canvas.move(item, adjust_dx, adjust_dy)
+                
+                # 移动调整手柄
+                for handle in temp_node['resize_handles']:
+                    self.canvas.move(handle, adjust_dx, adjust_dy)
+                
+                # 更新节点坐标
+                temp_node['x'] = adjusted_x
+                temp_node['y'] = adjusted_y
+            
+            # 重新添加节点到列表
+            self.nodes.append(temp_node)
+            
+            # 更新相关的连接线
+            self.update_node_connections(temp_node)
+        
         self.dragging = None
     
     def on_canvas_double_click(self, event):
@@ -459,10 +553,13 @@ class ProcessEditor:
                     path, fill="blue", width=2, tags="temp_connection",
                     dash=(5, 5)  # 虚线表示临时连接
                 )
+                # 将临时连接线移到网格上面但节点下面
+                if self.canvas.find_withtag("temp_connection") and self.canvas.find_withtag("grid_line"):
+                    self.canvas.tag_raise("temp_connection", "grid_line")
     
     def handle_connection_point_click(self, clicked_item, x, y):
         """处理连接点的点击"""
-        print(f"[调试] 点击了元素 ID: {clicked_item}, 坐标: ({x:.1f}, {y:.1f})")
+        # 处理连接点点击事件
         
         # 改用距离检测的方式，更可靠
         closest_point = None
@@ -506,7 +603,7 @@ class ProcessEditor:
                             closest_index = i
         
         if closest_point:
-            print(f"[调试] 识别为节点 {closest_node['name']} 的{closest_type}点 {closest_index} (距离: {closest_distance:.1f})")
+            # 找到了最近的连接点
             
             if closest_type == 'output':
                 if not self.connecting:
@@ -525,7 +622,7 @@ class ProcessEditor:
                     print("[连接] 请先点击一个输出点（红色圆圈）开始连接")
                 return True
         
-        print("[调试] 未识别为连接点")
+        # 未找到连接点
         return False
     
     def start_connection(self, node, point_type, point_index, x, y):
@@ -556,6 +653,9 @@ class ProcessEditor:
             actual_x, actual_y, actual_x, actual_y, fill="blue", width=2, tags="temp_connection",
             dash=(5, 5)
         )
+        # 将临时连接线移到网格上面但节点下面
+        if self.canvas.find_withtag("temp_connection") and self.canvas.find_withtag("grid_line"):
+            self.canvas.tag_raise("temp_connection", "grid_line")
         
         # 改变鼠标光标
         self.canvas.config(cursor="crosshair")
@@ -587,6 +687,9 @@ class ProcessEditor:
         connection_line = self.canvas.create_line(
             path, fill="black", width=2, tags="connection"
         )
+        
+        # 更新图层顺序
+        self.manage_canvas_layers()
         
         # 存储连接信息
         connection = {
@@ -638,31 +741,13 @@ class ProcessEditor:
                                               start_extend_y, end_extend_y)
     
     def create_safe_orthogonal_path(self, start_x, start_y, end_x, end_y, start_extend_y, end_extend_y):
-        """创建安全的正交（垂直+水平）路径"""
+        """创建简化的正交路径，连接线可以穿过节点"""
         
-        # 获取所有需要避开的节点
-        all_obstacles = []
-        for node in self.nodes:
-            # 排除起点和终点节点
-            start_node = self.get_node_at_position((start_x, start_y))
-            end_node = self.get_node_at_position((end_x, end_y))
-            
-            if node != start_node and node != end_node:
-                # 添加安全边距
-                safe_distance = 15
-                obstacle = {
-                    'left': node['x'] - node['width'] // 2 - safe_distance,
-                    'right': node['x'] + node['width'] // 2 + safe_distance,
-                    'top': node['y'] - node['height'] // 2 - safe_distance,
-                    'bottom': node['y'] + node['height'] // 2 + safe_distance,
-                    'node': node
-                }
-                all_obstacles.append(obstacle)
+        # 简化路径：允许连接线穿过节点，只关注基本的垂直进出规则
+        # 使用中间高度作为水平路径高度
+        horizontal_y = (start_extend_y + end_extend_y) / 2
         
-        # 找到安全的水平路径高度
-        safe_y = self.find_safe_horizontal_y(start_x, end_x, start_extend_y, end_extend_y, all_obstacles)
-        
-        # 构建优化的正交路径，避免重复点和往回走
+        # 构建简洁的正交路径
         path = [start_x, start_y]  # 起点
         
         # 当前位置
@@ -673,9 +758,9 @@ class ProcessEditor:
             current_y = start_extend_y
             path.extend([current_x, current_y])
         
-        # 2. 垂直移动到安全高度（如果需要且不同）
-        if abs(current_y - safe_y) > 0.1:
-            current_y = safe_y
+        # 2. 垂直移动到水平路径高度（如果需要且不同）
+        if abs(current_y - horizontal_y) > 0.1:
+            current_y = horizontal_y
             path.extend([current_x, current_y])
         
         # 3. 水平移动到终点x坐标（如果需要）
@@ -1415,6 +1500,9 @@ class ProcessEditor:
                     # 更新连接线
                     self.canvas.coords(connection['line'], *new_path)
                     connection['path'] = new_path
+                    
+                    # 更新图层顺序
+                    self.manage_canvas_layers()
     
     def on_canvas_configure(self, event):
         """画板配置变化事件（窗口大小改变、滚动等）"""
@@ -1507,8 +1595,17 @@ class ProcessEditor:
         # 更新缩放级别
         self.scale = new_scale
         
-        # 缩放所有画板内容
-        self.canvas.scale("all", mouse_x, mouse_y, scale_factor, scale_factor)
+        # 缩放所有画板内容，但排除调整手柄
+        # 先收集所有调整手柄的ID
+        resize_handle_ids = []
+        for node in self.nodes:
+            resize_handle_ids.extend(node['resize_handles'])
+        
+        # 缩放除调整手柄外的所有对象
+        all_items = self.canvas.find_all()
+        for item in all_items:
+            if item not in resize_handle_ids:
+                self.canvas.scale(item, mouse_x, mouse_y, scale_factor, scale_factor)
         
         # 更新网格
         self.draw_grid()
@@ -1532,6 +1629,10 @@ class ProcessEditor:
             # 应用缩放
             node['x'] = center_x + dx * scale_factor
             node['y'] = center_y + dy * scale_factor
+            
+            # 如果节点被选中，重新创建调整手柄以适应新的缩放
+            if node['selected']:
+                self.create_resize_handles(node)
     
     def update_scroll_region(self):
         """更新滚动区域以适应缩放"""
@@ -1589,8 +1690,80 @@ class ProcessEditor:
         # 更新缩放显示
         self.update_scale_display()
     
+    def find_non_overlapping_position(self, x, y):
+        """查找不与现有节点重叠的位置"""
+        node_width = 80
+        node_height = 40
+        min_distance = 20  # 节点之间的最小距离
+        
+        # 检查当前位置是否与现有节点重叠
+        if not self.position_overlaps_with_nodes(x, y, node_width, node_height, min_distance):
+            return x, y
+        
+        # 如果重叠，寻找附近的可用位置
+        search_radius = 50
+        search_step = 20
+        
+        # 使用螺旋搜索模式寻找可用位置
+        for radius in range(search_step, search_radius * 3, search_step):
+            # 在当前半径上测试多个角度
+            for angle_step in range(8):  # 8个方向
+                angle = angle_step * 45  # 每45度一个方向
+                test_x = x + radius * math.cos(math.radians(angle))
+                test_y = y + radius * math.sin(math.radians(angle))
+                
+                # 对齐到网格
+                test_x, test_y = self.snap_to_grid(test_x, test_y)
+                
+                if not self.position_overlaps_with_nodes(test_x, test_y, node_width, node_height, min_distance):
+                    return test_x, test_y
+        
+        # 如果螺旋搜索没找到，使用网格搜索
+        for offset_y in range(0, 200, search_step):
+            for offset_x in range(0, 200, search_step):
+                # 测试四个象限
+                for dx, dy in [(1, 1), (-1, 1), (1, -1), (-1, -1)]:
+                    test_x = x + offset_x * dx
+                    test_y = y + offset_y * dy
+                    
+                    # 对齐到网格
+                    test_x, test_y = self.snap_to_grid(test_x, test_y)
+                    
+                    if not self.position_overlaps_with_nodes(test_x, test_y, node_width, node_height, min_distance):
+                        return test_x, test_y
+        
+        # 如果还是没找到，返回原位置（强制创建）
+        return x, y
+    
+    def position_overlaps_with_nodes(self, x, y, width, height, min_distance):
+        """检查指定位置和尺寸是否与现有节点重叠"""
+        # 计算新节点的边界（包含最小距离）
+        new_left = x - width // 2 - min_distance
+        new_right = x + width // 2 + min_distance  
+        new_top = y - height // 2 - min_distance
+        new_bottom = y + height // 2 + min_distance
+        
+        # 检查与每个现有节点的重叠
+        for node in self.nodes:
+            # 计算现有节点的边界
+            node_left = node['x'] - node['width'] // 2
+            node_right = node['x'] + node['width'] // 2
+            node_top = node['y'] - node['height'] // 2
+            node_bottom = node['y'] + node['height'] // 2
+            
+            # 检查是否重叠
+            if (new_right > node_left and new_left < node_right and
+                new_bottom > node_top and new_top < node_bottom):
+                return True
+        
+        return False
+    
     def create_node(self, x, y, node_type):
         """在指定位置创建节点"""
+        # 检查并调整位置以避免重叠
+        adjusted_x, adjusted_y = self.find_non_overlapping_position(x, y)
+        x, y = adjusted_x, adjusted_y
+        
         # 节点颜色映射
         colors = {
             "start": "#90EE90", "end": "#FFB6C1", "process": "#87CEEB",
@@ -1689,13 +1862,19 @@ class ProcessEditor:
             'y': y,
             'width': node_width,
             'height': node_height,
+            'min_width': 60,  # 最小宽度
+            'min_height': 30,  # 最小高度
+            'max_width': 9999,  # 最大宽度（实际不限制）
+            'max_height': 9999,  # 最大高度（实际不限制）
             'input_count': input_count,
             'output_count': output_count,
             'items': items,
             'rect': rect,
             'text': text,
             'input_points': input_points,
-            'output_points': output_points
+            'output_points': output_points,
+            'selected': False,  # 是否被选中
+            'resize_handles': []  # 调整手柄
         }
         self.nodes.append(node)
         
@@ -1704,8 +1883,52 @@ class ProcessEditor:
             for item in items:
                 self.canvas.scale(item, x, y, self.scale, self.scale)
         
+        # 确保正确的图层顺序：网格 -> 连接线 -> 节点
+        # 使用更安全的图层管理策略
+        self.manage_canvas_layers()
+        
         # 更新滚动区域
         self.update_scroll_region()
+    
+    def manage_canvas_layers(self):
+        """管理画布图层顺序：网格 -> 连接线 -> 节点组件"""
+        try:
+            # 1. 确保网格在最底层
+            if self.canvas.find_withtag("grid_line"):
+                self.canvas.tag_lower("grid_line")
+            
+            # 2. 将连接线放在网格上方
+            if self.canvas.find_withtag("connection"):
+                self.canvas.tag_raise("connection", "grid_line")
+            if self.canvas.find_withtag("temp_connection"):
+                self.canvas.tag_raise("temp_connection", "grid_line")
+            
+            # 3. 确保所有节点组件在最上层
+            # 按照正确的顺序：矩形 -> 文本 -> 连接点
+            for node in self.nodes:
+                # 先提升矩形
+                if node.get('rect'):
+                    if self.canvas.find_withtag("connection"):
+                        self.canvas.tag_raise(node['rect'], "connection")
+                    if self.canvas.find_withtag("temp_connection"):
+                        self.canvas.tag_raise(node['rect'], "temp_connection")
+                
+                # 再提升文本，确保在矩形之上
+                if node.get('text'):
+                    self.canvas.tag_raise(node['text'], node['rect'])
+                
+                # 最后提升连接点，确保在文本之上
+                for point in node.get('input_points', []) + node.get('output_points', []):
+                    if node.get('text'):
+                        self.canvas.tag_raise(point, node['text'])
+                    elif node.get('rect'):
+                        self.canvas.tag_raise(point, node['rect'])
+            
+        except Exception as e:
+            print(f"[图层管理] 发生错误: {e}")
+            # 如果图层管理失败，至少确保网格在底层
+            if self.canvas.find_withtag("grid_line"):
+                self.canvas.tag_lower("grid_line")
         
         # 清除选择
         self.selected_node_type = None
@@ -1721,6 +1944,11 @@ class ProcessEditor:
             
             # 结束当前连接操作
             self.end_connection()
+            
+            # 清理调整大小状态
+            self.resizing = None
+            self.resize_handle = None
+            self.resize_handles.clear()
             
             # 重置缩放
             self.scale = 1.0
@@ -1751,3 +1979,274 @@ class ProcessEditor:
         if self.window:
             self.window.destroy()
             self.window = None
+    
+    def create_resize_handles(self, node):
+        """为节点创建调整手柄"""
+        if node['resize_handles']:
+            # 如果已有手柄，先删除
+            for handle in node['resize_handles']:
+                self.canvas.delete(handle)
+            node['resize_handles'].clear()
+        
+        # 从Canvas中获取节点矩形的实际坐标
+        rect_coords = self.canvas.coords(node['rect'])
+        if len(rect_coords) >= 4:
+            left, top, right, bottom = rect_coords
+            center_x = (left + right) / 2
+            center_y = (top + bottom) / 2
+        else:
+            # 如果无法获取坐标，使用存储的值
+            center_x, center_y = node['x'], node['y']
+            width, height = node['width'], node['height']
+            left = center_x - width//2
+            right = center_x + width//2
+            top = center_y - height//2
+            bottom = center_y + height//2
+        
+        # 调整手柄保持固定大小，不受缩放影响
+        base_handle_size = 8  # 稍微增大一点，便于操作
+        handle_size = base_handle_size  # 固定大小
+        
+        # 创建8个调整手柄：四个角 + 四个边中点
+        handle_positions = [
+            # 四个角
+            (left, top, 'nw'),           # 左上
+            (right, top, 'ne'),          # 右上
+            (left, bottom, 'sw'),        # 左下
+            (right, bottom, 'se'),       # 右下
+            # 四个边中点
+            (center_x, top, 'n'),        # 上中
+            (right, center_y, 'e'),      # 右中
+            (center_x, bottom, 's'),     # 下中
+            (left, center_y, 'w')        # 左中
+        ]
+        
+        # 调整手柄边框宽度保持固定
+        handle_border_width = 2  # 固定边框宽度
+        
+        for i, (hx, hy, direction) in enumerate(handle_positions):
+            handle = self.canvas.create_rectangle(
+                hx - handle_size//2, hy - handle_size//2,
+                hx + handle_size//2, hy + handle_size//2,
+                fill='white', outline='blue', width=handle_border_width,
+                tags=f'resize_handle_{direction}'
+            )
+            node['resize_handles'].append(handle)
+            
+            # 创建事件处理函数，避免闭包问题
+            def make_resize_handler(node_ref, dir_ref):
+                def start_handler(event):
+                    result = self.start_resize(event, node_ref, dir_ref)
+                    # 设置焦点到canvas，确保能接收到后续的拖拽事件
+                    self.canvas.focus_set()
+                    return result
+                def motion_handler(event):
+                    return self.do_resize(event, node_ref, dir_ref)
+                def release_handler(event):
+                    return self.end_resize(event, node_ref)
+                return start_handler, motion_handler, release_handler
+            
+            start_handler, motion_handler, release_handler = make_resize_handler(node, direction)
+            
+            # 绑定事件
+            self.canvas.tag_bind(handle, '<Button-1>', start_handler)
+            self.canvas.tag_bind(handle, '<B1-Motion>', motion_handler)
+            self.canvas.tag_bind(handle, '<ButtonRelease-1>', release_handler)
+            
+            # 设置鼠标光标
+            cursor_map = {
+                'nw': 'top_left_corner', 'ne': 'top_right_corner',
+                'sw': 'bottom_left_corner', 'se': 'bottom_right_corner',
+                'n': 'top_side', 's': 'bottom_side',
+                'e': 'right_side', 'w': 'left_side'
+            }
+            cursor = cursor_map.get(direction, 'sizing')
+            self.canvas.tag_bind(handle, '<Enter>', 
+                               lambda e, c=cursor: self.canvas.config(cursor=c))
+            self.canvas.tag_bind(handle, '<Leave>', 
+                               lambda e: self.canvas.config(cursor=''))
+    
+    def hide_resize_handles(self, node):
+        """隐藏节点的调整手柄"""
+        for handle in node['resize_handles']:
+            self.canvas.delete(handle)
+        node['resize_handles'].clear()
+    
+    def select_node(self, node):
+        """选中节点，显示调整手柄"""
+        # 先取消所有节点的选中状态
+        for n in self.nodes:
+            if n['selected']:
+                n['selected'] = False
+                self.hide_resize_handles(n)
+        
+        # 选中当前节点
+        node['selected'] = True
+        self.create_resize_handles(node)
+    
+    def start_resize(self, event, node, direction):
+        """开始调整节点大小"""
+# print(f"[调试] 开始调整大小: 节点={node['name']}, 方向={direction}")
+        self.resizing = node
+        self.resize_handle = direction
+        self.resize_start_x = self.canvas.canvasx(event.x)
+        self.resize_start_y = self.canvas.canvasy(event.y)
+        self.resize_start_width = node['width']
+        self.resize_start_height = node['height']
+        
+        # 改变鼠标光标
+        cursor_map = {
+            'nw': 'top_left_corner', 'ne': 'top_right_corner',
+            'sw': 'bottom_left_corner', 'se': 'bottom_right_corner',
+            'n': 'top_side', 's': 'bottom_side',
+            'e': 'right_side', 'w': 'left_side'
+        }
+        self.canvas.config(cursor=cursor_map.get(direction, 'sizing'))
+        
+        # 阻止事件传播，避免触发节点拖拽
+        return "break"
+    
+    def do_resize(self, event, node, direction):
+        """执行节点大小调整"""
+        if not self.resizing or self.resizing != node:
+            return
+        
+# print(f"[调试] 正在调整大小: 方向={direction}")
+        current_x = self.canvas.canvasx(event.x)
+        current_y = self.canvas.canvasy(event.y)
+        
+        dx = current_x - self.resize_start_x
+        dy = current_y - self.resize_start_y
+        
+        # 计算新的宽度和高度
+        new_width = self.resize_start_width
+        new_height = self.resize_start_height
+        new_x = node['x']
+        new_y = node['y']
+        
+        # 根据拖拽方向调整大小和位置
+        if 'e' in direction:  # 右边
+            new_width = max(node['min_width'], self.resize_start_width + dx)
+        elif 'w' in direction:  # 左边
+            new_width = max(node['min_width'], self.resize_start_width - dx)
+            new_x = node['x'] + (self.resize_start_width - new_width) / 2
+        
+        if 's' in direction:  # 下边
+            new_height = max(node['min_height'], self.resize_start_height + dy)
+        elif 'n' in direction:  # 上边
+            new_height = max(node['min_height'], self.resize_start_height - dy)
+            new_y = node['y'] + (self.resize_start_height - new_height) / 2
+        
+        # 更新节点
+        self.update_node_size(node, new_x, new_y, new_width, new_height)
+        
+        return "break"
+    
+    def end_resize(self, event, node):
+        """结束调整节点大小"""
+# print(f"[调试] 结束调整大小: 节点={node['name']}")
+        self.resizing = None
+        self.resize_handle = None
+        # 重置鼠标光标
+        self.canvas.config(cursor='')
+        return "break"
+    
+    def update_node_size(self, node, new_x, new_y, new_width, new_height):
+        """更新节点的大小和位置"""
+        # 更新节点数据
+        node['x'] = new_x
+        node['y'] = new_y
+        node['width'] = new_width
+        node['height'] = new_height
+        
+        # 更新矩形
+        self.canvas.coords(node['rect'], 
+                          new_x - new_width//2, new_y - new_height//2,
+                          new_x + new_width//2, new_y + new_height//2)
+        
+        # 更新文本位置
+        self.canvas.coords(node['text'], new_x, new_y)
+        
+        # 更新输入点位置
+        input_count = len(node['input_points'])
+        if input_count > 1:
+            spacing = new_width / (input_count + 1)
+            for i, point in enumerate(node['input_points']):
+                point_x = new_x - new_width//2 + spacing * (i + 1)
+                point_y = new_y - new_height//2
+                point_radius = 4
+                self.canvas.coords(point, 
+                                 point_x - point_radius, point_y - point_radius,
+                                 point_x + point_radius, point_y + point_radius)
+        else:
+            point_x = new_x
+            point_y = new_y - new_height//2
+            point_radius = 4
+            self.canvas.coords(node['input_points'][0], 
+                             point_x - point_radius, point_y - point_radius,
+                             point_x + point_radius, point_y + point_radius)
+        
+        # 更新输出点位置
+        output_count = len(node['output_points'])
+        if output_count > 1:
+            spacing = new_width / (output_count + 1)
+            for i, point in enumerate(node['output_points']):
+                point_x = new_x - new_width//2 + spacing * (i + 1)
+                point_y = new_y + new_height//2
+                point_radius = 4
+                self.canvas.coords(point, 
+                                 point_x - point_radius, point_y - point_radius,
+                                 point_x + point_radius, point_y + point_radius)
+        else:
+            point_x = new_x
+            point_y = new_y + new_height//2
+            point_radius = 4
+            self.canvas.coords(node['output_points'][0], 
+                             point_x - point_radius, point_y - point_radius,
+                             point_x + point_radius, point_y + point_radius)
+        
+        # 更新调整手柄位置
+        if node['selected']:
+            self.create_resize_handles(node)
+        
+        # 更新相关连接线
+        self.update_node_connections(node)
+    
+    def handle_resize_handle_click(self, clicked_item, event):
+        """处理调整手柄的点击"""
+        # 检查是否点击了调整手柄
+        for node in self.nodes:
+            if clicked_item in node['resize_handles']:
+                # 找到对应的方向
+                handle_index = node['resize_handles'].index(clicked_item)
+                directions = ['nw', 'ne', 'sw', 'se', 'n', 'e', 's', 'w']
+                if handle_index < len(directions):
+                    direction = directions[handle_index]
+                    self.start_resize(event, node, direction)
+                    return True
+        return False
+    
+    def on_canvas_right_click(self, event):
+        """画板右键点击事件"""
+        # 转换坐标到画板坐标系
+        x = self.canvas.canvasx(event.x)
+        y = self.canvas.canvasy(event.y)
+        
+        # 查找点击的节点
+        clicked_item = self.canvas.find_closest(x, y)[0]
+        clicked_node = None
+        
+        for node in self.nodes:
+            if clicked_item in node['items']:
+                clicked_node = node
+                break
+        
+        if clicked_node:
+            # 选中节点并显示调整手柄
+            self.select_node(clicked_node)
+        else:
+            # 点击空白区域，取消所有选中
+            for node in self.nodes:
+                if node['selected']:
+                    node['selected'] = False
+                    self.hide_resize_handles(node)

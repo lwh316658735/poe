@@ -33,7 +33,7 @@ class MouseKeyboardSimulator:
         self.root.geometry("880x900")
         self.root.minsize(880, 700)
         
-        # 设置窗口图标
+        # 设置窗口图标clear
         try:
             self.root.iconbitmap("game.ico")
         except Exception as e:

@@ -279,6 +279,11 @@ class ProcessEditor:
         self.resize_start_height = 0
         self.resize_handles = []  # 存储当前显示的调整手柄
         
+        # 画布拖动相关
+        self.canvas_dragging = False
+        self.canvas_drag_start_x = 0
+        self.canvas_drag_start_y = 0
+        
     def create_toolbar(self):
         """创建底部工具栏"""
         toolbar_frame = ttk.Frame(self.window)
@@ -374,11 +379,19 @@ class ProcessEditor:
         self.selected_node_type = node_type
         self.selected_label.config(text=f"已选择: {node_type}")
         
-        # 更新鼠标光标
-        self.canvas.config(cursor="cross")
+        # 节点只能通过拖拽创建，不需要改变鼠标光标
     
     def on_canvas_click(self, event):
         """画板点击事件"""
+        # 检查是否按下了Ctrl键
+        if event.state & 0x4:  # Ctrl键被按下
+            # 开始画布拖动
+            self.canvas_dragging = True
+            self.canvas_drag_start_x = event.x
+            self.canvas_drag_start_y = event.y
+            self.canvas.config(cursor="fleur")  # 设置拖动光标
+            return
+        
         # 转换坐标到画板坐标系
         x = self.canvas.canvasx(event.x)
         y = self.canvas.canvasy(event.y)
@@ -392,12 +405,7 @@ class ProcessEditor:
         if self.handle_connection_point_click(clicked_item, x, y):
             return
         
-        if self.selected_node_type:
-            # 对齐到网格
-            x, y = self.snap_to_grid(x, y)
-            
-            # 创建节点
-            self.create_node(x, y, self.selected_node_type)
+        # 节点只能通过拖拽创建，不支持点击创建
         else:
             # 如果正在连接，结束连接
             if self.connecting:
@@ -437,6 +445,62 @@ class ProcessEditor:
     
     def on_canvas_drag(self, event):
         """画板拖拽事件"""
+        # 如果正在拖动画布
+        if self.canvas_dragging:
+            # 计算鼠标移动距离
+            dx = event.x - self.canvas_drag_start_x
+            dy = event.y - self.canvas_drag_start_y
+            
+            # 根据缩放级别调整移动阈值
+            # 缩放越大，阈值越大，避免过于敏感
+            base_threshold = 3
+            if self.scale > 1.0:
+                # 放大时，提高阈值
+                movement_threshold = int(base_threshold * self.scale)
+            else:
+                # 缩小时，降低阈值但保持最小值
+                movement_threshold = max(2, int(base_threshold * self.scale))
+            
+            # 只有移动距离超过阈值才进行滚动
+            if abs(dx) >= movement_threshold or abs(dy) >= movement_threshold:
+                # 根据缩放调整基础灵敏度
+                if self.scale > 1.0:
+                    # 放大时，降低灵敏度
+                    base_sensitivity = 0.3 / self.scale
+                else:
+                    # 缩小时，适当提高灵敏度
+                    base_sensitivity = 0.4 * (1.5 - self.scale * 0.3)
+                
+                # 限制灵敏度范围
+                sensitivity = max(0.1, min(1.0, base_sensitivity))
+                
+                # 计算实际滚动距离，确保至少为1
+                if abs(dx) >= movement_threshold:
+                    scroll_dx = max(1, int(abs(dx) * sensitivity)) * (1 if dx > 0 else -1)
+                else:
+                    scroll_dx = 0
+                    
+                if abs(dy) >= movement_threshold:
+                    scroll_dy = max(1, int(abs(dy) * sensitivity)) * (1 if dy > 0 else -1)
+                else:
+                    scroll_dy = 0
+                
+                # 执行滚动
+                if scroll_dx != 0:
+                    self.canvas.xview_scroll(-scroll_dx, "units")
+                    
+                if scroll_dy != 0:
+                    self.canvas.yview_scroll(-scroll_dy, "units")
+                
+                # 如果有滚动，重绘网格
+                if scroll_dx != 0 or scroll_dy != 0:
+                    self.draw_grid()
+                
+                # 更新拖动起点
+                self.canvas_drag_start_x = event.x
+                self.canvas_drag_start_y = event.y
+            return
+        
         # 如果正在调整大小，处理调整大小事件
         if self.resizing:
             self.do_resize(event, self.resizing, self.resize_handle)
@@ -470,6 +534,12 @@ class ProcessEditor:
     
     def on_canvas_release(self, event):
         """画板释放事件"""
+        # 如果正在拖动画布，结束画布拖动
+        if self.canvas_dragging:
+            self.canvas_dragging = False
+            self.canvas.config(cursor="")  # 恢复默认光标
+            return
+            
         # 如果正在调整大小，结束调整
         if self.resizing:
             self.end_resize(event, self.resizing)

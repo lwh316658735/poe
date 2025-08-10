@@ -522,9 +522,8 @@ class ProcessEditor:
                     path, fill="blue", width=2, tags="temp_connection",
                     dash=(5, 5)  # 虚线表示临时连接
                 )
-                # 将临时连接线移到网格上面但节点下面
-                if self.canvas.find_withtag("temp_connection") and self.canvas.find_withtag("grid_line"):
-                    self.canvas.tag_raise("temp_connection", "grid_line")
+                # 确保连接线在最顶层
+                self.manage_canvas_layers()
     
     def handle_connection_point_click(self, clicked_item, x, y):
         """处理连接点的点击"""
@@ -622,9 +621,8 @@ class ProcessEditor:
             actual_x, actual_y, actual_x, actual_y, fill="blue", width=2, tags="temp_connection",
             dash=(5, 5)
         )
-        # 将临时连接线移到网格上面但节点下面
-        if self.canvas.find_withtag("temp_connection") and self.canvas.find_withtag("grid_line"):
-            self.canvas.tag_raise("temp_connection", "grid_line")
+        # 确保连接线在最顶层
+        self.manage_canvas_layers()
         
         # 改变鼠标光标
         self.canvas.config(cursor="crosshair")
@@ -1792,27 +1790,18 @@ class ProcessEditor:
         self.update_scroll_region()
     
     def manage_canvas_layers(self):
-        """管理画布图层顺序：网格 -> 连接线 -> 节点组件"""
+        """管理画布图层顺序：网格 -> 节点组件 -> 连接线（最高层）"""
         try:
             # 1. 确保网格在最底层
             if self.canvas.find_withtag("grid_line"):
                 self.canvas.tag_lower("grid_line")
             
-            # 2. 将连接线放在网格上方
-            if self.canvas.find_withtag("connection"):
-                self.canvas.tag_raise("connection", "grid_line")
-            if self.canvas.find_withtag("temp_connection"):
-                self.canvas.tag_raise("temp_connection", "grid_line")
-            
-            # 3. 确保所有节点组件在最上层
+            # 2. 节点组件在中间层
             # 按照正确的顺序：矩形 -> 文本 -> 连接点
             for node in self.nodes:
-                # 先提升矩形
+                # 先提升矩形（相对于网格）
                 if node.get('rect'):
-                    if self.canvas.find_withtag("connection"):
-                        self.canvas.tag_raise(node['rect'], "connection")
-                    if self.canvas.find_withtag("temp_connection"):
-                        self.canvas.tag_raise(node['rect'], "temp_connection")
+                    self.canvas.tag_raise(node['rect'], "grid_line")
                 
                 # 再提升文本，确保在矩形之上
                 if node.get('text'):
@@ -1825,16 +1814,48 @@ class ProcessEditor:
                     elif node.get('rect'):
                         self.canvas.tag_raise(point, node['rect'])
             
+            # 3. 连接线和操作绘制在最顶层
+            # 找到最顶层的节点元素作为参考
+            top_node_element = "grid_line"
+            if self.nodes:
+                # 找到所有节点元素中最顶层的
+                for node in self.nodes:
+                    for point in node.get('input_points', []) + node.get('output_points', []):
+                        top_node_element = point
+                    if node.get('text') and not (node.get('input_points') or node.get('output_points')):
+                        top_node_element = node['text']
+                    elif node.get('rect') and not node.get('text') and not (node.get('input_points') or node.get('output_points')):
+                        top_node_element = node['rect']
+            
+            # 将连接线提升到所有节点之上
+            if self.canvas.find_withtag("connection"):
+                self.canvas.tag_raise("connection", top_node_element)
+            
+            # 临时连接线在永久连接线之上
+            if self.canvas.find_withtag("temp_connection"):
+                if self.canvas.find_withtag("connection"):
+                    self.canvas.tag_raise("temp_connection", "connection")
+                else:
+                    self.canvas.tag_raise("temp_connection", top_node_element)
+            
+            # 调整手柄也在最顶层（操作绘制的一部分）
+            temp_connection_exists = bool(self.canvas.find_withtag("temp_connection"))
+            connection_exists = bool(self.canvas.find_withtag("connection"))
+            
+            for node in self.nodes:
+                for handle in node.get('resize_handles', []):
+                    if temp_connection_exists:
+                        self.canvas.tag_raise(handle, "temp_connection")
+                    elif connection_exists:
+                        self.canvas.tag_raise(handle, "connection")
+                    else:
+                        self.canvas.tag_raise(handle, top_node_element)
+            
         except Exception as e:
             print(f"[图层管理] 发生错误: {e}")
             # 如果图层管理失败，至少确保网格在底层
             if self.canvas.find_withtag("grid_line"):
                 self.canvas.tag_lower("grid_line")
-        
-        # 清除选择
-        self.selected_node_type = None
-        self.selected_label.config(text="未选择节点")
-        self.canvas.config(cursor="")
     
     def clear_canvas(self):
         """清空画板"""
@@ -2274,3 +2295,45 @@ class ProcessEditor:
                 self.canvas.coords(handle,
                                  hx - handle_size//2, hy - handle_size//2,
                                  hx + handle_size//2, hy + handle_size//2)
+    
+    def ensure_connections_on_top(self):
+        """确保连接线始终在最顶层"""
+        try:
+            # 找到最顶层的节点元素作为参考
+            top_element = "grid_line"
+            
+            # 遍历所有节点，找到最顶层的元素
+            for node in self.nodes:
+                # 连接点是节点中最顶层的元素
+                for point in node.get('input_points', []) + node.get('output_points', []):
+                    top_element = point
+                # 如果没有连接点，文本是最顶层的
+                if not (node.get('input_points') or node.get('output_points')) and node.get('text'):
+                    top_element = node['text']
+                # 如果没有文本和连接点，矩形是最顶层的
+                elif not node.get('text') and not (node.get('input_points') or node.get('output_points')) and node.get('rect'):
+                    top_element = node['rect']
+            
+            # 将永久连接线提升到所有节点之上
+            if self.canvas.find_withtag("connection"):
+                self.canvas.tag_raise("connection", top_element)
+            
+            # 将临时连接线提升到永久连接线之上
+            if self.canvas.find_withtag("temp_connection"):
+                if self.canvas.find_withtag("connection"):
+                    self.canvas.tag_raise("temp_connection", "connection")
+                else:
+                    self.canvas.tag_raise("temp_connection", top_element)
+            
+            # 调整手柄在连接线之上
+            for node in self.nodes:
+                for handle in node.get('resize_handles', []):
+                    if self.canvas.find_withtag("temp_connection"):
+                        self.canvas.tag_raise(handle, "temp_connection")
+                    elif self.canvas.find_withtag("connection"):
+                        self.canvas.tag_raise(handle, "connection")
+                    else:
+                        self.canvas.tag_raise(handle, top_element)
+                        
+        except Exception as e:
+            print(f"[图层管理] 确保连接线在顶层失败: {e}")

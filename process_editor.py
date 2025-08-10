@@ -595,8 +595,8 @@ class ProcessEditor:
                     path, fill="blue", width=2, tags="temp_connection",
                     dash=(5, 5)  # 虚线表示临时连接
                 )
-                # 确保连接线在最顶层
-                self.manage_canvas_layers()
+                # 确保临时连接线在最顶层
+                self.ensure_connections_on_top()
     
     def handle_connection_point_click(self, clicked_item, x, y):
         """处理连接点的点击"""
@@ -694,8 +694,8 @@ class ProcessEditor:
             actual_x, actual_y, actual_x, actual_y, fill="blue", width=2, tags="temp_connection",
             dash=(5, 5)
         )
-        # 确保连接线在最顶层
-        self.manage_canvas_layers()
+        # 确保临时连接线在最顶层
+        self.ensure_connections_on_top()
         
         # 改变鼠标光标
         self.canvas.config(cursor="crosshair")
@@ -728,8 +728,8 @@ class ProcessEditor:
             path, fill="black", width=2, tags="connection"
         )
         
-        # 更新图层顺序
-        self.manage_canvas_layers()
+        # 确保连接线在最顶层
+        self.ensure_connections_on_top()
         
         # 存储连接信息
         connection = {
@@ -1541,8 +1541,8 @@ class ProcessEditor:
                     self.canvas.coords(connection['line'], *new_path)
                     connection['path'] = new_path
                     
-                    # 更新图层顺序
-                    self.manage_canvas_layers()
+                    # 确保连接线在最顶层
+                    self.ensure_connections_on_top()
     
     def on_canvas_configure(self, event):
         """画板配置变化事件（窗口大小改变、滚动等）"""
@@ -2463,6 +2463,17 @@ class ProcessEditor:
                 self.canvas.tag_raise(point, node['text'])
             elif node.get('rect'):
                 self.canvas.tag_raise(point, node['rect'])
+    
+    def ensure_connections_on_top(self):
+        """确保连接线在最顶层，但不影响节点间的相对顺序"""
+        # 将所有连接线移到最顶层
+        for connection in self.connections:
+            if 'line' in connection:
+                self.canvas.tag_raise(connection['line'])
+        
+        # 确保临时连接线也在最顶层
+        if hasattr(self, 'temp_connection_line') and self.temp_connection_line:
+            self.canvas.tag_raise(self.temp_connection_line)
     
     def send_node_to_back(self, node):
         """将节点置底"""

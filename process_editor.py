@@ -448,6 +448,15 @@ class ProcessEditor:
                     break
             
             if clicked_node:
+                # 取消所有连接线的选中状态
+                for connection in self.connections:
+                    if connection.get('selected', False):
+                        connection['selected'] = False
+                        self.canvas.itemconfig(connection['line'], fill="black", width=2)
+                
+                # 隐藏连接线提示
+                self.hide_connection_hint()
+                
                 # 选中节点
                 self.select_node(clicked_node)
                 self.dragging = clicked_node
@@ -465,6 +474,9 @@ class ProcessEditor:
                     if connection.get('selected', False):
                         connection['selected'] = False
                         self.canvas.itemconfig(connection['line'], fill="black", width=2)
+                
+                # 隐藏连接线提示
+                self.hide_connection_hint()
     
     def on_canvas_drag(self, event):
         """画板拖拽事件"""

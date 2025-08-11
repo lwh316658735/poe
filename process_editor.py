@@ -250,9 +250,13 @@ class ProcessEditor:
         # 让画板可以获得焦点以接收键盘事件
         self.canvas.focus_set()
         
-        # 绑定键盘事件
-        self.canvas.bind("<KeyPress-Delete>", self.on_delete_key)
-        self.canvas.bind("<KeyPress-BackSpace>", self.on_delete_key)  # 也支持退格键
+        # 绑定键盘事件到窗口，这样更可靠
+        self.window.bind("<Key-Delete>", self.on_delete_key)
+        self.window.bind("<Key-BackSpace>", self.on_delete_key)  # 也支持退格键
+        
+        # 也绑定到画布，双重保险
+        self.canvas.bind("<Key-Delete>", self.on_delete_key)
+        self.canvas.bind("<Key-BackSpace>", self.on_delete_key)
         
         # 确保画布在点击时获得焦点
         self.canvas.bind("<Button-1>", self.on_canvas_click_with_focus, add="+")
@@ -293,6 +297,9 @@ class ProcessEditor:
         
         # 节点复制相关
         self.copied_node = None
+        
+        # 菜单抑制相关
+        self.suppress_canvas_menu = False
         
     def create_toolbar(self):
         """创建底部工具栏"""
@@ -452,6 +459,12 @@ class ProcessEditor:
                     if node['selected']:
                         node['selected'] = False
                         self.hide_resize_handles(node)
+                
+                # 取消所有连接线的选中状态
+                for connection in self.connections:
+                    if connection.get('selected', False):
+                        connection['selected'] = False
+                        self.canvas.itemconfig(connection['line'], fill="black", width=2)
     
     def on_canvas_drag(self, event):
         """画板拖拽事件"""
@@ -735,6 +748,11 @@ class ProcessEditor:
             path, fill="black", width=2, tags="connection"
         )
         
+        # 创建不可见的更宽的点击区域，便于选中
+        click_area = self.canvas.create_line(
+            path, fill="", width=8, tags="connection_click_area"
+        )
+        
         # 确保连接线在最顶层
         self.ensure_connections_on_top()
         
@@ -746,9 +764,14 @@ class ProcessEditor:
             'to_node': target_node,
             'to_point': point_index,
             'line': connection_line,
-            'path': path
+            'click_area': click_area,
+            'path': path,
+            'selected': False  # 添加选中状态
         }
         self.connections.append(connection)
+        
+        # 绑定连接线的事件
+        self.bind_connection_events(connection)
         
         print(f"[连接] 完成连接: {self.connection_start_node['name']} -> {target_node['name']}")
         
@@ -2278,12 +2301,23 @@ class ProcessEditor:
     
     def on_canvas_right_click(self, event):
         """画板右键点击事件"""
+        # 检查是否需要抑制菜单显示
+        if hasattr(self, 'suppress_canvas_menu') and self.suppress_canvas_menu:
+            return
+        
         # 转换坐标到画板坐标系
         x = self.canvas.canvasx(event.x)
         y = self.canvas.canvasy(event.y)
         
         # 首先尝试通过canvas的find_closest找到实际被点击的元素
         clicked_item = self.canvas.find_closest(x, y)[0]
+        
+        # 检查是否点击了连接线
+        for connection in self.connections:
+            if clicked_item == connection['line'] or (connection.get('click_area') and clicked_item == connection['click_area']):
+                # 这是连接线的右键点击，已经由连接线的事件处理器处理了
+                return
+        
         clicked_node = None
         
         # 查找这个元素属于哪个节点
@@ -2416,6 +2450,10 @@ class ProcessEditor:
     
     def show_canvas_context_menu(self, event):
         """显示画布右键菜单"""
+        # 检查是否需要抑制菜单显示
+        if hasattr(self, 'suppress_canvas_menu') and self.suppress_canvas_menu:
+            return
+        
         # 创建右键菜单
         context_menu = tk.Menu(self.window, tearoff=0)
         
@@ -2565,22 +2603,282 @@ class ProcessEditor:
                     self.canvas.itemconfig(item, text=new_name)
             print(f"[节点操作] 节点名称已更新为: {new_name}")
     
+    def bind_connection_events(self, connection):
+        """为连接线绑定事件"""
+        line_id = connection['line']
+        click_area_id = connection.get('click_area')
+        
+        # 为连接线绑定事件
+        self.canvas.tag_bind(line_id, "<Button-1>", lambda e: self.on_connection_click(e, connection))
+        self.canvas.tag_bind(line_id, "<Double-Button-1>", lambda e: self.on_connection_double_click(e, connection))
+        self.canvas.tag_bind(line_id, "<Button-3>", lambda e: self.on_connection_right_click(e, connection))
+        
+        # 为点击区域也绑定相同的事件，提高选中成功率
+        if click_area_id:
+            self.canvas.tag_bind(click_area_id, "<Button-1>", lambda e: self.on_connection_click(e, connection))
+            self.canvas.tag_bind(click_area_id, "<Double-Button-1>", lambda e: self.on_connection_double_click(e, connection))
+            self.canvas.tag_bind(click_area_id, "<Button-3>", lambda e: self.on_connection_right_click(e, connection))
+    
+    def on_connection_click(self, event, connection):
+        """连接线点击事件"""
+        # 通过连接线ID找到正确的连接对象
+        target_connection = None
+        for conn in self.connections:
+            if conn['id'] == connection['id']:
+                target_connection = conn
+                break
+        
+        if not target_connection:
+            return
+        
+        # 取消所有节点的选中状态
+        for node in self.nodes:
+            if node.get('selected', False):
+                node['selected'] = False
+                self.hide_resize_handles(node)
+        
+        # 取消其他连接线的选中状态
+        for conn in self.connections:
+            if conn != target_connection and conn.get('selected', False):
+                conn['selected'] = False
+                self.canvas.itemconfig(conn['line'], fill="black", width=2)
+        
+        # 隐藏之前的提示
+        self.hide_connection_hint()
+        
+        # 选中当前连接线
+        target_connection['selected'] = True
+        self.canvas.itemconfig(target_connection['line'], fill="red", width=4)
+        
+        # 添加选中提示
+        self.show_connection_selection_hint(target_connection)
+        
+        print(f"[连接线] 已选中连接线: {target_connection['from_node']['name']} -> {target_connection['to_node']['name']}")
+    
+    def on_connection_double_click(self, event, connection):
+        """连接线双击事件"""
+        print(f"[连接线] 双击了连接线: {connection['from_node']['name']} -> {connection['to_node']['name']} (ID: {connection['id']})")
+    
+    def on_connection_right_click(self, event, connection):
+        """连接线右键点击事件"""
+        # 先选中连接线
+        self.on_connection_click(event, connection)
+        
+        # 显示连接线右键菜单
+        self.show_connection_context_menu(event, connection)
+        
+        # 阻止事件传播到画布
+        return "break"
+    
+    def show_connection_context_menu(self, event, connection):
+        """显示连接线右键菜单"""
+        # 创建右键菜单
+        context_menu = tk.Menu(self.window, tearoff=0)
+        
+        # 添加菜单项
+        context_menu.add_command(label="删除连接线", command=lambda: self.delete_connection_from_menu(connection))
+        context_menu.add_separator()
+        context_menu.add_command(label="连接线属性", command=lambda: self.show_connection_properties(connection))
+        
+        # 显示菜单
+        try:
+            context_menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            context_menu.grab_release()
+    
+    def delete_connection(self, connection):
+        """删除连接线"""
+        # 从画布中删除连接线
+        self.canvas.delete(connection['line'])
+        
+        # 从连接列表中移除
+        if connection in self.connections:
+            self.connections.remove(connection)
+        
+        print(f"[连接线] 已删除连接线: {connection['from_node']['name']} -> {connection['to_node']['name']}")
+    
+    def delete_connection_from_menu(self, connection):
+        """从右键菜单删除连接线"""
+        # 删除连接线
+        self.delete_connection(connection)
+        
+        # 立即设置标志并强制刷新，阻止后续菜单
+        self.suppress_canvas_menu = True
+        
+        # 强制处理所有待处理的事件
+        self.window.update_idletasks()
+        
+        # 延迟重置标志
+        self.window.after(200, self.reset_menu_suppression)
+    
+    def reset_menu_suppression(self):
+        """重置菜单抑制标志"""
+        if hasattr(self, 'suppress_canvas_menu'):
+            self.suppress_canvas_menu = False
+    
+    def show_connection_selection_hint(self, connection):
+        """显示连接线选中提示"""
+        # 清除之前的提示
+        if hasattr(self, 'connection_hint_text'):
+            self.canvas.delete(self.connection_hint_text)
+        
+        # 获取连接线的中点位置
+        path = connection.get('path', [])
+        if len(path) >= 4:
+            # 计算连接线中点
+            mid_index = len(path) // 2
+            if mid_index % 2 == 1:
+                mid_index -= 1
+            
+            hint_x = path[mid_index]
+            hint_y = path[mid_index + 1]
+            
+            # 创建提示文本
+            hint_text = f"已选中: {connection['from_node']['name']} → {connection['to_node']['name']}\n按Del键删除"
+            
+            # 创建背景矩形
+            temp_text = self.canvas.create_text(hint_x, hint_y - 20, text=hint_text, 
+                                              font=("Microsoft YaHei", 9), anchor="center")
+            bbox = self.canvas.bbox(temp_text)
+            self.canvas.delete(temp_text)
+            
+            if bbox:
+                # 创建背景
+                bg_rect = self.canvas.create_rectangle(
+                    bbox[0] - 5, bbox[1] - 3, bbox[2] + 5, bbox[3] + 3,
+                    fill="yellow", outline="orange", width=1
+                )
+                
+                # 创建文本
+                self.connection_hint_text = self.canvas.create_text(
+                    hint_x, hint_y - 20, text=hint_text,
+                    font=("Microsoft YaHei", 9), anchor="center"
+                )
+                
+                # 将背景和文本组合
+                self.connection_hint_bg = bg_rect
+                
+                # 3秒后自动隐藏提示
+                self.window.after(3000, self.hide_connection_hint)
+    
+    def hide_connection_hint(self):
+        """隐藏连接线选中提示"""
+        if hasattr(self, 'connection_hint_text'):
+            self.canvas.delete(self.connection_hint_text)
+            delattr(self, 'connection_hint_text')
+        
+        if hasattr(self, 'connection_hint_bg'):
+            self.canvas.delete(self.connection_hint_bg)
+            delattr(self, 'connection_hint_bg')
+    
+    def show_connection_properties(self, connection):
+        """显示连接线属性"""
+        from tkinter import messagebox
+        
+        info = f"连接线信息:\n"
+        info += f"起始节点: {connection['from_node']['name']}\n"
+        info += f"目标节点: {connection['to_node']['name']}\n"
+        info += f"连接ID: {connection['id']}"
+        
+        messagebox.showinfo("连接线属性", info)
+    
     def on_delete_key(self, event):
         """处理删除键事件"""
         # 查找当前选中的节点
         selected_nodes = [node for node in self.nodes if node.get('selected', False)]
         
+        # 查找当前选中的连接线
+        selected_connections = [conn for conn in self.connections if conn.get('selected', False)]
+        
+
+        
+        deleted_count = 0
+        
         if selected_nodes:
             # 删除所有选中的节点
             for node in selected_nodes:
                 self.delete_node(node)
+                deleted_count += 1
             print(f"[快捷键] 已删除 {len(selected_nodes)} 个选中的节点")
-        else:
-            print("[快捷键] 没有选中的节点可删除")
+        
+        if selected_connections:
+            # 删除所有选中的连接线
+            for connection in selected_connections:
+                self.delete_connection(connection)
+                deleted_count += 1
+            print(f"[快捷键] 已删除 {len(selected_connections)} 个选中的连接线")
+        
+        if deleted_count == 0:
+            print("[快捷键] 没有选中的节点或连接线可删除")
     
     def on_canvas_click_with_focus(self, event):
         """画布点击时确保获得焦点"""
         self.canvas.focus_set()
+    
+    def delete_connection(self, connection):
+        """删除连接线"""
+        # 删除画布上的连接线
+        if 'line' in connection:
+            self.canvas.delete(connection['line'])
+        
+        # 删除点击区域
+        if 'click_area' in connection:
+            self.canvas.delete(connection['click_area'])
+        
+        # 隐藏连接线提示
+        if connection.get('selected', False):
+            self.hide_connection_hint()
+        
+        # 从连接列表中移除
+        if connection in self.connections:
+            self.connections.remove(connection)
+        
+        print(f"[连接线] 已删除连接线: {connection['from_node']['name']} -> {connection['to_node']['name']}")
+    
+    def show_connection_selection_hint(self, connection):
+        """显示连接线选中提示"""
+        # 隐藏之前的提示
+        self.hide_connection_hint()
+        
+        # 计算连接线中点位置
+        coords = self.canvas.coords(connection['line'])
+        if len(coords) >= 4:
+            # 找到连接线的中点
+            mid_index = len(coords) // 2
+            if mid_index % 2 == 1:
+                mid_index -= 1
+            
+            hint_x = coords[mid_index]
+            hint_y = coords[mid_index + 1]
+            
+            # 创建提示文本
+            hint_text = f"{connection['from_node']['name']} → {connection['to_node']['name']}"
+            self.connection_hint = self.canvas.create_text(
+                hint_x, hint_y - 15, 
+                text=hint_text, 
+                fill="red", 
+                font=("Microsoft YaHei", 8, "bold"),
+                tags="connection_hint"
+            )
+            
+            # 创建提示背景
+            bbox = self.canvas.bbox(self.connection_hint)
+            if bbox:
+                self.connection_hint_bg = self.canvas.create_rectangle(
+                    bbox[0] - 2, bbox[1] - 1, bbox[2] + 2, bbox[3] + 1,
+                    fill="white", outline="red", width=1,
+                    tags="connection_hint"
+                )
+                # 确保文本在背景之上
+                self.canvas.tag_raise(self.connection_hint, self.connection_hint_bg)
+    
+    def hide_connection_hint(self):
+        """隐藏连接线提示"""
+        self.canvas.delete("connection_hint")
+        if hasattr(self, 'connection_hint'):
+            delattr(self, 'connection_hint')
+        if hasattr(self, 'connection_hint_bg'):
+            delattr(self, 'connection_hint_bg')
 
     def update_connection_points_position(self, node, left, top, right, bottom):
         """更新连接点位置"""

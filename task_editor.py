@@ -77,7 +77,7 @@ class TaskEditor:
         """打开任务创建窗口"""
         # 创建美化的任务创建对话框
         dialog = tk.Toplevel(self.parent)
-        size = "550x670"
+        size = "550x780"
         dialog.title("创建洗练任务")
         dialog.geometry(size)
         dialog.transient(self.parent)

@@ -365,14 +365,11 @@ class TaskEditor:
         button_frame = ttk.Frame(main_frame)
         button_frame.grid(row=2, column=0, columnspan=2, pady=(10, 0))
         
-        ttk.Button(button_frame, text="删除选中", command=self.delete_selected_function).grid(row=0, column=0, padx=5)
-        ttk.Button(button_frame, text="清空列表", command=self.clear_function_list).grid(row=0, column=1, padx=5)
-        ttk.Button(button_frame, text="上移", command=self.move_function_up).grid(row=0, column=2, padx=5)
-        ttk.Button(button_frame, text="下移", command=self.move_function_down).grid(row=0, column=3, padx=5)
-        ttk.Button(button_frame, text="批量修改延迟", command=self.batch_edit_delays).grid(row=0, column=4, padx=5)
-        ttk.Button(button_frame, text="批量添加延迟", command=self.batch_add_delays).grid(row=0, column=5, padx=5)
-        ttk.Button(button_frame, text="保存任务", command=self.save_current_task).grid(row=0, column=6, padx=20)
-        ttk.Button(button_frame, text="关闭", command=self.edit_window.destroy).grid(row=0, column=7, padx=5)
+        ttk.Button(button_frame, text="清空列表", command=self.clear_function_list).grid(row=0, column=0, padx=5)
+        ttk.Button(button_frame, text="批量修改延迟", command=self.batch_edit_delays).grid(row=0, column=1, padx=5)
+        ttk.Button(button_frame, text="批量添加延迟", command=self.batch_add_delays).grid(row=0, column=2, padx=5)
+        ttk.Button(button_frame, text="保存任务", command=self.save_current_task).grid(row=0, column=3, padx=20)
+        ttk.Button(button_frame, text="关闭", command=self.edit_window.destroy).grid(row=0, column=4, padx=5)
         
         # 初始化执行步骤列表
         self.execution_steps = self.current_edit_task.execution_steps.copy() if self.current_edit_task.execution_steps else []
@@ -2649,31 +2646,7 @@ class TaskEditor:
         dialog.grid_rowconfigure(0, weight=1)
         dialog.grid_columnconfigure(0, weight=1)
     
-    def delete_selected_function(self):
-        """删除选中的功能"""
-        selection = self.exec_tree.selection()
-        if not selection:
-            messagebox.showwarning("警告", "请先选择要删除的功能")
-            return
-        
-        item = selection[0]
-        step_num = int(self.exec_tree.item(item)['values'][0])
-        
-        # 找到对应的步骤并删除
-        for i, step in enumerate(self.execution_steps):
-            step_info = self.get_step_info(step)
-            if step_info['step'] == step_num:
-                del self.execution_steps[i]
-                break
-        
-        # 重新编号
-        for i, step in enumerate(self.execution_steps):
-            self.update_step_info(step, step_num=i + 1)
-        
-        self.step_counter = len(self.execution_steps)
-        self.refresh_execution_list()
-        self.update_status("已删除选中的功能")
-    
+
     def clear_function_list(self):
         """清空功能列表"""
         if not self.execution_steps:
@@ -2686,68 +2659,8 @@ class TaskEditor:
             self.refresh_execution_list()
             self.update_status("已清空执行列表")
     
-    def move_function_up(self):
-        """上移功能"""
-        selection = self.exec_tree.selection()
-        if not selection:
-            messagebox.showwarning("警告", "请先选择要移动的功能")
-            return
-        
-        item = selection[0]
-        step_num = int(self.exec_tree.item(item)['values'][0])
-        
-        # 找到对应的步骤索引
-        step_index = None
-        for i, step in enumerate(self.execution_steps):
-            step_info = self.get_step_info(step)
-            if step_info['step'] == step_num:
-                step_index = i
-                break
-        
-        if step_index is None or step_index == 0:
-            return
-        
-        # 交换位置
-        self.execution_steps[step_index], self.execution_steps[step_index - 1] = \
-            self.execution_steps[step_index - 1], self.execution_steps[step_index]
-        
-        # 重新编号
-        for i, step in enumerate(self.execution_steps):
-            self.update_step_info(step, step_num=i + 1)
-        
-        self.refresh_execution_list()
-    
-    def move_function_down(self):
-        """下移功能"""
-        selection = self.exec_tree.selection()
-        if not selection:
-            messagebox.showwarning("警告", "请先选择要移动的功能")
-            return
-        
-        item = selection[0]
-        step_num = int(self.exec_tree.item(item)['values'][0])
-        
-        # 找到对应的步骤索引
-        step_index = None
-        for i, step in enumerate(self.execution_steps):
-            step_info = self.get_step_info(step)
-            if step_info['step'] == step_num:
-                step_index = i
-                break
-        
-        if step_index is None or step_index == len(self.execution_steps) - 1:
-            return
-        
-        # 交换位置
-        self.execution_steps[step_index], self.execution_steps[step_index + 1] = \
-            self.execution_steps[step_index + 1], self.execution_steps[step_index]
-        
-        # 重新编号
-        for i, step in enumerate(self.execution_steps):
-            self.update_step_info(step, step_num=i + 1)
-        
-        self.refresh_execution_list()
-    
+
+
     def save_current_task(self):
         """保存当前任务"""
         # 验证任务信息

@@ -237,7 +237,6 @@ class UIComponents:
         # 创建子Tab页面
         self.create_item_reforge_tab()
         self.create_currency_settings_tab()
-        self.create_other_settings_tab()
         
         # 配置网格权重
         reforge_frame.columnconfigure(0, weight=1)
@@ -258,7 +257,7 @@ class UIComponents:
         list_frame.rowconfigure(0, weight=1)
         
         # 创建Treeview显示任务列表 - 美化设计并增加高度
-        columns = ('任务名称', '描述', '循环次数', '间隔', '状态')
+        columns = ('任务名称', '描述', '循环次数', '间隔', '分辨率', '状态')
         self.reforge_task_tree = ttk.Treeview(list_frame, columns=columns, show='headings', height=16)
         
         # 设置美化的列标题和宽度
@@ -266,14 +265,16 @@ class UIComponents:
         self.reforge_task_tree.heading('描述', text='描述', anchor='w')
         self.reforge_task_tree.heading('循环次数', text='循环次数', anchor='center')
         self.reforge_task_tree.heading('间隔', text='间隔(秒)', anchor='center')
+        self.reforge_task_tree.heading('分辨率', text='分辨率', anchor='center')
         self.reforge_task_tree.heading('状态', text='状态', anchor='center')
         
         # 优化列宽度分配，增加总宽度利用率
-        self.reforge_task_tree.column('任务名称', width=200, minwidth=150)
-        self.reforge_task_tree.column('描述', width=250, minwidth=100)
-        self.reforge_task_tree.column('循环次数', width=100, minwidth=80, anchor='center')
-        self.reforge_task_tree.column('间隔', width=100, minwidth=80, anchor='center')
-        self.reforge_task_tree.column('状态', width=100, minwidth=80, anchor='center')
+        self.reforge_task_tree.column('任务名称', width=180, minwidth=120)
+        self.reforge_task_tree.column('描述', width=200, minwidth=100)
+        self.reforge_task_tree.column('循环次数', width=80, minwidth=70, anchor='center')
+        self.reforge_task_tree.column('间隔', width=80, minwidth=70, anchor='center')
+        self.reforge_task_tree.column('分辨率', width=120, minwidth=100, anchor='center')
+        self.reforge_task_tree.column('状态', width=80, minwidth=70, anchor='center')
         
         self.reforge_task_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
@@ -392,49 +393,7 @@ class UIComponents:
         currency_frame.columnconfigure(0, weight=1)
         currency_frame.rowconfigure(1, weight=1)
     
-    def create_other_settings_tab(self):
-        """创建其他设置子Tab页"""
-        other_frame = ttk.Frame(self.reforge_notebook, padding="10")
-        self.reforge_notebook.add(other_frame, text="其他设置")
-        
-        # 背包设置区域
-        inventory_frame = ttk.LabelFrame(other_frame, text="背包设置", padding="10")
-        inventory_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
-        
-        # 背包每一格大小设置
-        ttk.Label(inventory_frame, text="每格大小(像素):").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
-        self.inventory_cell_size_var = tk.StringVar(value="30")
-        self.inventory_cell_size_spinbox = ttk.Spinbox(inventory_frame, from_=20, to=100, increment=5,
-                                                     textvariable=self.inventory_cell_size_var, width=8)
-        self.inventory_cell_size_spinbox.grid(row=0, column=1, padx=(0, 20))
-        
-        # 背包横向格子数量
-        ttk.Label(inventory_frame, text="横向格子数:").grid(row=0, column=2, sticky=tk.W, padx=(0, 5))
-        self.inventory_width_var = tk.StringVar(value="12")
-        self.inventory_width_spinbox = ttk.Spinbox(inventory_frame, from_=1, to=20, increment=1,
-                                                  textvariable=self.inventory_width_var, width=8)
-        self.inventory_width_spinbox.grid(row=0, column=3, padx=(0, 20))
-        
-        # 背包竖向格子数量
-        ttk.Label(inventory_frame, text="竖向格子数:").grid(row=1, column=0, sticky=tk.W, padx=(0, 5), pady=(10, 0))
-        self.inventory_height_var = tk.StringVar(value="5")
-        self.inventory_height_spinbox = ttk.Spinbox(inventory_frame, from_=1, to=20, increment=1,
-                                                   textvariable=self.inventory_height_var, width=8)
-        self.inventory_height_spinbox.grid(row=1, column=1, padx=(0, 20), pady=(10, 0))
-        
-        # 保存按钮
-        ttk.Button(inventory_frame, text="保存配置", 
-                  command=self.callbacks.get('save_inventory_config', lambda: None)).grid(row=1, column=2, 
-                                                                                         padx=5, pady=(10, 0))
-        
-        # 加载按钮
-        ttk.Button(inventory_frame, text="加载配置", 
-                  command=self.callbacks.get('load_inventory_config', lambda: None)).grid(row=1, column=3, 
-                                                                                         padx=5, pady=(10, 0))
-        
-        # 配置网格权重
-        other_frame.columnconfigure(0, weight=1)
-    
+
     def create_settings_tab(self):
         """创建设置Tab页"""
         settings_frame = ttk.Frame(self.notebook, padding="10")
@@ -1067,10 +1026,15 @@ class UIComponents:
                 self.task_tree.selection_set(item_id)
                 self.task_tree.focus(item_id)
     
-    def refresh_reforge_task_list(self, tasks):
+    def refresh_reforge_task_list(self, tasks, window_manager=None):
         """刷新洗练任务列表显示"""
         # 保存当前选中的任务名称
         selected_task_name = self.get_selected_reforge_task_name()
+        
+        # 获取当前分辨率用于比较
+        current_resolution = None
+        if window_manager:
+            current_resolution = window_manager.get_current_resolution_string()
         
         # 清空现有项
         for item in self.reforge_task_tree.get_children():
@@ -1083,18 +1047,38 @@ class UIComponents:
             status = '运行中' if task.is_running else '已停止'
             # 获取任务描述，如果没有则显示空字符串
             description = getattr(task, 'description', '')
+            # 获取分辨率，如果没有则显示"未知"
+            task_resolution = getattr(task, 'resolution', None) or '未知'
+            
+            # 检查分辨率是否匹配
+            resolution_display = task_resolution
+            if (current_resolution and current_resolution != '未知' and 
+                task_resolution != '未知' and task_resolution != current_resolution):
+                resolution_display = f"{task_resolution} ⚠️"  # 添加警告标记
+            
             item_id = self.reforge_task_tree.insert('', 'end', values=(
                 task.name,
                 description,
                 loop_text,
                 task.interval,
+                resolution_display,
                 status
             ))
+            
+            # 如果分辨率不匹配，设置不同的颜色
+            if (current_resolution and current_resolution != '未知' and 
+                task_resolution != '未知' and task_resolution != current_resolution):
+                self.reforge_task_tree.set(item_id, '分辨率', resolution_display)
+                # 为整行设置标签，用于后续样式设置
+                self.reforge_task_tree.item(item_id, tags=('resolution_mismatch',))
             
             # 如果是之前选中的任务，重新选中它
             if selected_task_name and str(task.name) == str(selected_task_name):
                 self.reforge_task_tree.selection_set(item_id)
                 self.reforge_task_tree.focus(item_id)
+        
+        # 配置不匹配分辨率的样式
+        self.reforge_task_tree.tag_configure('resolution_mismatch', foreground='red')
     
     def refresh_item_list(self, items):
         """刷新物品坐标列表显示"""

@@ -99,8 +99,9 @@ class MouseKeyboardSimulator:
             'item_tree_double_click': self.item_tree_double_click,
             'update_status': self.update_status,
             'edit_reforge_task_double_click': self.edit_reforge_task_double_click,
-            'save_inventory_config': self.save_inventory_config,
-            'load_inventory_config': self.load_inventory_config,
+            # 移除全局背包配置相关回调
+            # 'save_inventory_config': self.save_inventory_config,
+            # 'load_inventory_config': self.load_inventory_config,
             'set_log_level': self.set_log_level_from_ui,
             'update_startup_delay': self.update_startup_delay,
             'toggle_window_topmost': self.toggle_window_topmost,
@@ -145,8 +146,8 @@ class MouseKeyboardSimulator:
         # 加载物品坐标
         self.task_manager.load_item_coordinates()
         
-        # 加载背包配置
-        self.task_manager.load_inventory_config()
+        # 注释掉全局背包配置加载
+        # self.task_manager.load_inventory_config()
         
         # 加载任务数据
         task_count = self.task_manager.load_tasks()
@@ -158,8 +159,8 @@ class MouseKeyboardSimulator:
         # 加载物品列表到UI
         self.load_item_list()
         
-        # 加载背包配置到UI
-        self.load_inventory_config_to_ui()
+        # 注释掉全局背包配置UI加载
+        # self.load_inventory_config_to_ui()
         
         # 加载日志级别到UI
         self.load_log_level_to_ui()
@@ -179,7 +180,7 @@ class MouseKeyboardSimulator:
         """刷新所有列表显示"""
         try:
             self.ui.refresh_task_list(self.task_manager.tasks)
-            self.ui.refresh_reforge_task_list(self.task_manager.reforge_tasks)
+            self.ui.refresh_reforge_task_list(self.task_manager.reforge_tasks, self.task_manager.window_manager)
             self.ui.refresh_item_list(self.task_manager.item_coordinates)
         except Exception as e:
             print(f"刷新UI列表时出错: {e}")
@@ -190,7 +191,7 @@ class MouseKeyboardSimulator:
                 print(f"刷新任务列表失败: {task_error}")
             
             try:
-                self.ui.refresh_reforge_task_list(self.task_manager.reforge_tasks)
+                self.ui.refresh_reforge_task_list(self.task_manager.reforge_tasks, self.task_manager.window_manager)
             except Exception as reforge_error:
                 print(f"刷新洗练任务列表失败: {reforge_error}")
             
@@ -254,16 +255,7 @@ class MouseKeyboardSimulator:
         # 更新UI显示
         self.ui.refresh_item_list(self.task_manager.item_coordinates)
     
-    def load_inventory_config_to_ui(self):
-        """加载背包配置到UI"""
-        try:
-            config = self.task_manager.inventory_config
-            self.ui.inventory_cell_size_var.set(str(config['cell_size']))
-            self.ui.inventory_width_var.set(str(config['width']))
-            self.ui.inventory_height_var.set(str(config['height']))
-        except Exception as e:
-            print(f"加载背包配置到UI失败: {e}")
-    
+    # 删除了load_inventory_config_to_ui方法，因为不再使用全局背包配置
     def load_log_level_to_ui(self):
         """加载日志级别到UI"""
         try:
@@ -366,9 +358,13 @@ class MouseKeyboardSimulator:
             if change_type in ['window_found', 'size_changed', 'window_changed']:
                 # 窗口找到或大小改变时，自动刷新位置设置
                 self.refresh_position_settings()
+                # 刷新任务列表以更新分辨率匹配状态
+                self.refresh_all_lists()
             elif change_type == 'window_lost':
                 # 窗口丢失时显示提示
                 self.update_status("⚠️ POE窗口已丢失，请检查游戏是否正在运行")
+                # 也需要刷新任务列表，因为分辨率可能变为"未知"
+                self.refresh_all_lists()
                 
         except Exception as e:
             print(f"窗口变化回调函数出错: {e}")
@@ -379,14 +375,14 @@ class MouseKeyboardSimulator:
             # 重新加载适合当前分辨率的物品坐标文件
             self.task_manager.load_item_coordinates()
             
-            # 重新加载适合当前分辨率的背包配置文件
-            self.task_manager.load_inventory_config()
+            # 注释掉全局背包配置重新加载
+            # self.task_manager.load_inventory_config()
             
             # 刷新UI中的物品列表显示
             self.load_item_list()
             
-            # 刷新UI中的背包配置显示
-            self.load_inventory_config_to_ui()
+            # 注释掉全局背包配置UI刷新
+            # self.load_inventory_config_to_ui()
             
             # 获取当前分辨率信息
             width, height = self.window_manager.get_poe_resolution()
@@ -414,6 +410,29 @@ class MouseKeyboardSimulator:
         def update():
             self.update_status(message)
         self.root.after(0, update)
+    
+    def show_topmost_messagebox(self, msg_type, title, message):
+        """显示置顶的消息框"""
+        # 临时设置主窗口置顶
+        was_topmost = self.root.attributes('-topmost')
+        self.root.attributes('-topmost', True)
+        
+        try:
+            if msg_type == 'error':
+                result = messagebox.showerror(title, message, parent=self.root)
+            elif msg_type == 'warning':
+                result = messagebox.showwarning(title, message, parent=self.root)
+            elif msg_type == 'info':
+                result = messagebox.showinfo(title, message, parent=self.root)
+            elif msg_type == 'yesno':
+                result = messagebox.askyesno(title, message, parent=self.root)
+            else:
+                result = messagebox.showinfo(title, message, parent=self.root)
+        finally:
+            # 恢复原来的置顶状态
+            self.root.attributes('-topmost', was_topmost)
+        
+        return result
     
     # =========================== 连续点击功能 ===========================
     
@@ -551,13 +570,13 @@ class MouseKeyboardSimulator:
             self.ui.task_active_var.set(True)
             
         except ValueError as e:
-            messagebox.showerror("错误", str(e))
+            self.show_topmost_messagebox("error", "错误", str(e))
     
     def delete_selected_task(self):
         """删除选中的任务"""
         task_id = self.ui.get_selected_task_id()
         if not task_id:
-            messagebox.showwarning("警告", "请先选择要删除的任务")
+            self.show_topmost_messagebox("warning", "警告", "请先选择要删除的任务")
             return
         
         if self.task_manager.delete_task(task_id):
@@ -567,10 +586,10 @@ class MouseKeyboardSimulator:
     def clear_all_tasks(self):
         """清空所有任务"""
         if not self.task_manager.tasks:
-            messagebox.showinfo("提示", "没有任务需要清空")
+            self.show_topmost_messagebox("info", "提示", "没有任务需要清空")
             return
         
-        if messagebox.askyesno("确认", "确定要清空所有任务吗？"):
+        if self.show_topmost_messagebox("yesno", "确认", "确定要清空所有任务吗？"):
             self.task_manager.clear_all_tasks()
             self.update_status("所有任务已清空")
             self.refresh_all_lists()
@@ -643,7 +662,7 @@ class MouseKeyboardSimulator:
         """编辑选中的任务"""
         task_name = self.ui.get_selected_reforge_task_name()
         if not task_name:
-            messagebox.showwarning("警告", "请先选择要编辑的任务")
+            self.show_topmost_messagebox("warning", "警告", "请先选择要编辑的任务")
             return
         
         # 找到对应的任务ID - 修复数字任务名称问题
@@ -660,7 +679,7 @@ class MouseKeyboardSimulator:
         """启动选中的任务"""
         task_name = self.ui.get_selected_reforge_task_name()
         if not task_name:
-            messagebox.showwarning("警告", "请先选择要启动的任务")
+            self.show_topmost_messagebox("warning", "警告", "请先选择要启动的任务")
             return
         
         # 找到对应的任务ID - 修复数字任务名称问题
@@ -676,13 +695,20 @@ class MouseKeyboardSimulator:
                 self.ui.current_running_task_var.set(task_name)
                 self.refresh_all_lists()
             else:
-                messagebox.showwarning("警告", "任务启动失败")
+                # 获取任务信息用于错误提示
+                task = self.task_manager.reforge_tasks.get(task_id)
+                if task and hasattr(task, '_last_start_error') and task._last_start_error:
+                    # 显示详细的错误信息弹窗
+                    self.show_topmost_messagebox("error", "任务启动失败", task._last_start_error)
+                else:
+                    # 通用错误提示
+                    self.show_topmost_messagebox("warning", "警告", "任务启动失败，请查看日志了解详细信息")
     
     def delete_selected_reforge_task(self):
         """删除选中的洗练任务"""
         task_name = self.ui.get_selected_reforge_task_name()
         if not task_name:
-            messagebox.showwarning("警告", "请先选择要删除的任务")
+            self.show_topmost_messagebox("warning", "警告", "请先选择要删除的任务")
             return
         
         # 找到对应的任务ID - 修复数字任务名称问题
@@ -693,7 +719,7 @@ class MouseKeyboardSimulator:
                 break
         
         if task_id:
-            if messagebox.askyesno("确认", f"确定要删除任务 '{task_name}' 吗？"):
+            if self.show_topmost_messagebox("yesno", "确认", f"确定要删除任务 '{task_name}' 吗？"):
                 if self.task_manager.delete_reforge_task(task_id):
                     self.update_status(f"任务 '{task_name}' 已删除")
                     if self.task_manager.current_running_task == task_id:
@@ -708,7 +734,7 @@ class MouseKeyboardSimulator:
                 self.ui.current_running_task_var.set("无")
                 self.refresh_all_lists()
         else:
-            messagebox.showinfo("提示", "没有正在运行的任务")
+            self.show_topmost_messagebox("info", "提示", "没有正在运行的任务")
     
     def open_task_create_window(self):
         """打开任务创建窗口"""
@@ -813,7 +839,7 @@ class MouseKeyboardSimulator:
             
             # 验证任务数据格式
             if 'name' not in task_data:
-                messagebox.showerror("导入错误", "文件格式不正确，缺少任务名称字段")
+                self.show_topmost_messagebox("error", "导入错误", "文件格式不正确，缺少任务名称字段")
                 return
             
             # 检查任务名称是否已存在，如果存在则重命名
@@ -838,7 +864,7 @@ class MouseKeyboardSimulator:
             
             if task_name != original_name:
                 task_data['name'] = task_name
-                messagebox.showinfo("任务名称", f"任务名称已存在，自动重命名为: {task_name}")
+                self.show_topmost_messagebox("info", "任务名称", f"任务名称已存在，自动重命名为: {task_name}")
             
             # 读取现有配置文件
             if os.path.exists(config_file):
@@ -871,14 +897,14 @@ class MouseKeyboardSimulator:
             self.task_manager.load_reforge_tasks()
             
             # 刷新UI
-            self.ui.refresh_reforge_task_list(self.task_manager.reforge_tasks)
+            self.ui.refresh_reforge_task_list(self.task_manager.reforge_tasks, self.task_manager.window_manager)
             
             self.update_status(f"成功导入任务: {task_name}")
         
         except FileNotFoundError:
             self.update_status("文件未找到")
         except json.JSONDecodeError:
-            messagebox.showerror("导入错误", "文件格式错误，不是有效的JSON文件")
+            self.show_topmost_messagebox("error", "导入错误", "文件格式错误，不是有效的JSON文件")
         except Exception as e:
             self.update_status(f"导入任务失败: {str(e)}")
     
@@ -938,7 +964,17 @@ class MouseKeyboardSimulator:
                                 self.root.after(0, update_ui)
                             else:
                                 self.reforge_starting = False
-                                self.safe_update_status("任务启动失败")
+                                # 获取任务信息用于错误提示
+                                task = self.task_manager.reforge_tasks.get(task_id)
+                                if task and hasattr(task, '_last_start_error') and task._last_start_error:
+                                    # 显示详细的错误信息
+                                    self.safe_update_status("任务启动失败：" + task._last_start_error.split('\n')[0])
+                                    # 在主线程中显示弹窗
+                                    def show_error_dialog():
+                                        self.show_topmost_messagebox("error", "任务启动失败", task._last_start_error)
+                                    self.root.after(0, show_error_dialog)
+                                else:
+                                    self.safe_update_status("任务启动失败，请查看日志")
                         except Exception as e:
                             self.reforge_starting = False
                             self.safe_update_status(f"任务启动失败: {e}")
@@ -956,14 +992,14 @@ class MouseKeyboardSimulator:
         """设置物品坐标"""
         item_name = self.ui.item_var.get()
         if not item_name:
-            messagebox.showwarning("警告", "请先选择物品")
+            self.show_topmost_messagebox("warning", "警告", "请先选择物品")
             return
         
         try:
             # 获取POE窗口分辨率并检查有效性
             width, height = self.window_manager.get_poe_resolution()
             if not self.window_manager.is_valid_resolution(width, height):
-                messagebox.showerror("错误", 
+                self.show_topmost_messagebox("error", "错误", 
                     f"POE窗口分辨率无效 ({width}x{height})\n"
                     "请确保POE窗口大小在合理范围内 (800x600 - 7680x4320)")
                 return
@@ -974,12 +1010,12 @@ class MouseKeyboardSimulator:
             # 获取POE窗口信息
             if not self.window_manager.poe_hwnd:
                 if not self.window_manager.find_poe_window():
-                    messagebox.showerror("错误", "未找到POE窗口")
+                    self.show_topmost_messagebox("error", "错误", "未找到POE窗口")
                     return
             
             client_rect = self.window_manager.get_client_rect(self.window_manager.poe_hwnd)
             if not client_rect:
-                messagebox.showerror("错误", "获取POE窗口客户区失败")
+                self.show_topmost_messagebox("error", "错误", "获取POE窗口客户区失败")
                 return
             
             client_x, client_y, client_width, client_height = client_rect
@@ -998,10 +1034,10 @@ class MouseKeyboardSimulator:
                     self.update_status(f"已设置 {item_name} 坐标: ({poe_x}, {poe_y}) [分辨率: {width}x{height}] (保存失败)")
                 self.refresh_all_lists()
             else:
-                messagebox.showwarning("警告", "鼠标位置不在POE客户区内")
+                self.show_topmost_messagebox("warning", "警告", "鼠标位置不在POE客户区内")
                 
         except Exception as e:
-            messagebox.showerror("错误", f"设置坐标失败: {str(e)}")
+            self.show_topmost_messagebox("error", "错误", f"设置坐标失败: {str(e)}")
     
     
     def on_coord_hotkey_pressed(self, e):
@@ -1083,11 +1119,10 @@ class MouseKeyboardSimulator:
             item_name = self.ui.item_tree.item(item)['values'][0]
             
             # 确认删除
-            from tkinter import messagebox
-            result = messagebox.askyesno(
+            result = self.show_topmost_messagebox(
+                "yesno",
                 "确认删除", 
-                f"确定要删除物品 '{item_name}' 吗？\n此操作不可撤销。",
-                parent=self.root
+                f"确定要删除物品 '{item_name}' 吗？\n此操作不可撤销。"
             )
             
             if not result:
@@ -1114,77 +1149,7 @@ class MouseKeyboardSimulator:
         except Exception as e:
             self.update_status(f"删除物品失败: {str(e)}")
     
-    # =========================== 背包配置功能 ===========================
-    
-    def save_inventory_config(self):
-        """保存背包配置"""
-        try:
-            # 从UI获取配置值并进行安全检查
-            cell_size_str = self.ui.inventory_cell_size_var.get().strip()
-            width_str = self.ui.inventory_width_var.get().strip()
-            height_str = self.ui.inventory_height_var.get().strip()
-            
-            # 检查是否为空值
-            if not cell_size_str or not width_str or not height_str:
-                messagebox.showerror("错误", "所有配置项都不能为空")
-                return
-            
-            # 转换为数字
-            cell_size = int(cell_size_str)
-            width = int(width_str)
-            height = int(height_str)
-            
-            # 验证配置值的合理性
-            if cell_size < 20 or cell_size > 100:
-                messagebox.showerror("错误", "每格大小应在20-100像素之间")
-                return
-            
-            if width < 1 or width > 20:
-                messagebox.showerror("错误", "横向格子数应在1-20之间")
-                return
-                
-            if height < 1 or height > 20:
-                messagebox.showerror("错误", "竖向格子数应在1-20之间")
-                return
-            
-            # 更新TaskManager中的配置
-            self.task_manager.inventory_config = {
-                'cell_size': cell_size,
-                'width': width,
-                'height': height
-            }
-            
-            self.update_status(f"准备保存背包配置: {cell_size}px, {width}x{height}")
-            
-            # 保存到文件
-            if self.task_manager.save_inventory_config():
-                messagebox.showinfo("成功", "背包配置已保存")
-            else:
-                messagebox.showerror("错误", "保存背包配置失败，请检查日志")
-                
-        except ValueError as e:
-            messagebox.showerror("错误", f"请输入有效的数字: {str(e)}")
-        except Exception as e:
-            messagebox.showerror("错误", f"保存背包配置失败: {str(e)}")
-            self.update_status(f"保存背包配置出错: {str(e)}")
-    
-    def load_inventory_config(self):
-        """加载背包配置"""
-        try:
-            # 加载配置
-            if self.task_manager.load_inventory_config():
-                # 更新UI显示
-                config = self.task_manager.inventory_config
-                self.ui.inventory_cell_size_var.set(str(config['cell_size']))
-                self.ui.inventory_width_var.set(str(config['width']))
-                self.ui.inventory_height_var.set(str(config['height']))
-                messagebox.showinfo("成功", "背包配置已加载")
-            else:
-                messagebox.showerror("错误", "加载背包配置失败")
-                
-        except Exception as e:
-            messagebox.showerror("错误", f"加载背包配置失败: {str(e)}")
-    
+    # 删除了背包配置功能，改为每个任务独立配置
     # =========================== 窗口设置功能 ===========================
     
     def toggle_window_topmost(self):
@@ -1253,7 +1218,7 @@ class MouseKeyboardSimulator:
             self.update_status("流程编辑器已打开")
         except Exception as e:
             self.update_status(f"打开流程编辑器失败: {str(e)}")
-            messagebox.showerror("错误", f"打开流程编辑器失败: {str(e)}")
+            self.show_topmost_messagebox("error", "错误", f"打开流程编辑器失败: {str(e)}")
     
     # =========================== 程序退出处理 ===========================
     

@@ -77,7 +77,7 @@ class TaskEditor:
         """打开任务创建窗口"""
         # 创建美化的任务创建对话框
         dialog = tk.Toplevel(self.parent)
-        size = "480x620"
+        size = "550x670"
         dialog.title("创建洗练任务")
         dialog.geometry(size)
         dialog.transient(self.parent)
@@ -121,6 +121,28 @@ class TaskEditor:
         task_description_entry = ttk.Entry(basic_frame, textvariable=task_description_var, width=25, font=("Arial", 10))
         task_description_entry.grid(row=1, column=1, sticky=(tk.W, tk.E), pady=(0, 10))
         
+        # 分辨率
+        ttk.Label(basic_frame, text="分辨率:", font=("Microsoft YaHei", 10)).grid(
+            row=2, column=0, sticky=tk.W, padx=(0, 15), pady=(0, 10))
+        
+        # 分辨率输入框和按钮的容器
+        resolution_frame = ttk.Frame(basic_frame)
+        resolution_frame.grid(row=2, column=1, sticky=(tk.W, tk.E), pady=(0, 10))
+        resolution_frame.grid_columnconfigure(0, weight=1)
+        
+        # 获取当前分辨率作为默认值
+        current_resolution = self.task_manager.window_manager.get_current_resolution_string()
+        resolution_var = tk.StringVar(value=current_resolution)
+        resolution_entry = ttk.Entry(resolution_frame, textvariable=resolution_var, width=20, font=("Arial", 10))
+        resolution_entry.grid(row=0, column=0, sticky=(tk.W, tk.E), padx=(0, 5))
+        
+        # 获取当前分辨率按钮
+        def get_current_resolution():
+            current = self.task_manager.window_manager.get_current_resolution_string()
+            resolution_var.set(current)
+            
+        ttk.Button(resolution_frame, text="获取当前", command=get_current_resolution, width=10).grid(row=0, column=1)
+        
         # 执行设置框架
         exec_frame = ttk.LabelFrame(main_frame, text="⚙️ 执行设置", padding="15")
         exec_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 15))
@@ -147,9 +169,42 @@ class TaskEditor:
                  font=("Microsoft YaHei", 8), foreground="#666666").grid(
                  row=2, column=0, columnspan=2, pady=(5, 0))
         
+        # 背包配置框架
+        inventory_frame = ttk.LabelFrame(main_frame, text="🎒 背包配置", padding="15")
+        inventory_frame.grid(row=3, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 15))
+        inventory_frame.grid_columnconfigure(1, weight=1)
+        inventory_frame.grid_columnconfigure(3, weight=1)
+        inventory_frame.grid_columnconfigure(5, weight=1)
+        
+        # 每格大小
+        ttk.Label(inventory_frame, text="每格大小(像素):", font=("Microsoft YaHei", 10)).grid(
+            row=0, column=0, sticky=tk.W, padx=(0, 10), pady=(0, 8))
+        cell_size_var = tk.StringVar(value="30")
+        ttk.Spinbox(inventory_frame, from_=20, to=100, increment=5, textvariable=cell_size_var, 
+                   width=10, font=("Arial", 10)).grid(row=0, column=1, sticky=tk.W, padx=(0, 20), pady=(0, 8))
+        
+        # 横向格子数
+        ttk.Label(inventory_frame, text="横向格子数:", font=("Microsoft YaHei", 10)).grid(
+            row=0, column=2, sticky=tk.W, padx=(0, 10), pady=(0, 8))
+        bag_width_var = tk.StringVar(value="12")
+        ttk.Spinbox(inventory_frame, from_=1, to=20, increment=1, textvariable=bag_width_var, 
+                   width=10, font=("Arial", 10)).grid(row=0, column=3, sticky=tk.W, padx=(0, 20), pady=(0, 8))
+        
+        # 竖向格子数
+        ttk.Label(inventory_frame, text="竖向格子数:", font=("Microsoft YaHei", 10)).grid(
+            row=0, column=4, sticky=tk.W, padx=(0, 10), pady=(0, 8))
+        bag_height_var = tk.StringVar(value="5")
+        ttk.Spinbox(inventory_frame, from_=1, to=20, increment=1, textvariable=bag_height_var, 
+                   width=10, font=("Arial", 10)).grid(row=0, column=5, sticky=tk.W, pady=(0, 8))
+        
+        # 背包配置说明
+        ttk.Label(inventory_frame, text="💡 每个任务可以有独立的背包配置，适应不同的游戏设置", 
+                 font=("Microsoft YaHei", 8), foreground="#666666").grid(
+                 row=1, column=0, columnspan=6, pady=(5, 0))
+        
         # 使用说明框架
         info_frame = ttk.LabelFrame(main_frame, text="📖 使用说明", padding="15")
-        info_frame.grid(row=3, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 20))
+        info_frame.grid(row=4, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 20))
         info_frame.grid_columnconfigure(0, weight=1)
         
         # 说明文本 - 美化版本
@@ -171,7 +226,7 @@ class TaskEditor:
         
         # 按钮框架 - 美化居中
         button_frame = ttk.Frame(main_frame)
-        button_frame.grid(row=4, column=0, columnspan=2, pady=(15, 0))
+        button_frame.grid(row=5, column=0, columnspan=2, pady=(15, 0))
         
         def create_task():
             task_name = task_name_var.get().strip()
@@ -205,9 +260,43 @@ class TaskEditor:
                 messagebox.showerror("错误", "请输入有效的间隔时间")
                 return
             
+            # 获取背包配置
+            try:
+                cell_size = int(cell_size_var.get())
+                bag_width = int(bag_width_var.get())
+                bag_height = int(bag_height_var.get())
+                
+                if cell_size < 20 or cell_size > 100:
+                    messagebox.showerror("错误", "每格大小必须在20-100像素之间")
+                    return
+                if bag_width < 1 or bag_width > 20:
+                    messagebox.showerror("错误", "横向格子数必须在1-20之间")
+                    return
+                if bag_height < 1 or bag_height > 20:
+                    messagebox.showerror("错误", "竖向格子数必须在1-20之间")
+                    return
+            except ValueError:
+                messagebox.showerror("错误", "背包配置参数必须是有效的数字")
+                return
+            
+            # 获取分辨率
+            resolution = resolution_var.get().strip()
+            if not resolution:
+                resolution = "未知"
+            
             # 创建任务
             task_description = task_description_var.get().strip()
             task_id = self.task_manager.add_reforge_task(task_name, loop_count, interval, [], task_description)
+            
+            # 更新任务的背包配置和分辨率
+            if task_id in self.task_manager.reforge_tasks:
+                from data_structures import InventoryConfig
+                self.task_manager.reforge_tasks[task_id].inventory_config = InventoryConfig(
+                    cell_size=cell_size,
+                    width=bag_width,
+                    height=bag_height
+                )
+                self.task_manager.reforge_tasks[task_id].resolution = resolution
             self.update_status(f"洗练任务 {task_name} 创建成功")
             
             # 刷新任务列表
@@ -318,7 +407,51 @@ class TaskEditor:
         # 任务描述（第二行）
         ttk.Label(info_frame, text="任务描述:").grid(row=1, column=0, sticky=tk.W, padx=(0, 5), pady=(5, 0))
         self.edit_task_description_var = tk.StringVar(value=getattr(self.current_edit_task, 'description', ''))
-        ttk.Entry(info_frame, textvariable=self.edit_task_description_var, width=60).grid(row=1, column=1, columnspan=5, sticky=(tk.W, tk.E), padx=(0, 5), pady=(5, 0))
+        ttk.Entry(info_frame, textvariable=self.edit_task_description_var, width=40).grid(row=1, column=1, columnspan=3, sticky=(tk.W, tk.E), padx=(0, 10), pady=(5, 0))
+        
+        # 分辨率（第二行右侧）
+        ttk.Label(info_frame, text="分辨率:").grid(row=1, column=4, sticky=tk.W, padx=(0, 5), pady=(5, 0))
+        current_resolution = getattr(self.current_edit_task, 'resolution', None) or '未知'
+        self.edit_resolution_var = tk.StringVar(value=current_resolution)
+        
+        # 分辨率输入框和按钮的容器
+        resolution_frame = ttk.Frame(info_frame)
+        resolution_frame.grid(row=1, column=5, padx=(0, 5), pady=(5, 0))
+        
+        ttk.Entry(resolution_frame, textvariable=self.edit_resolution_var, width=12).grid(row=0, column=0, padx=(0, 2))
+        
+        # 获取当前分辨率按钮
+        def get_current_resolution():
+            current = self.task_manager.window_manager.get_current_resolution_string()
+            self.edit_resolution_var.set(current)
+            
+        ttk.Button(resolution_frame, text="获取", command=get_current_resolution, width=6).grid(row=0, column=1)
+        
+        # 背包配置（第三行）
+        ttk.Label(info_frame, text="背包配置:", font=("Microsoft YaHei", 9, "bold")).grid(row=2, column=0, sticky=tk.W, padx=(0, 5), pady=(10, 0))
+        
+        # 每格大小
+        ttk.Label(info_frame, text="每格大小:").grid(row=2, column=1, sticky=tk.W, padx=(10, 5), pady=(10, 0))
+        inventory_config = getattr(self.current_edit_task, 'inventory_config', None)
+        if inventory_config:
+            cell_size = inventory_config.cell_size
+            width = inventory_config.width
+            height = inventory_config.height
+        else:
+            cell_size, width, height = 30, 12, 5
+        
+        self.edit_cell_size_var = tk.StringVar(value=str(cell_size))
+        ttk.Spinbox(info_frame, from_=20, to=100, increment=5, textvariable=self.edit_cell_size_var, width=8).grid(row=2, column=2, padx=(0, 10), pady=(10, 0))
+        
+        # 横向格子数
+        ttk.Label(info_frame, text="横向格子:").grid(row=2, column=3, sticky=tk.W, padx=(0, 5), pady=(10, 0))
+        self.edit_bag_width_var = tk.StringVar(value=str(width))
+        ttk.Spinbox(info_frame, from_=1, to=20, increment=1, textvariable=self.edit_bag_width_var, width=8).grid(row=2, column=4, padx=(0, 10), pady=(10, 0))
+        
+        # 竖向格子数
+        ttk.Label(info_frame, text="竖向格子:").grid(row=2, column=5, sticky=tk.W, padx=(0, 5), pady=(10, 0))
+        self.edit_bag_height_var = tk.StringVar(value=str(height))
+        ttk.Spinbox(info_frame, from_=1, to=20, increment=1, textvariable=self.edit_bag_height_var, width=8).grid(row=2, column=6, padx=(0, 5), pady=(10, 0))
         
         # 右下：执行列表
         exec_frame = ttk.LabelFrame(main_frame, text="执行列表", padding="10")
@@ -2689,12 +2822,35 @@ class TaskEditor:
             messagebox.showerror("错误", "请输入有效的间隔时间")
             return
         
+        # 获取背包配置
+        try:
+            cell_size = int(self.edit_cell_size_var.get())
+            bag_width = int(self.edit_bag_width_var.get())
+            bag_height = int(self.edit_bag_height_var.get())
+        except ValueError:
+            messagebox.showerror("错误", "背包配置参数必须是有效的数字")
+            return
+        
+        # 获取分辨率
+        resolution = self.edit_resolution_var.get().strip()
+        if not resolution:
+            resolution = "未知"
+        
         # 更新任务数据
         self.current_edit_task.name = task_name
         self.current_edit_task.description = self.edit_task_description_var.get().strip()
         self.current_edit_task.loop_count = loop_count
         self.current_edit_task.interval = interval
         self.current_edit_task.execution_steps = self.execution_steps.copy()
+        self.current_edit_task.resolution = resolution
+        
+        # 更新背包配置
+        from data_structures import InventoryConfig
+        self.current_edit_task.inventory_config = InventoryConfig(
+            cell_size=cell_size,
+            width=bag_width,
+            height=bag_height
+        )
         
         # 保存到文件
         self.task_manager.save_reforge_tasks()

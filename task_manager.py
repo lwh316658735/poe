@@ -62,8 +62,8 @@ class TaskManager:
         self.item_coordinates: Dict[str, ItemCoordinate] = {}
         self.current_resolution: Optional[tuple] = None  # 当前分辨率
         
-        # 背包配置数据
-        self.inventory_config: Dict[str, int] = {
+        # 默认背包配置（用于新任务）
+        self.default_inventory_config = {
             'cell_size': 30,
             'width': 12,
             'height': 5
@@ -607,6 +607,9 @@ class TaskManager:
         self.reforge_task_counter += 1
         task_id = str(self.reforge_task_counter)
         
+        # 获取当前分辨率
+        current_resolution = self.window_manager.get_current_resolution_string()
+        
         # 转换执行步骤为新格式
         steps = []
         for step_data in execution_steps:
@@ -619,6 +622,14 @@ class TaskManager:
                 )
                 steps.append(step)
         
+        # 创建默认背包配置
+        from data_structures import InventoryConfig
+        default_inventory = InventoryConfig(
+            cell_size=self.default_inventory_config['cell_size'],
+            width=self.default_inventory_config['width'],
+            height=self.default_inventory_config['height']
+        )
+        
         # 创建任务对象
         task = create_reforge_task(
             task_id=task_id,
@@ -626,7 +637,9 @@ class TaskManager:
             description=description.strip(),
             loop_count=loop_count,
             interval=interval,
-            execution_steps=steps
+            execution_steps=steps,
+            resolution=current_resolution,
+            inventory_config=default_inventory
         )
         
         self.reforge_tasks[task_id] = task
@@ -659,6 +672,17 @@ class TaskManager:
         if task.is_running:
             return False
         
+        # 检查分辨率是否匹配
+        compatible, error_msg = self.check_task_resolution_compatibility(task)
+        if not compatible:
+            # 将错误信息存储到任务对象中，供UI使用
+            task._last_start_error = error_msg
+            return False
+        
+        # 清除之前的错误信息
+        if hasattr(task, '_last_start_error'):
+            delattr(task, '_last_start_error')
+        
         # 停止当前运行的任务
         if self.current_running_task:
             self.stop_reforge_task(self.current_running_task)
@@ -672,6 +696,39 @@ class TaskManager:
         thread.start()
         
         return True
+    
+    def check_task_resolution_compatibility(self, task):
+        """检查任务分辨率与当前游戏窗口分辨率是否兼容"""
+        try:
+            # 获取任务的分辨率
+            task_resolution = getattr(task, 'resolution', None)
+            if not task_resolution or task_resolution == '未知':
+                self.log_warning(f"⚠ 任务 '{task.name}' 没有设置分辨率信息，建议重新编辑任务设置分辨率")
+                return True, None  # 对于没有分辨率信息的旧任务，允许启动但给出警告
+            
+            # 获取当前游戏窗口分辨率
+            current_resolution = self.window_manager.get_current_resolution_string()
+            if current_resolution == '未知':
+                error_msg = "无法获取当前游戏窗口分辨率，请确保POE游戏已启动并且窗口可见。"
+                self.log_error(f"✗ {error_msg}")
+                return False, error_msg
+            
+            # 比较分辨率
+            if task_resolution != current_resolution:
+                error_msg = f"分辨率不匹配！\n\n任务分辨率: {task_resolution}\n当前分辨率: {current_resolution}\n\n解决方案：\n1. 调整游戏窗口分辨率至 {task_resolution}\n2. 或编辑任务，修改分辨率设置为 {current_resolution}"
+                self.log_error(f"✗ 分辨率不匹配！")
+                self.log_error(f"   任务分辨率: {task_resolution}")
+                self.log_error(f"   当前分辨率: {current_resolution}")
+                self.log_error(f"   请调整游戏窗口分辨率或编辑任务分辨率设置")
+                return False, error_msg
+            
+            self.log_info(f"✓ 分辨率检查通过: {current_resolution}")
+            return True, None
+            
+        except Exception as e:
+            error_msg = f"分辨率检查失败: {str(e)}"
+            self.log_error(f"✗ {error_msg}")
+            return False, error_msg
     
     def stop_reforge_task(self, task_id):
         """停止洗练任务"""
@@ -702,6 +759,9 @@ class TaskManager:
             loop_count = task.loop_count
             interval = task.interval
             execution_steps = task.execution_steps
+            
+            # 设置当前任务引用，供背包配置方法使用
+            self._current_task = task
             
             self.log_info(f"开始执行洗练任务: {task_name}")
             
@@ -783,6 +843,9 @@ class TaskManager:
         except Exception as e:
             self.log_error(f"洗练任务执行出错: {str(e)}")
         finally:
+            # 清除当前任务引用
+            self._current_task = None
+            
             if task_id in self.reforge_tasks:
                 task = self.reforge_tasks[task_id]
                 task.is_running = False
@@ -826,6 +889,15 @@ class TaskManager:
                         step_dict = step
                     execution_steps.append(step_dict)
                 
+                # 处理背包配置
+                inventory_config = None
+                if hasattr(task, 'inventory_config') and task.inventory_config:
+                    inventory_config = {
+                        'cell_size': task.inventory_config.cell_size,
+                        'width': task.inventory_config.width,
+                        'height': task.inventory_config.height
+                    }
+                
                 tasks_data['tasks'][str(task_id)] = {
                     'id': task.id,
                     'name': task.name,
@@ -834,7 +906,9 @@ class TaskManager:
                     'interval': task.interval,
                     'status': '已停止',  # 保存时不保存运行状态
                     'running': False,
-                    'execution_steps': execution_steps
+                    'execution_steps': execution_steps,
+                    'resolution': getattr(task, 'resolution', None),
+                    'inventory_config': inventory_config
                 }
             
             # 写入文件
@@ -875,6 +949,25 @@ class TaskManager:
                         )
                         steps.append(step)
                 
+                # 处理背包配置
+                inventory_config = None
+                if 'inventory_config' in task_data and task_data['inventory_config']:
+                    from data_structures import InventoryConfig
+                    config_data = task_data['inventory_config']
+                    inventory_config = InventoryConfig(
+                        cell_size=config_data.get('cell_size', 30),
+                        width=config_data.get('width', 12),
+                        height=config_data.get('height', 5)
+                    )
+                else:
+                    # 为旧任务创建默认背包配置
+                    from data_structures import InventoryConfig
+                    inventory_config = InventoryConfig(
+                        cell_size=self.default_inventory_config['cell_size'],
+                        width=self.default_inventory_config['width'],
+                        height=self.default_inventory_config['height']
+                    )
+                
                 # 创建ReforgeTask对象
                 task = create_reforge_task(
                     task_id=task_data.get('id', task_id),
@@ -882,7 +975,9 @@ class TaskManager:
                     description=task_data.get('description', ''),
                     loop_count=task_data['loop_count'],
                     interval=task_data['interval'],
-                    execution_steps=steps
+                    execution_steps=steps,
+                    resolution=task_data.get('resolution', None),
+                    inventory_config=inventory_config
                 )
                 
                 self.reforge_tasks[task_id] = task
@@ -1367,10 +1462,15 @@ class TaskManager:
             # 解析物品大小
             width, height = map(int, item_size_str.split('x'))
             
-            # 获取背包配置
-            cell_size = self.inventory_config.get('cell_size', 30)
-            bag_width = self.inventory_config.get('width', 12)
-            bag_height = self.inventory_config.get('height', 5)
+            # 获取背包配置（优先使用任务配置，否则使用默认配置）
+            if hasattr(self, '_current_task') and self._current_task and hasattr(self._current_task, 'inventory_config') and self._current_task.inventory_config:
+                cell_size = self._current_task.inventory_config.cell_size
+                bag_width = self._current_task.inventory_config.width
+                bag_height = self._current_task.inventory_config.height
+            else:
+                cell_size = self.default_inventory_config.get('cell_size', 30)
+                bag_width = self.default_inventory_config.get('width', 12)
+                bag_height = self.default_inventory_config.get('height', 5)
             
             # 将格子位置转换为行列坐标（先列后行的索引方式）
             col = (grid_position - 1) // bag_height
@@ -1409,8 +1509,13 @@ class TaskManager:
         try:
             # 解析物品大小
             width, height = map(int, item_size_str.split('x'))
-            bag_width = self.inventory_config.get('width', 12)
-            bag_height = self.inventory_config.get('height', 5)
+            # 获取背包配置（优先使用任务配置，否则使用默认配置）
+            if hasattr(self, '_current_task') and self._current_task and hasattr(self._current_task, 'inventory_config') and self._current_task.inventory_config:
+                bag_width = self._current_task.inventory_config.width
+                bag_height = self._current_task.inventory_config.height
+            else:
+                bag_width = self.default_inventory_config.get('width', 12)
+                bag_height = self.default_inventory_config.get('height', 5)
             
             # 按列遍历寻找下一个可用位置（先列后行）
             for col in range(bag_width):
@@ -1443,8 +1548,13 @@ class TaskManager:
         try:
             # 解析物品大小
             width, height = map(int, item_size_str.split('x'))
-            bag_width = self.inventory_config.get('width', 12)
-            bag_height = self.inventory_config.get('height', 5)
+            # 获取背包配置（优先使用任务配置，否则使用默认配置）
+            if hasattr(self, '_current_task') and self._current_task and hasattr(self._current_task, 'inventory_config') and self._current_task.inventory_config:
+                bag_width = self._current_task.inventory_config.width
+                bag_height = self._current_task.inventory_config.height
+            else:
+                bag_width = self.default_inventory_config.get('width', 12)
+                bag_height = self.default_inventory_config.get('height', 5)
             
             # 计算所有可用位置中的最大位置
             max_position = 0

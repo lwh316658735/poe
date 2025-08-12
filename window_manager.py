@@ -257,6 +257,13 @@ class WindowManager:
         else:
             return None, None
     
+    def get_current_resolution_string(self):
+        """获取当前POE窗口分辨率的字符串表示"""
+        width, height = self.get_poe_resolution()
+        if width and height:
+            return f"{width}x{height}"
+        return "未知"
+    
     def is_valid_resolution(self, width, height):
         """检查分辨率是否有效"""
         if width is None or height is None:

@@ -169,6 +169,14 @@ class ExecutionStep:
 
 
 @dataclass
+class InventoryConfig:
+    """背包配置数据结构"""
+    cell_size: int = 30      # 每格大小(像素)
+    width: int = 12          # 横向格子数
+    height: int = 5          # 竖向格子数
+
+
+@dataclass
 class ReforgeTask:
     """洗练任务数据结构"""
     id: str                         # 任务ID
@@ -181,6 +189,8 @@ class ReforgeTask:
     modified_time: Optional[str] = None    # 修改时间
     is_enabled: bool = True                # 是否启用
     is_running: bool = False               # 是否正在运行
+    resolution: Optional[str] = None       # 创建任务时的分辨率
+    inventory_config: Optional[InventoryConfig] = None  # 背包配置
 
 
 @dataclass 
@@ -290,6 +300,8 @@ class ReforgeTaskData:
     status: str = "已停止"                     # 任务状态
     running: bool = False                      # 是否正在运行
     execution_steps: List[Dict[str, Any]] = None  # 执行步骤列表
+    resolution: Optional[str] = None           # 创建任务时的分辨率
+    inventory_config: Optional[Dict[str, int]] = None  # 背包配置
     
     def __post_init__(self):
         """初始化后处理"""
@@ -402,7 +414,8 @@ def create_execution_step(step_num: int, step_type: str, params: dict, descripti
 
 
 def create_reforge_task(task_id: str, name: str, loop_count: int, interval: float, 
-                       execution_steps: List[ExecutionStep] = None, description: str = "") -> ReforgeTask:
+                       execution_steps: List[ExecutionStep] = None, description: str = "", 
+                       resolution: str = None, inventory_config: InventoryConfig = None) -> ReforgeTask:
     """创建洗练任务的工厂函数"""
     if execution_steps is None:
         execution_steps = []
@@ -413,7 +426,9 @@ def create_reforge_task(task_id: str, name: str, loop_count: int, interval: floa
         loop_count=loop_count,
         interval=interval,
         execution_steps=execution_steps,
-        description=description
+        description=description,
+        resolution=resolution,
+        inventory_config=inventory_config
     )
 
 
@@ -442,7 +457,9 @@ def dict_to_reforge_task_data(data: dict) -> ReforgeTaskData:
         description=data.get('description', ''),
         status=data.get('status', '已停止'),
         running=data.get('running', False),
-        execution_steps=data.get('execution_steps', [])
+        execution_steps=data.get('execution_steps', []),
+        resolution=data.get('resolution', None),
+        inventory_config=data.get('inventory_config', None)
     )
 
 
@@ -456,7 +473,9 @@ def reforge_task_data_to_dict(task: ReforgeTaskData) -> dict:
         'interval': task.interval,
         'status': task.status,
         'running': task.running,
-        'execution_steps': task.execution_steps
+        'execution_steps': task.execution_steps,
+        'resolution': task.resolution,
+        'inventory_config': task.inventory_config
     }
 
 

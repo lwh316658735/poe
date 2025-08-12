@@ -1561,8 +1561,14 @@ class TaskEditor:
                 occupied_slots = width * height
                 
                 # 获取背包配置
-                bag_width = self.task_manager.inventory_config.get('width', 12)
-                bag_height = self.task_manager.inventory_config.get('height', 5)
+                if hasattr(self, 'current_edit_task') and self.current_edit_task and hasattr(self.current_edit_task, 'inventory_config') and self.current_edit_task.inventory_config:
+                    # 从当前编辑的任务中获取背包配置
+                    bag_width = self.current_edit_task.inventory_config.width
+                    bag_height = self.current_edit_task.inventory_config.height
+                else:
+                    # 使用默认配置（创建新任务时）
+                    bag_width = self.task_manager.default_inventory_config.get('width', 12)
+                    bag_height = self.task_manager.default_inventory_config.get('height', 5)
                 
                 # 计算可移动次数和所有可用位置
                 possible_moves, valid_positions = calculate_possible_moves(grid_pos, width, height, bag_width, bag_height)
@@ -1622,8 +1628,14 @@ class TaskEditor:
                 width, height = map(int, item_size.split('x'))
                 
                 # 检查可移动次数
-                bag_width = self.task_manager.inventory_config.get('width', 12)
-                bag_height = self.task_manager.inventory_config.get('height', 5)
+                if hasattr(self, 'current_edit_task') and self.current_edit_task and hasattr(self.current_edit_task, 'inventory_config') and self.current_edit_task.inventory_config:
+                    # 从当前编辑的任务中获取背包配置
+                    bag_width = self.current_edit_task.inventory_config.width
+                    bag_height = self.current_edit_task.inventory_config.height
+                else:
+                    # 使用默认配置（创建新任务时）
+                    bag_width = self.task_manager.default_inventory_config.get('width', 12)
+                    bag_height = self.task_manager.default_inventory_config.get('height', 5)
                 possible_moves, _ = calculate_possible_moves(grid_pos, width, height, bag_width, bag_height)
                 
                 if possible_moves == 0:

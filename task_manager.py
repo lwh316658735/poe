@@ -1384,6 +1384,37 @@ class TaskManager:
                         self.skip_to_next_loop = True
                     return False
                 
+            elif step_type == "move_cell":
+                # 移动单元格：根据指定的行数和列数移动鼠标
+                if not self.check_poe_window_before_execution():
+                    return True  # 返回True停止任务
+                
+                rows = params.get('rows', 0)
+                cols = params.get('cols', 0)
+                
+                self.log_info(f"   → 移动单元格: 行{rows:+d} 列{cols:+d}")
+                
+                # 获取当前鼠标位置
+                current_x, current_y = pyautogui.position()
+                
+                # 获取背包配置（用于计算单元格大小）
+                if hasattr(self, '_current_task') and self._current_task and hasattr(self._current_task, 'inventory_config') and self._current_task.inventory_config:
+                    cell_size = self._current_task.inventory_config.cell_size
+                else:
+                    cell_size = self.default_inventory_config.get('cell_size', 30)
+                
+                # 计算移动距离
+                move_x = cols * cell_size
+                move_y = rows * cell_size
+                
+                # 计算目标位置
+                target_x = current_x + move_x
+                target_y = current_y + move_y
+                
+                # 移动鼠标到目标位置
+                pyautogui.moveTo(target_x, target_y)
+                self.log_debug(f"   ✓ 鼠标从({current_x}, {current_y})移动到({target_x}, {target_y})")
+                
             else:
                 self.log_warning(f"   ⚠ 未知步骤类型: {step_type}")
                 

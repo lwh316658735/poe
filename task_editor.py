@@ -400,6 +400,7 @@ class TaskEditor:
         ttk.Button(function_frame, text="放置物品", command=lambda: self.add_function("place_item")).grid(row=6, column=0, pady=2, sticky=(tk.W, tk.E))
 
         ttk.Button(function_frame, text="物品检测", command=lambda: self.add_function("item_detection")).grid(row=7, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="移动单元格", command=lambda: self.add_function("move_cell")).grid(row=8, column=0, pady=2, sticky=(tk.W, tk.E))
         
         function_frame.columnconfigure(0, weight=1)
         
@@ -781,6 +782,14 @@ class TaskEditor:
         elif function_type == "item_detection":
             # 物品检测
             dialog = self.create_item_detection_dialog()
+            if dialog is None:
+                self.step_counter -= 1
+                return
+            step = dialog
+            
+        elif function_type == "move_cell":
+            # 移动单元格
+            dialog = self.create_move_cell_dialog()
             if dialog is None:
                 self.step_counter -= 1
                 return
@@ -2277,6 +2286,10 @@ class TaskEditor:
             elif step_type == 'backpack_position':
                 grid_position = params.get('grid_position', params.get('position', 1))
                 params_str = f"第{grid_position}格"
+            elif step_type == 'move_cell':
+                rows = params.get('rows', 0)
+                cols = params.get('cols', 0)
+                params_str = f"行{rows:+d} 列{cols:+d}"
             else:
                 params_str = ""
             
@@ -2298,6 +2311,8 @@ class TaskEditor:
                 display_type = '🎒 ' + step_type
             elif step_type == 'item_detection':
                 display_type = '🔍 ' + step_type
+            elif step_type == 'move_cell':
+                display_type = '📱 ' + step_type
             else:
                 display_type = step_type
             
@@ -2355,6 +2370,8 @@ class TaskEditor:
             self.edit_keyboard_step(step_index)
         elif step_type == 'backpack_position':
             self.edit_backpack_position_step(step_index)
+        elif step_type == 'move_cell':
+            self.edit_move_cell_step(step_index)
         else:
             messagebox.showinfo("提示", f"步骤类型 '{step_type}' 暂不支持编辑")
     
@@ -2512,6 +2529,35 @@ class TaskEditor:
             
             grid_pos = result['params'].get('grid_position', result['params'].get('position', 1))
             self.update_status(f"已修改背包位置为第{grid_pos}格")
+            return True
+        
+        return False
+    
+    def edit_move_cell_step(self, step_index):
+        """编辑移动单元格步骤"""
+        step = self.execution_steps[step_index]
+        step_info = self.get_step_info(step)
+        current_params = step_info['params']
+        
+        # 使用移动单元格对话框进行编辑
+        result = self.create_move_cell_dialog(current_params)
+        
+        if result:
+            # 更新步骤
+            if hasattr(step, 'params'):
+                # ExecutionStep对象
+                step.params = result['params']
+                step.description = result['description']
+            else:
+                # 字典格式
+                self.execution_steps[step_index]['params'] = result['params']
+                self.execution_steps[step_index]['description'] = result['description']
+            
+            self.refresh_execution_list()
+            
+            rows = result['params']['rows']
+            cols = result['params']['cols']
+            self.update_status(f"已修改移动单元格为 行{rows:+d} 列{cols:+d}")
             return True
         
         return False
@@ -3064,6 +3110,8 @@ class TaskEditor:
                                       command=lambda: self.insert_step_at_position(step_index, "place_item"))
                 insert_menu.add_command(label="物品检测", 
                                       command=lambda: self.insert_step_at_position(step_index, "item_detection"))
+                insert_menu.add_command(label="移动单元格", 
+                                      command=lambda: self.insert_step_at_position(step_index, "move_cell"))
                 
                 context_menu.add_cascade(label="+ 在此前插入步骤", menu=insert_menu)
                 
@@ -3097,6 +3145,8 @@ class TaskEditor:
 
             context_menu.add_command(label="添加物品检测", 
                                    command=lambda: self.add_function("item_detection"))
+            context_menu.add_command(label="添加移动单元格", 
+                                   command=lambda: self.add_function("move_cell"))
 
         
         # 显示菜单
@@ -3191,6 +3241,13 @@ class TaskEditor:
             
         elif function_type == "item_detection":
             dialog = self.create_item_detection_dialog()
+            if dialog is None:
+                self.step_counter = original_counter
+                return
+            step = dialog
+            
+        elif function_type == "move_cell":
+            dialog = self.create_move_cell_dialog()
             if dialog is None:
                 self.step_counter = original_counter
                 return
@@ -3429,6 +3486,123 @@ class TaskEditor:
         dialog.wait_window()
         return result[0]
     
+    def create_move_cell_dialog(self, current_params=None):
+        """创建移动单元格设置对话框"""
+        is_edit_mode = current_params is not None
+        title = "编辑移动单元格" if is_edit_mode else "移动单元格设置"
+        
+        dialog = tk.Toplevel(self.edit_window)
+        size = "400x300"
+        dialog.title(title)
+        dialog.geometry(size)
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        dialog.resizable(False, False)
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 150
+        dialog.geometry(f"{size}+{x}+{y}")
+        
+        # 主框架
+        main_frame = ttk.Frame(dialog, padding="20")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        main_frame.grid_columnconfigure(1, weight=1)
+        
+        # 标题
+        title_label = ttk.Label(main_frame, text="移动单元格设置", font=("Microsoft YaHei", 16, "bold"))
+        title_label.grid(row=0, column=0, columnspan=2, pady=(0, 20))
+        
+        # 获取当前参数
+        current_rows = 0
+        current_cols = 0
+        if current_params:
+            current_rows = current_params.get('rows', 0)
+            current_cols = current_params.get('cols', 0)
+        
+        # 移动行数设置
+        ttk.Label(main_frame, text="移动行数:", font=("Microsoft YaHei", 11)).grid(
+            row=1, column=0, sticky=tk.W, pady=(0, 8))
+        
+        rows_var = tk.IntVar(value=current_rows)
+        rows_entry = ttk.Entry(main_frame, textvariable=rows_var, 
+                              width=20, font=("Arial", 11))
+        rows_entry.grid(row=1, column=1, sticky=(tk.W, tk.E), padx=(10, 0), pady=(0, 8))
+        
+        # 行数说明
+        rows_info = ttk.Label(main_frame, text="(正数向下移动，负数向上移动)", 
+                             font=("Microsoft YaHei", 9), foreground="#666666")
+        rows_info.grid(row=2, column=0, columnspan=2, pady=(0, 15))
+        
+        # 移动列数设置
+        ttk.Label(main_frame, text="移动列数:", font=("Microsoft YaHei", 11)).grid(
+            row=3, column=0, sticky=tk.W, pady=(0, 8))
+        
+        cols_var = tk.IntVar(value=current_cols)
+        cols_entry = ttk.Entry(main_frame, textvariable=cols_var, 
+                              width=20, font=("Arial", 11))
+        cols_entry.grid(row=3, column=1, sticky=(tk.W, tk.E), padx=(10, 0), pady=(0, 8))
+        
+        # 列数说明
+        cols_info = ttk.Label(main_frame, text="(正数向右移动，负数向左移动)", 
+                             font=("Microsoft YaHei", 9), foreground="#666666")
+        cols_info.grid(row=4, column=0, columnspan=2, pady=(0, 15))
+        
+        result = [None]
+        
+        def confirm():
+            try:
+                rows = rows_var.get()
+                cols = cols_var.get()
+                
+                if rows == 0 and cols == 0:
+                    messagebox.showwarning("警告", "行数和列数不能同时为0")
+                    return
+                
+                if is_edit_mode:
+                    result[0] = {
+                        'params': {
+                            'rows': rows,
+                            'cols': cols
+                        },
+                        'description': f'移动单元格: 行{rows:+d} 列{cols:+d}'
+                    }
+                else:
+                    result[0] = {
+                        'step': self.step_counter,
+                        'type': 'move_cell',
+                        'params': {
+                            'rows': rows,
+                            'cols': cols
+                        },
+                        'description': f'移动单元格: 行{rows:+d} 列{cols:+d}'
+                    }
+                dialog.destroy()
+                
+            except ValueError:
+                messagebox.showerror("错误", "请输入有效的数值")
+        
+        # 按钮框架
+        button_frame = ttk.Frame(main_frame)
+        button_frame.grid(row=5, column=0, columnspan=2, pady=(20, 0))
+        
+        confirm_btn = ttk.Button(button_frame, text="确定", command=confirm, width=12)
+        cancel_btn = ttk.Button(button_frame, text="取消", command=dialog.destroy, width=12)
+        
+        confirm_btn.pack(side=tk.LEFT, padx=(0, 10))
+        cancel_btn.pack(side=tk.LEFT)
+        
+        # 绑定快捷键
+        dialog.bind('<Return>', lambda e: confirm())
+        dialog.bind('<Escape>', lambda e: dialog.destroy())
+        
+        # 设置焦点
+        rows_entry.focus()
+        rows_entry.select_range(0, tk.END)
+        
+        dialog.wait_window()
+        return result[0]
 
     
     def update_bag_preview(self):
@@ -3638,6 +3812,10 @@ class TaskEditor:
                 return f"第{position}格"
         elif step_type == 'item_detection':
             return "检测物品存在"
+        elif step_type == 'move_cell':
+            rows = params.get('rows', 0)
+            cols = params.get('cols', 0)
+            return f"行{rows:+d} 列{cols:+d}"
         else:
             return ""
     

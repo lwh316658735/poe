@@ -891,10 +891,15 @@ class TaskManager:
                 # 处理背包配置
                 inventory_config = None
                 if hasattr(task, 'inventory_config') and task.inventory_config:
+                    # 确保保存的值都在合理范围内
+                    cell_size = task.inventory_config.cell_size if (20 <= task.inventory_config.cell_size <= 100) else 30
+                    width = task.inventory_config.width if (1 <= task.inventory_config.width <= 20) else 12
+                    height = task.inventory_config.height if (1 <= task.inventory_config.height <= 20) else 5
+                    
                     inventory_config = {
-                        'cell_size': task.inventory_config.cell_size,
-                        'width': task.inventory_config.width,
-                        'height': task.inventory_config.height,
+                        'cell_size': cell_size,
+                        'width': width,
+                        'height': height,
                         'first_slot_x': getattr(task.inventory_config, 'first_slot_x', 0),
                         'first_slot_y': getattr(task.inventory_config, 'first_slot_y', 0)
                     }
@@ -955,12 +960,27 @@ class TaskManager:
                 if 'inventory_config' in task_data and task_data['inventory_config']:
                     from data_structures import InventoryConfig
                     config_data = task_data['inventory_config']
+                    # 验证并修正配置数据
+                    cell_size = config_data.get('cell_size', 30)
+                    width = config_data.get('width', 12)
+                    height = config_data.get('height', 5)
+                    first_slot_x = config_data.get('first_slot_x', 0)
+                    first_slot_y = config_data.get('first_slot_y', 0)
+                    
+                    # 确保数值在合理范围内
+                    if cell_size <= 0 or cell_size > 100:
+                        cell_size = 30
+                    if width <= 0 or width > 20:
+                        width = 12
+                    if height <= 0 or height > 20:
+                        height = 5
+                    
                     inventory_config = InventoryConfig(
-                        cell_size=config_data.get('cell_size', 30),
-                        width=config_data.get('width', 12),
-                        height=config_data.get('height', 5),
-                        first_slot_x=config_data.get('first_slot_x', 0),
-                        first_slot_y=config_data.get('first_slot_y', 0)
+                        cell_size=cell_size,
+                        width=width,
+                        height=height,
+                        first_slot_x=first_slot_x,
+                        first_slot_y=first_slot_y
                     )
                 else:
                     # 为旧任务创建默认背包配置

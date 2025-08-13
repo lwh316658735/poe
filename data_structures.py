@@ -175,6 +175,8 @@ class InventoryConfig:
     cell_size: int = 30      # 每格大小(像素)
     width: int = 12          # 横向格子数
     height: int = 5          # 竖向格子数
+    first_slot_x: int = 0    # 背包第一格POE坐标X
+    first_slot_y: int = 0    # 背包第一格POE坐标Y
 
 
 @dataclass

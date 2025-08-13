@@ -212,10 +212,41 @@ class TaskEditor:
         ttk.Spinbox(inventory_frame, from_=1, to=20, increment=1, textvariable=bag_height_var, 
                    width=10, font=("Arial", 10)).grid(row=0, column=5, sticky=tk.W, pady=(0, 8))
         
+        # 背包第一格位置设置（第二行）
+        ttk.Label(inventory_frame, text="第一格X坐标:", font=("Microsoft YaHei", 10)).grid(
+            row=1, column=0, sticky=tk.W, padx=(0, 10), pady=(5, 8))
+        first_slot_x_var = tk.StringVar(value="0")
+        ttk.Entry(inventory_frame, textvariable=first_slot_x_var, 
+                 width=10, font=("Arial", 10)).grid(row=1, column=1, sticky=tk.W, padx=(0, 20), pady=(5, 8))
+        
+        ttk.Label(inventory_frame, text="第一格Y坐标:", font=("Microsoft YaHei", 10)).grid(
+            row=1, column=2, sticky=tk.W, padx=(0, 10), pady=(5, 8))
+        first_slot_y_var = tk.StringVar(value="0")
+        ttk.Entry(inventory_frame, textvariable=first_slot_y_var, 
+                 width=10, font=("Arial", 10)).grid(row=1, column=3, sticky=tk.W, padx=(0, 20), pady=(5, 8))
+        
+        # 添加获取坐标按钮
+        def get_current_coordinates():
+            try:
+                import pyautogui
+                screen_x, screen_y = pyautogui.position()
+                poe_x, poe_y = self.task_manager.window_manager.screen_to_poe_coordinates(screen_x, screen_y)
+                if poe_x is not None and poe_y is not None:
+                    first_slot_x_var.set(str(int(poe_x)))
+                    first_slot_y_var.set(str(int(poe_y)))
+                    messagebox.showinfo("成功", f"已获取坐标: POE({int(poe_x)}, {int(poe_y)})")
+                else:
+                    messagebox.showerror("错误", "无法获取POE坐标")
+            except Exception as e:
+                messagebox.showerror("错误", f"获取坐标失败: {str(e)}")
+        
+        ttk.Button(inventory_frame, text="获取当前坐标", 
+                  command=get_current_coordinates).grid(row=1, column=4, columnspan=2, sticky=tk.W, pady=(5, 8))
+        
         # 背包配置说明
-        ttk.Label(inventory_frame, text="💡 每个任务可以有独立的背包配置，适应不同的游戏设置", 
+        ttk.Label(inventory_frame, text="💡 每个任务可以有独立的背包配置，第一格坐标为背包左上角格子的POE坐标", 
                  font=("Microsoft YaHei", 8), foreground="#666666").grid(
-                 row=1, column=0, columnspan=6, pady=(5, 0))
+                 row=2, column=0, columnspan=6, pady=(5, 0))
         
         # 使用说明框架
         info_frame = ttk.LabelFrame(main_frame, text="📖 使用说明", padding="15")
@@ -280,6 +311,8 @@ class TaskEditor:
                 cell_size = int(cell_size_var.get())
                 bag_width = int(bag_width_var.get())
                 bag_height = int(bag_height_var.get())
+                first_slot_x = int(first_slot_x_var.get())
+                first_slot_y = int(first_slot_y_var.get())
                 
                 if cell_size < 20 or cell_size > 100:
                     messagebox.showerror("错误", "每格大小必须在20-100像素之间")
@@ -311,7 +344,9 @@ class TaskEditor:
                 self.task_manager.reforge_tasks[task_id].inventory_config = InventoryConfig(
                     cell_size=cell_size,
                     width=bag_width,
-                    height=bag_height
+                    height=bag_height,
+                    first_slot_x=first_slot_x,
+                    first_slot_y=first_slot_y
                 )
                 self.task_manager.reforge_tasks[task_id].resolution = resolution
             self.update_status(f"洗练任务 {task_name} 创建成功")
@@ -520,8 +555,11 @@ class TaskEditor:
             cell_size = inventory_config.cell_size
             width = inventory_config.width
             height = inventory_config.height
+            first_slot_x = getattr(inventory_config, 'first_slot_x', 0)
+            first_slot_y = getattr(inventory_config, 'first_slot_y', 0)
         else:
             cell_size, width, height = 30, 12, 5
+            first_slot_x, first_slot_y = 0, 0
         
         # 每格大小
         ttk.Label(inventory_frame, text="每格大小(像素):", font=("Microsoft YaHei", 9)).grid(
@@ -553,11 +591,31 @@ class TaskEditor:
                                     font=("Arial", 9))
         height_spinbox.grid(row=0, column=5, sticky=tk.W, pady=(0, 5))
         
+        # 背包第一格位置设置（第二行）
+        ttk.Label(inventory_frame, text="第一格X坐标:", font=("Microsoft YaHei", 9)).grid(
+            row=1, column=0, sticky=tk.W, padx=(0, 10), pady=(5, 5))
+        self.edit_first_slot_x_var = tk.StringVar(value=str(first_slot_x))
+        first_slot_x_entry = ttk.Entry(inventory_frame, textvariable=self.edit_first_slot_x_var, 
+                                      width=10, font=("Arial", 9))
+        first_slot_x_entry.grid(row=1, column=1, sticky=tk.W, padx=(0, 20), pady=(5, 5))
+        
+        ttk.Label(inventory_frame, text="第一格Y坐标:", font=("Microsoft YaHei", 9)).grid(
+            row=1, column=2, sticky=tk.W, padx=(0, 10), pady=(5, 5))
+        self.edit_first_slot_y_var = tk.StringVar(value=str(first_slot_y))
+        first_slot_y_entry = ttk.Entry(inventory_frame, textvariable=self.edit_first_slot_y_var, 
+                                      width=10, font=("Arial", 9))
+        first_slot_y_entry.grid(row=1, column=3, sticky=tk.W, padx=(0, 20), pady=(5, 5))
+        
+        # 添加获取坐标按钮
+        get_coord_btn = ttk.Button(inventory_frame, text="获取当前坐标", 
+                                  command=self.get_first_slot_coordinates)
+        get_coord_btn.grid(row=1, column=4, columnspan=2, sticky=tk.W, pady=(5, 5))
+        
         # 背包配置说明
         config_info = ttk.Label(inventory_frame, 
-                               text="💡 背包配置影响背包位置步骤的计算，请根据游戏中的实际背包设置进行配置", 
+                               text="💡 背包配置影响背包位置步骤的计算，第一格坐标为背包左上角格子的POE坐标", 
                                font=("Microsoft YaHei", 8), foreground="#666666")
-        config_info.grid(row=1, column=0, columnspan=6, pady=(8, 0), sticky=tk.W)
+        config_info.grid(row=2, column=0, columnspan=6, pady=(8, 0), sticky=tk.W)
         
         # 右半部分：快捷工具和预览
         tools_frame = ttk.LabelFrame(config_container, text="🔧 快捷工具", padding="10")
@@ -2889,6 +2947,8 @@ class TaskEditor:
             cell_size = int(self.edit_cell_size_var.get())
             bag_width = int(self.edit_bag_width_var.get())
             bag_height = int(self.edit_bag_height_var.get())
+            first_slot_x = int(self.edit_first_slot_x_var.get())
+            first_slot_y = int(self.edit_first_slot_y_var.get())
         except ValueError:
             messagebox.showerror("错误", "背包配置参数必须是有效的数字")
             return
@@ -2914,7 +2974,9 @@ class TaskEditor:
         self.current_edit_task.inventory_config = InventoryConfig(
             cell_size=cell_size,
             width=bag_width,
-            height=bag_height
+            height=bag_height,
+            first_slot_x=first_slot_x,
+            first_slot_y=first_slot_y
         )
         
         # 保存到文件
@@ -3954,3 +4016,23 @@ class TaskEditor:
         # 刷新显示
         self.refresh_execution_list()
         self.update_status(f"已删除 {len(backpack_indices)} 个背包位置步骤")
+    
+    def get_first_slot_coordinates(self):
+        """获取背包第一格的当前坐标"""
+        try:
+            # 获取当前鼠标位置的POE坐标
+            import pyautogui
+            screen_x, screen_y = pyautogui.position()
+            
+            # 转换为POE坐标
+            poe_x, poe_y = self.task_manager.window_manager.screen_to_poe_coordinates(screen_x, screen_y)
+            
+            if poe_x is not None and poe_y is not None:
+                # 更新输入框
+                self.edit_first_slot_x_var.set(str(int(poe_x)))
+                self.edit_first_slot_y_var.set(str(int(poe_y)))
+                self.update_status(f"已获取背包第一格坐标: POE({int(poe_x)}, {int(poe_y)})")
+            else:
+                messagebox.showerror("错误", "无法获取POE坐标，请确保游戏窗口处于活动状态")
+        except Exception as e:
+            messagebox.showerror("错误", f"获取坐标失败: {str(e)}")

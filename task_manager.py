@@ -630,7 +630,9 @@ class TaskManager:
         default_inventory = InventoryConfig(
             cell_size=self.default_inventory_config['cell_size'],
             width=self.default_inventory_config['width'],
-            height=self.default_inventory_config['height']
+            height=self.default_inventory_config['height'],
+            first_slot_x=0,
+            first_slot_y=0
         )
         
         # 创建任务对象
@@ -771,7 +773,7 @@ class TaskManager:
 
             
             # 验证任务坐标配置
-            problematic_steps = self.validate_task_coordinates(execution_steps)
+            problematic_steps = self.validate_task_coordinates(execution_steps, task)
             if problematic_steps:
                 self.log_error("⚠ 坐标验证失败，任务停止执行")
                 self.log_error("发现的问题:")
@@ -892,7 +894,9 @@ class TaskManager:
                     inventory_config = {
                         'cell_size': task.inventory_config.cell_size,
                         'width': task.inventory_config.width,
-                        'height': task.inventory_config.height
+                        'height': task.inventory_config.height,
+                        'first_slot_x': getattr(task.inventory_config, 'first_slot_x', 0),
+                        'first_slot_y': getattr(task.inventory_config, 'first_slot_y', 0)
                     }
                 
                 tasks_data['tasks'][str(task_id)] = {
@@ -954,7 +958,9 @@ class TaskManager:
                     inventory_config = InventoryConfig(
                         cell_size=config_data.get('cell_size', 30),
                         width=config_data.get('width', 12),
-                        height=config_data.get('height', 5)
+                        height=config_data.get('height', 5),
+                        first_slot_x=config_data.get('first_slot_x', 0),
+                        first_slot_y=config_data.get('first_slot_y', 0)
                     )
                 else:
                     # 为旧任务创建默认背包配置
@@ -962,7 +968,9 @@ class TaskManager:
                     inventory_config = InventoryConfig(
                         cell_size=self.default_inventory_config['cell_size'],
                         width=self.default_inventory_config['width'],
-                        height=self.default_inventory_config['height']
+                        height=self.default_inventory_config['height'],
+                        first_slot_x=0,
+                        first_slot_y=0
                     )
                 
                 # 创建ReforgeTask对象
@@ -1006,7 +1014,7 @@ class TaskManager:
             
         return True
     
-    def validate_task_coordinates(self, execution_steps):
+    def validate_task_coordinates(self, execution_steps, task=None):
         """验证任务中的坐标配置，检查是否有会导致鼠标移动到(0,0)的配置"""
         problematic_steps = []
         
@@ -1053,19 +1061,20 @@ class TaskManager:
                             problematic_steps.append(f"物品移动步骤：物品'{item_name}'坐标({poe_x}, {poe_y})转换后为(0,0) - 坐标可能已失效，请重新设置")
             
             elif step_type == "backpack_position":
-                # 背包位置检查背包第一格配置
-                if "背包第一格" not in self.item_coordinates:
-                    problematic_steps.append("背包位置步骤：未配置'背包第一格'位置 - 请在物品坐标设置中添加'背包第一格'")
+                # 背包位置检查任务配置中的背包第一格坐标
+                if task is None:
+                    problematic_steps.append("背包位置步骤：无法获取任务信息 - 请重新启动任务")
+                    continue
+                    
+                if not hasattr(task, 'inventory_config') or not task.inventory_config:
+                    problematic_steps.append("背包位置步骤：任务未配置背包设置 - 请在任务编辑中配置背包参数")
                     continue
                 
-                first_slot_coord = self.item_coordinates["背包第一格"]
-                if hasattr(first_slot_coord, 'x'):
-                    first_poe_x, first_poe_y = first_slot_coord.x, first_slot_coord.y
-                else:
-                    first_poe_x, first_poe_y = first_slot_coord
+                first_slot_x = getattr(task.inventory_config, 'first_slot_x', 0)
+                first_slot_y = getattr(task.inventory_config, 'first_slot_y', 0)
                     
-                if first_poe_x == 0 and first_poe_y == 0:
-                    problematic_steps.append("背包位置步骤：'背包第一格'POE坐标为(0,0) - 请重新设置背包第一格的正确位置")
+                if first_slot_x == 0 and first_slot_y == 0:
+                    problematic_steps.append("背包位置步骤：背包第一格坐标为(0,0) - 请在任务编辑中设置背包第一格的正确位置")
             
             elif step_type == "move_cell":
                 # 移动单元格检查参数
@@ -1451,33 +1460,38 @@ class TaskManager:
                 self.current_cell_row = new_row
                 self.current_cell_col = new_col
                 
-                # 获取背包第一格位置作为基准点
-                if "背包第一格" not in self.item_coordinates:
-                    self.log_warning("   ⚠ 未找到背包第一格位置配置，使用当前鼠标位置作为基准")
-                    # 如果没有配置背包第一格，使用相对移动
+                # 获取背包第一格位置作为基准点（从任务配置中获取）
+                if hasattr(self, '_current_task') and self._current_task and hasattr(self._current_task, 'inventory_config') and self._current_task.inventory_config:
+                    first_slot_x = getattr(self._current_task.inventory_config, 'first_slot_x', 0)
+                    first_slot_y = getattr(self._current_task.inventory_config, 'first_slot_y', 0)
+                    
+                    if first_slot_x == 0 and first_slot_y == 0:
+                        self.log_warning("   ⚠ 背包第一格坐标未设置，使用当前鼠标位置作为基准")
+                        # 使用相对移动
+                        current_x, current_y = pyautogui.position()
+                        move_x = cols * cell_size
+                        move_y = rows * cell_size
+                        target_x = current_x + move_x
+                        target_y = current_y + move_y
+                    else:
+                        # 使用背包第一格作为基准点计算绝对位置
+                        target_poe_x = first_slot_x + new_col * cell_size
+                        target_poe_y = first_slot_y + new_row * cell_size
+                        
+                        # 转换为屏幕坐标
+                        target_x, target_y = self.window_manager.poe_to_screen_coordinates(target_poe_x, target_poe_y)
+                        
+                        if target_x is None or target_y is None:
+                            self.log_error(f"   ✗ 无法转换坐标")
+                            return False
+                else:
+                    self.log_warning("   ⚠ 任务未配置背包设置，使用相对移动")
+                    # 使用相对移动
                     current_x, current_y = pyautogui.position()
                     move_x = cols * cell_size
                     move_y = rows * cell_size
                     target_x = current_x + move_x
                     target_y = current_y + move_y
-                else:
-                    # 使用背包第一格作为基准点计算绝对位置
-                    first_slot_coord = self.item_coordinates["背包第一格"]
-                    if hasattr(first_slot_coord, 'x'):
-                        first_poe_x, first_poe_y = first_slot_coord.x, first_slot_coord.y
-                    else:
-                        first_poe_x, first_poe_y = first_slot_coord
-                    
-                    # 计算目标POE坐标
-                    target_poe_x = first_poe_x + new_col * cell_size
-                    target_poe_y = first_poe_y + new_row * cell_size
-                    
-                    # 转换为屏幕坐标
-                    target_x, target_y = self.window_manager.poe_to_screen_coordinates(target_poe_x, target_poe_y)
-                    
-                    if target_x is None or target_y is None:
-                        self.log_error(f"   ✗ 无法转换坐标")
-                        return False
                 
                 # 移动鼠标到目标位置
                 pyautogui.moveTo(target_x, target_y)
@@ -1494,29 +1508,21 @@ class TaskManager:
     def calculate_backpack_position(self, grid_position):
         """计算背包位置的屏幕坐标（通过POE坐标转换）"""
         try:
-            # 获取背包第一格的位置（POE相对坐标）
-            if "背包第一格" not in self.item_coordinates:
-                self.log_warning("   ⚠ 未找到背包第一格位置配置，请在位置设置中配置")
+            # 获取背包配置和第一格位置（从任务配置中获取）
+            if not hasattr(self, '_current_task') or not self._current_task or not hasattr(self._current_task, 'inventory_config') or not self._current_task.inventory_config:
+                self.log_warning("   ⚠ 任务未配置背包设置")
                 return None
             
-            first_slot_coord = self.item_coordinates["背包第一格"]
-            # 处理不同的坐标格式
-            if hasattr(first_slot_coord, 'x'):
-                # ItemCoordinate对象格式
-                first_poe_x, first_poe_y = first_slot_coord.x, first_slot_coord.y
-            else:
-                # 元组格式（POE相对坐标）
-                first_poe_x, first_poe_y = first_slot_coord
+            inventory_config = self._current_task.inventory_config
+            cell_size = inventory_config.cell_size
+            bag_width = inventory_config.width
+            bag_height = inventory_config.height
+            first_poe_x = getattr(inventory_config, 'first_slot_x', 0)
+            first_poe_y = getattr(inventory_config, 'first_slot_y', 0)
             
-            # 获取背包配置（优先使用任务配置，否则使用默认配置）
-            if hasattr(self, '_current_task') and self._current_task and hasattr(self._current_task, 'inventory_config') and self._current_task.inventory_config:
-                cell_size = self._current_task.inventory_config.cell_size
-                bag_width = self._current_task.inventory_config.width
-                bag_height = self._current_task.inventory_config.height
-            else:
-                cell_size = self.default_inventory_config.get('cell_size', 30)
-                bag_width = self.default_inventory_config.get('width', 12)
-                bag_height = self.default_inventory_config.get('height', 5)
+            if first_poe_x == 0 and first_poe_y == 0:
+                self.log_warning("   ⚠ 背包第一格坐标未设置，请在任务编辑中配置")
+                return None
             
             # 将格子位置转换为行列坐标（先列后行的索引方式）
             col = (grid_position - 1) // bag_height

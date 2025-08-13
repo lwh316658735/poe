@@ -587,7 +587,7 @@ class TaskEditor:
         
         # 任务统计区域
         stats_frame = ttk.LabelFrame(tools_frame, text="📊 任务统计", padding="8")
-        stats_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E))
+        stats_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(10, 0))
         stats_frame.columnconfigure(0, weight=1)
         stats_frame.columnconfigure(1, weight=1)
         
@@ -1563,7 +1563,7 @@ class TaskEditor:
         is_edit_mode = current_params is not None
         title = "编辑背包位置" if is_edit_mode else "背包位置设置"
         dialog = tk.Toplevel(self.edit_window)
-        size = "520x700"
+        size = "400x250"
         dialog.title(title)
         dialog.geometry(size)
         dialog.transient(self.edit_window)
@@ -1572,8 +1572,8 @@ class TaskEditor:
         
         # 居中显示
         dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 260
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 300
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 125
         dialog.geometry(f"{size}+{x}+{y}")
         
         # 主框架
@@ -1581,219 +1581,38 @@ class TaskEditor:
         main_frame.pack(fill=tk.BOTH, expand=True)
         main_frame.grid_columnconfigure(1, weight=1)
         
-        # 配置主框架的行权重，让预览区域可以扩展
-        for i in range(6):  # 有6行内容
-            if i == 4:  # 预览区域所在的行
-                main_frame.grid_rowconfigure(i, weight=1)
-            else:
-                main_frame.grid_rowconfigure(i, weight=0)
-        
         # 标题
         title_label = ttk.Label(main_frame, text="背包位置设置", font=("Microsoft YaHei", 16, "bold"))
         title_label.grid(row=0, column=0, columnspan=2, pady=(0, 20))
         
         # 获取当前参数
-        current_item_size = "1x1"
-        current_loop_restart = False
+        current_grid_position = 1
         if current_params:
-            current_item_size = current_params.get('item_size', '1x1')
-            current_loop_restart = current_params.get('loop_restart', False)
+            current_grid_position = current_params.get('grid_position', current_params.get('position', 1))
         
-        # 物品大小设置
-        ttk.Label(main_frame, text="物品大小:", font=("Microsoft YaHei", 11)).grid(
+        # 背包位置设置
+        ttk.Label(main_frame, text="背包位置:", font=("Microsoft YaHei", 11)).grid(
             row=1, column=0, sticky=tk.W, pady=(0, 8))
         
-        item_size_var = tk.StringVar(value=current_item_size)
-        size_entry = ttk.Entry(main_frame, textvariable=item_size_var, 
+        grid_position_var = tk.IntVar(value=current_grid_position)
+        position_entry = ttk.Entry(main_frame, textvariable=grid_position_var, 
                               width=20, font=("Arial", 11))
-        size_entry.grid(row=1, column=1, sticky=(tk.W, tk.E), padx=(10, 0), pady=(0, 8))
+        position_entry.grid(row=1, column=1, sticky=(tk.W, tk.E), padx=(10, 0), pady=(0, 8))
         
-        # 物品大小说明
-        size_info = ttk.Label(main_frame, text="(格式: 宽x高，如2x3表示宽2格高3格)", 
+        # 位置说明
+        position_info = ttk.Label(main_frame, text="(输入背包格子编号，从1开始)", 
                              font=("Microsoft YaHei", 9), foreground="#666666")
-        size_info.grid(row=2, column=0, columnspan=2, pady=(0, 15))
+        position_info.grid(row=2, column=0, columnspan=2, pady=(0, 15))
         
-        # 循环重新开始选项
-        loop_restart_var = tk.BooleanVar(value=current_loop_restart)
-        loop_restart_checkbox = ttk.Checkbutton(
-            main_frame, 
-            text="循环次数超过可移动次数时从头继续开始", 
-            variable=loop_restart_var
-        )
-        loop_restart_checkbox.grid(row=3, column=0, columnspan=2, sticky=tk.W, pady=(0, 20))
-        
-        # 预览区域
-        preview_frame = ttk.LabelFrame(main_frame, text="预览信息", padding="15")
-        preview_frame.grid(row=4, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(10, 20))
-        preview_frame.grid_columnconfigure(0, weight=1)
-        preview_frame.grid_rowconfigure(0, weight=1)
-        
-        preview_text = tk.Text(preview_frame, width=55, font=("Consolas", 9), 
-                              state=tk.DISABLED, wrap=tk.WORD, bg="#f8f8f8")
-        preview_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
-        
-        def calculate_possible_moves(start_pos, item_width, item_height, bag_width, bag_height):
-            """计算从起始位置开始可以移动多少次，并返回所有可用位置
-            
-            背包索引规则：先列后行
-            位置编号 = 列索引 * bag_height + 行索引 + 1
-            物品不能重叠，需要考虑已占用空间
-            """
-            moves = 0
-            positions = []
-            occupied = set()  # 记录已占用的格子
-            
-            # 按列遍历（先列后行）
-            for col in range(bag_width):
-                # 检查这一列是否能容纳物品的宽度
-                if col + item_width > bag_width:
-                    break
-                
-                # 在这一列中遍历所有可能的行位置
-                for row in range(bag_height):
-                    # 检查这一行是否能容纳物品的高度
-                    if row + item_height > bag_height:
-                        break
-                    
-                    # 计算当前位置的格子编号（先列后行）
-                    pos = col * bag_height + row + 1
-                    
-                    # 只处理大于等于起始位置的格子
-                    if pos < start_pos:
-                        continue
-                    
-                    # 检查这个位置是否可以放置物品（不与已占用区域重叠）
-                    can_place = True
-                    occupied_positions = []
-                    
-                    # 计算物品会占用的所有格子
-                    for h in range(item_height):
-                        for w in range(item_width):
-                            occupied_row = row + h
-                            occupied_col = col + w
-                            occupied_pos = occupied_col * bag_height + occupied_row + 1
-                            occupied_positions.append(occupied_pos)
-                            
-                            # 检查是否与已占用位置重叠
-                            if occupied_pos in occupied:
-                                can_place = False
-                                break
-                        if not can_place:
-                            break
-                    
-                    if can_place:
-                        # 可以放置，记录位置并标记占用的格子
-                        moves += 1
-                        positions.append(pos)
-                        occupied.update(occupied_positions)
-            
-            return moves, positions
-        
-        def get_last_valid_position(start_pos, item_width, item_height, bag_width, bag_height):
-            """获取最后一个有效位置"""
-            last_pos = start_pos
-            current_pos = start_pos
-            
-            while current_pos <= bag_width * bag_height:
-                row = (current_pos - 1) // bag_width
-                col = (current_pos - 1) % bag_width
-                
-                if col + item_width <= bag_width and row + item_height <= bag_height:
-                    last_pos = current_pos
-                    # 寻找下一个可能的位置
-                    next_pos = None
-                    for pos in range(current_pos + 1, bag_width * bag_height + 1):
-                        next_row = (pos - 1) // bag_width
-                        next_col = (pos - 1) % bag_width
-                        if next_col + item_width <= bag_width and next_row + item_height <= bag_height:
-                            next_pos = pos
-                            break
-                    
-                    if next_pos is None:
-                        break
-                    current_pos = next_pos
-                else:
-                    current_pos += 1
-            
-            return last_pos
-        
-        def update_preview():
-            try:
-                grid_pos = 1  # 固定起始位置为1
-                item_size = item_size_var.get()
-                
-                # 解析物品大小
-                width, height = map(int, item_size.split('x'))
-                occupied_slots = width * height
-                
-                # 获取背包配置
-                if hasattr(self, 'current_edit_task') and self.current_edit_task and hasattr(self.current_edit_task, 'inventory_config') and self.current_edit_task.inventory_config:
-                    # 从当前编辑的任务中获取背包配置
-                    bag_width = self.current_edit_task.inventory_config.width
-                    bag_height = self.current_edit_task.inventory_config.height
-                else:
-                    # 使用默认配置（创建新任务时）
-                    bag_width = self.task_manager.default_inventory_config.get('width', 12)
-                    bag_height = self.task_manager.default_inventory_config.get('height', 5)
-                
-                # 计算可移动次数和所有可用位置
-                possible_moves, valid_positions = calculate_possible_moves(grid_pos, width, height, bag_width, bag_height)
-                last_position = valid_positions[-1] if valid_positions else grid_pos
-                
-                # 格式化位置序列和状态信息
-                if possible_moves == 0:
-                    position_sequence = "⚠️ 无法放置！"
-                    status_warning = "\n⚠️ 警告: 无法在此位置放置该大小的物品！"
-                else:
-                    # 完整显示所有位置，不进行省略
-                    position_sequence = " → ".join(map(str, valid_positions))
-                    status_warning = ""
-                
-                preview_content = f"""背包位置信息：
 
-起始格子: 第 {grid_pos} 格
-结束格子: 第 {last_position} 格
-物品大小: {item_size} ({width}格宽 × {height}格高)
-占用格子数: {occupied_slots} 格
-可移动次数: {possible_moves} 次{status_warning}
-
-位置序列: {position_sequence}
-
-背包配置: {bag_width}格宽 × {bag_height}格高
-总格子数: {bag_width * bag_height} 格
-
-说明:
-- 背包格子从左上角开始编号，从1开始
-- 编号顺序: 从左到右，从上到下
-- 系统会根据物品大小自动计算可用位置
-- 每次执行后自动移动到下一个可用位置
-- 当无法找到下一个位置时停止
-
-注意: 请确保在"其他设置"中配置了正确的背包设置和第一格位置"""
-                
-                preview_text.config(state=tk.NORMAL)
-                preview_text.delete(1.0, tk.END)
-                preview_text.insert(1.0, preview_content)
-                preview_text.config(state=tk.DISABLED)
-            except:
-                pass
-        
-        # 绑定预览更新
-        item_size_var.trace('w', lambda *args: update_preview())
-        
-        # 初始更新预览
-        update_preview()
         
         result = [None]
         
         def confirm():
             try:
-                grid_pos = 1  # 固定起始位置为1
-                item_size = item_size_var.get()
+                grid_pos = grid_position_var.get()
                 
-                width, height = map(int, item_size.split('x'))
-                
-                # 检查可移动次数
+                # 检查位置是否有效
                 if hasattr(self, 'current_edit_task') and self.current_edit_task and hasattr(self.current_edit_task, 'inventory_config') and self.current_edit_task.inventory_config:
                     # 从当前编辑的任务中获取背包配置
                     bag_width = self.current_edit_task.inventory_config.width
@@ -1802,22 +1621,18 @@ class TaskEditor:
                     # 使用默认配置（创建新任务时）
                     bag_width = self.task_manager.default_inventory_config.get('width', 12)
                     bag_height = self.task_manager.default_inventory_config.get('height', 5)
-                possible_moves, _ = calculate_possible_moves(grid_pos, width, height, bag_width, bag_height)
                 
-                if possible_moves == 0:
-                    messagebox.showerror("错误", f"无法放置{item_size}大小的物品！\n\n可能原因：\n- 物品大小超出背包边界\n- 背包配置不正确\n\n请检查背包设置或选择合适的物品大小。")
+                if grid_pos < 1 or grid_pos > bag_width * bag_height:
+                    messagebox.showerror("错误", f"位置超出背包范围！\n\n有效范围: 1 到 {bag_width * bag_height}")
                     return
-                
-                loop_restart = loop_restart_var.get()
                 
                 if is_edit_mode:
                     result[0] = {
                         'params': {
                             'grid_position': grid_pos,
-                            'item_size': item_size,
-                            'loop_restart': loop_restart
+                            'position': grid_pos
                         },
-                        'description': f'移动到背包位置 ({item_size})'
+                        'description': f'移动到背包位置: 第{grid_pos}格'
                     }
                 else:
                     result[0] = {
@@ -1825,10 +1640,9 @@ class TaskEditor:
                         'type': 'backpack_position',
                         'params': {
                             'grid_position': grid_pos,
-                            'item_size': item_size,
-                            'loop_restart': loop_restart
+                            'position': grid_pos
                         },
-                        'description': f'移动到背包位置 ({item_size})'
+                        'description': f'移动到背包位置: 第{grid_pos}格'
                     }
                 dialog.destroy()
                 
@@ -1837,7 +1651,7 @@ class TaskEditor:
         
         # 按钮框架
         button_frame = ttk.Frame(main_frame)
-        button_frame.grid(row=5, column=0, columnspan=2, pady=(20, 0))
+        button_frame.grid(row=3, column=0, columnspan=2, pady=(20, 0))
         
         confirm_btn = ttk.Button(button_frame, text="确定", command=confirm, width=12)
         cancel_btn = ttk.Button(button_frame, text="取消", command=dialog.destroy, width=12)
@@ -1850,8 +1664,8 @@ class TaskEditor:
         dialog.bind('<Escape>', lambda e: dialog.destroy())
         
         # 设置焦点
-        size_entry.focus()
-        size_entry.select_range(0, tk.END)
+        position_entry.focus()
+        position_entry.select_range(0, tk.END)
         
         dialog.wait_window()
         return result[0]
@@ -2461,9 +2275,8 @@ class TaskEditor:
                     include_count = len(include_affixes) if isinstance(include_affixes, list) else 0
                     params_str = f"包含:{include_count} 排除:{exclude_count}"
             elif step_type == 'backpack_position':
-                grid_position = params.get('grid_position', 1)
-                item_size = params.get('item_size', '1x1')
-                params_str = f"第{grid_position}格, {item_size}"
+                grid_position = params.get('grid_position', params.get('position', 1))
+                params_str = f"第{grid_position}格"
             else:
                 params_str = ""
             
@@ -2697,9 +2510,8 @@ class TaskEditor:
             
             self.refresh_execution_list()
             
-            grid_pos = result['params']['grid_position']
-            item_size = result['params']['item_size']
-            self.update_status(f"已修改背包位置为第{grid_pos}格, {item_size}")
+            grid_pos = result['params'].get('grid_position', result['params'].get('position', 1))
+            self.update_status(f"已修改背包位置为第{grid_pos}格")
             return True
         
         return False
@@ -3716,6 +3528,8 @@ class TaskEditor:
         # 计算背包位置编号
         position = col * params['height'] + row + 1
         
+        # 不再需要物品大小设置
+        
         # 计算实际的POE坐标
         poe_coords = self.calculate_bag_position_coordinates(position, row, col)
         
@@ -3810,7 +3624,6 @@ class TaskEditor:
                 return f"包含:{include_count} 排除:{exclude_count}"
         elif step_type == 'backpack_position':
             position = params.get('position', params.get('grid_position', 1))
-            item_size = params.get('item_size', '1x1')
             row = params.get('row')
             col = params.get('col')
             poe_x = params.get('poe_x')
@@ -3822,7 +3635,7 @@ class TaskEditor:
                     coord_info += f" POE({poe_x},{poe_y})"
                 return f"第{position}格 {coord_info}"
             else:
-                return f"第{position}格, {item_size}"
+                return f"第{position}格"
         elif step_type == 'item_detection':
             return "检测物品存在"
         else:

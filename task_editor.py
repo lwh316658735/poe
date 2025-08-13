@@ -77,7 +77,7 @@ class TaskEditor:
         """打开任务创建窗口"""
         # 创建美化的任务创建对话框
         dialog = tk.Toplevel(self.parent)
-        size = "550x780"
+        size = "550x820"
         dialog.title("创建洗练任务")
         dialog.geometry(size)
         dialog.transient(self.parent)
@@ -87,7 +87,7 @@ class TaskEditor:
         # 居中显示
         dialog.update_idletasks()
         x = (dialog.winfo_screenwidth() // 2) - (480 // 2)
-        y = (dialog.winfo_screenheight() // 2) - (420 // 2)
+        y = (dialog.winfo_screenheight() // 2) - (420)
         dialog.geometry(f"{size}+{x}+{y}")
         
         # 主框架 - 美化设计
@@ -116,10 +116,25 @@ class TaskEditor:
         
         # 任务描述
         ttk.Label(basic_frame, text="任务描述:", font=("Microsoft YaHei", 10)).grid(
-            row=1, column=0, sticky=tk.W, padx=(0, 15), pady=(0, 10))
-        task_description_var = tk.StringVar()
-        task_description_entry = ttk.Entry(basic_frame, textvariable=task_description_var, width=25, font=("Arial", 10))
-        task_description_entry.grid(row=1, column=1, sticky=(tk.W, tk.E), pady=(0, 10))
+            row=1, column=0, sticky=tk.NW, padx=(0, 15), pady=(0, 10))
+        
+        # 描述输入框容器
+        desc_container = ttk.Frame(basic_frame)
+        desc_container.grid(row=1, column=1, sticky=(tk.W, tk.E), pady=(0, 10))
+        desc_container.grid_columnconfigure(0, weight=1)
+        desc_container.grid_rowconfigure(0, weight=1)
+        
+        # 多行文本输入框
+        task_description_text = tk.Text(desc_container, height=3, width=40, 
+                                       font=("Microsoft YaHei", 9), wrap=tk.WORD,
+                                       relief='solid', borderwidth=1)
+        task_description_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(0, 5))
+        
+        # 滚动条
+        desc_scrollbar = ttk.Scrollbar(desc_container, orient=tk.VERTICAL, 
+                                      command=task_description_text.yview)
+        desc_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        task_description_text.configure(yscrollcommand=desc_scrollbar.set)
         
         # 分辨率
         ttk.Label(basic_frame, text="分辨率:", font=("Microsoft YaHei", 10)).grid(
@@ -284,8 +299,10 @@ class TaskEditor:
             if not resolution:
                 resolution = "未知"
             
+            # 获取任务描述（从Text组件获取）
+            task_description = task_description_text.get(1.0, tk.END).strip()
+            
             # 创建任务
-            task_description = task_description_var.get().strip()
             task_id = self.task_manager.add_reforge_task(task_name, loop_count, interval, [], task_description)
             
             # 更新任务的背包配置和分辨率
@@ -363,12 +380,15 @@ class TaskEditor:
         # 配置网格权重
         self.edit_window.columnconfigure(0, weight=1)
         self.edit_window.rowconfigure(0, weight=1)
-        main_frame.columnconfigure(1, weight=1)
-        main_frame.rowconfigure(1, weight=1)
+        main_frame.columnconfigure(0, weight=0)  # 左侧固定宽度
+        main_frame.columnconfigure(1, weight=1)  # 右侧可扩展
+        main_frame.rowconfigure(0, weight=0)     # 顶部任务信息固定高度
+        main_frame.rowconfigure(1, weight=1)     # 底部执行列表可扩展
         
         # 左侧功能选择区域
-        function_frame = ttk.LabelFrame(main_frame, text="功能选择", padding="10")
+        function_frame = ttk.LabelFrame(main_frame, text="🛠️ 功能选择", padding="10")
         function_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(0, 10), rowspan=2)
+        function_frame.configure(width=200)  # 设置固定宽度
         
         # 功能按钮
         ttk.Button(function_frame, text="延迟", command=lambda: self.add_function("delay")).grid(row=0, column=0, pady=2, sticky=(tk.W, tk.E))
@@ -383,9 +403,24 @@ class TaskEditor:
         
         function_frame.columnconfigure(0, weight=1)
         
-        # 右上：任务信息
-        info_frame = ttk.LabelFrame(main_frame, text="任务信息", padding="10")
-        info_frame.grid(row=0, column=1, sticky=(tk.W, tk.E), pady=(0, 10))
+        # 右侧区域重新布局 - 分为上中下三部分
+        right_frame = ttk.Frame(main_frame)
+        right_frame.grid(row=0, column=1, rowspan=2, sticky=(tk.W, tk.E, tk.N, tk.S))
+        right_frame.columnconfigure(0, weight=1)
+        right_frame.columnconfigure(1, weight=1)
+        right_frame.rowconfigure(0, weight=0)  # 顶部配置区域
+        right_frame.rowconfigure(1, weight=1)  # 中部执行列表
+        right_frame.rowconfigure(2, weight=0)  # 底部统计和工具区域
+        
+        # 顶部配置区域
+        config_container = ttk.Frame(right_frame)
+        config_container.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        config_container.columnconfigure(0, weight=1)
+        config_container.columnconfigure(1, weight=1)
+        
+        # 左半部分：基本信息
+        info_frame = ttk.LabelFrame(config_container, text="📋 基本信息", padding="10")
+        info_frame.grid(row=0, column=0, sticky=(tk.W, tk.E), padx=(0, 5))
         
         # 任务名称
         ttk.Label(info_frame, text="任务名称:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
@@ -404,34 +439,81 @@ class TaskEditor:
         self.edit_interval_var = tk.StringVar(value=str(interval_ms))
         ttk.Spinbox(info_frame, from_=1, to=60000, increment=1, textvariable=self.edit_interval_var, width=10).grid(row=0, column=5)
         
-        # 任务描述（第二行）
-        ttk.Label(info_frame, text="任务描述:").grid(row=1, column=0, sticky=tk.W, padx=(0, 5), pady=(5, 0))
-        self.edit_task_description_var = tk.StringVar(value=getattr(self.current_edit_task, 'description', ''))
-        ttk.Entry(info_frame, textvariable=self.edit_task_description_var, width=40).grid(row=1, column=1, columnspan=3, sticky=(tk.W, tk.E), padx=(0, 10), pady=(5, 0))
+        # 任务描述区域（独立的LabelFrame）
+        description_frame = ttk.LabelFrame(info_frame, text="📝 任务描述", padding="10")
+        description_frame.grid(row=1, column=0, columnspan=6, sticky=(tk.W, tk.E), pady=(10, 0))
+        description_frame.grid_columnconfigure(0, weight=1)
+        description_frame.grid_rowconfigure(0, weight=1)
         
-        # 分辨率（第二行右侧）
-        ttk.Label(info_frame, text="分辨率:").grid(row=1, column=4, sticky=tk.W, padx=(0, 5), pady=(5, 0))
+        # 多行文本输入框
+        self.edit_task_description_text = tk.Text(description_frame, height=3, width=60, 
+                                                 font=("Microsoft YaHei", 9), wrap=tk.WORD,
+                                                 relief='solid', borderwidth=1)
+        self.edit_task_description_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), 
+                                            padx=(0, 5), pady=(0, 5))
+        
+        # 滚动条
+        desc_scrollbar = ttk.Scrollbar(description_frame, orient=tk.VERTICAL, 
+                                      command=self.edit_task_description_text.yview)
+        desc_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S), pady=(0, 5))
+        self.edit_task_description_text.configure(yscrollcommand=desc_scrollbar.set)
+        
+        # 设置初始内容
+        current_description = getattr(self.current_edit_task, 'description', '')
+        if current_description:
+            self.edit_task_description_text.insert(1.0, current_description)
+        
+        # 描述说明
+        desc_info = ttk.Label(description_frame, 
+                             text="💡 可输入多行描述，用于记录任务的用途、注意事项等信息", 
+                             font=("Microsoft YaHei", 8), foreground="#666666")
+        desc_info.grid(row=1, column=0, columnspan=2, pady=(5, 0), sticky=tk.W)
+        
+        # 分辨率配置区域（独立的LabelFrame）
+        resolution_frame = ttk.LabelFrame(info_frame, text="📐 分辨率设置", padding="10")
+        resolution_frame.grid(row=2, column=0, columnspan=6, sticky=(tk.W, tk.E), pady=(15, 0))
+        resolution_frame.grid_columnconfigure(1, weight=1)
+        
+        # 分辨率标签和输入框
+        ttk.Label(resolution_frame, text="任务分辨率:", font=("Microsoft YaHei", 9)).grid(
+            row=0, column=0, sticky=tk.W, padx=(0, 10), pady=(0, 5))
+        
         current_resolution = getattr(self.current_edit_task, 'resolution', None) or '未知'
         self.edit_resolution_var = tk.StringVar(value=current_resolution)
         
         # 分辨率输入框和按钮的容器
-        resolution_frame = ttk.Frame(info_frame)
-        resolution_frame.grid(row=1, column=5, padx=(0, 5), pady=(5, 0))
+        resolution_input_frame = ttk.Frame(resolution_frame)
+        resolution_input_frame.grid(row=0, column=1, sticky=(tk.W, tk.E), pady=(0, 5))
+        resolution_input_frame.grid_columnconfigure(0, weight=1)
         
-        ttk.Entry(resolution_frame, textvariable=self.edit_resolution_var, width=12).grid(row=0, column=0, padx=(0, 2))
+        resolution_entry = ttk.Entry(resolution_input_frame, textvariable=self.edit_resolution_var, 
+                                    width=15, font=("Arial", 9))
+        resolution_entry.grid(row=0, column=0, sticky=(tk.W, tk.E), padx=(0, 10))
         
         # 获取当前分辨率按钮
         def get_current_resolution():
             current = self.task_manager.window_manager.get_current_resolution_string()
             self.edit_resolution_var.set(current)
+            self.update_status(f"已获取当前分辨率: {current}")
             
-        ttk.Button(resolution_frame, text="获取", command=get_current_resolution, width=6).grid(row=0, column=1)
+        get_resolution_btn = ttk.Button(resolution_input_frame, text="获取当前分辨率", 
+                                       command=get_current_resolution, width=15)
+        get_resolution_btn.grid(row=0, column=1)
         
-        # 背包配置（第三行）
-        ttk.Label(info_frame, text="背包配置:", font=("Microsoft YaHei", 9, "bold")).grid(row=2, column=0, sticky=tk.W, padx=(0, 5), pady=(10, 0))
+        # 分辨率说明
+        resolution_info = ttk.Label(resolution_frame, 
+                                   text="💡 分辨率不匹配时无法启动任务，请确保与游戏窗口分辨率一致", 
+                                   font=("Microsoft YaHei", 8), foreground="#666666")
+        resolution_info.grid(row=1, column=0, columnspan=2, pady=(8, 0), sticky=tk.W)
         
-        # 每格大小
-        ttk.Label(info_frame, text="每格大小:").grid(row=2, column=1, sticky=tk.W, padx=(10, 5), pady=(10, 0))
+        # 背包配置区域（独立的LabelFrame）
+        inventory_frame = ttk.LabelFrame(info_frame, text="🎒 背包配置", padding="10")
+        inventory_frame.grid(row=3, column=0, columnspan=6, sticky=(tk.W, tk.E), pady=(10, 0))
+        inventory_frame.grid_columnconfigure(1, weight=1)
+        inventory_frame.grid_columnconfigure(3, weight=1)
+        inventory_frame.grid_columnconfigure(5, weight=1)
+        
+        # 获取背包配置数据
         inventory_config = getattr(self.current_edit_task, 'inventory_config', None)
         if inventory_config:
             cell_size = inventory_config.cell_size
@@ -440,22 +522,91 @@ class TaskEditor:
         else:
             cell_size, width, height = 30, 12, 5
         
+        # 每格大小
+        ttk.Label(inventory_frame, text="每格大小(像素):", font=("Microsoft YaHei", 9)).grid(
+            row=0, column=0, sticky=tk.W, padx=(0, 10), pady=(0, 5))
         self.edit_cell_size_var = tk.StringVar(value=str(cell_size))
-        ttk.Spinbox(info_frame, from_=20, to=100, increment=5, textvariable=self.edit_cell_size_var, width=8).grid(row=2, column=2, padx=(0, 10), pady=(10, 0))
+        self.edit_cell_size_var.trace('w', lambda *args: self.update_bag_preview())
+        cell_size_spinbox = ttk.Spinbox(inventory_frame, from_=20, to=100, increment=5, 
+                                       textvariable=self.edit_cell_size_var, width=10, 
+                                       font=("Arial", 9))
+        cell_size_spinbox.grid(row=0, column=1, sticky=tk.W, padx=(0, 20), pady=(0, 5))
         
         # 横向格子数
-        ttk.Label(info_frame, text="横向格子:").grid(row=2, column=3, sticky=tk.W, padx=(0, 5), pady=(10, 0))
+        ttk.Label(inventory_frame, text="横向格子数:", font=("Microsoft YaHei", 9)).grid(
+            row=0, column=2, sticky=tk.W, padx=(0, 10), pady=(0, 5))
         self.edit_bag_width_var = tk.StringVar(value=str(width))
-        ttk.Spinbox(info_frame, from_=1, to=20, increment=1, textvariable=self.edit_bag_width_var, width=8).grid(row=2, column=4, padx=(0, 10), pady=(10, 0))
+        self.edit_bag_width_var.trace('w', lambda *args: self.update_bag_preview())
+        width_spinbox = ttk.Spinbox(inventory_frame, from_=1, to=20, increment=1, 
+                                   textvariable=self.edit_bag_width_var, width=10, 
+                                   font=("Arial", 9))
+        width_spinbox.grid(row=0, column=3, sticky=tk.W, padx=(0, 20), pady=(0, 5))
         
         # 竖向格子数
-        ttk.Label(info_frame, text="竖向格子:").grid(row=2, column=5, sticky=tk.W, padx=(0, 5), pady=(10, 0))
+        ttk.Label(inventory_frame, text="竖向格子数:", font=("Microsoft YaHei", 9)).grid(
+            row=0, column=4, sticky=tk.W, padx=(0, 10), pady=(0, 5))
         self.edit_bag_height_var = tk.StringVar(value=str(height))
-        ttk.Spinbox(info_frame, from_=1, to=20, increment=1, textvariable=self.edit_bag_height_var, width=8).grid(row=2, column=6, padx=(0, 5), pady=(10, 0))
+        self.edit_bag_height_var.trace('w', lambda *args: self.update_bag_preview())
+        height_spinbox = ttk.Spinbox(inventory_frame, from_=1, to=20, increment=1, 
+                                    textvariable=self.edit_bag_height_var, width=10, 
+                                    font=("Arial", 9))
+        height_spinbox.grid(row=0, column=5, sticky=tk.W, pady=(0, 5))
         
-        # 右下：执行列表
-        exec_frame = ttk.LabelFrame(main_frame, text="执行列表", padding="10")
-        exec_frame.grid(row=1, column=1, sticky=(tk.W, tk.E, tk.N, tk.S))
+        # 背包配置说明
+        config_info = ttk.Label(inventory_frame, 
+                               text="💡 背包配置影响背包位置步骤的计算，请根据游戏中的实际背包设置进行配置", 
+                               font=("Microsoft YaHei", 8), foreground="#666666")
+        config_info.grid(row=1, column=0, columnspan=6, pady=(8, 0), sticky=tk.W)
+        
+        # 右半部分：快捷工具和预览
+        tools_frame = ttk.LabelFrame(config_container, text="🔧 快捷工具", padding="10")
+        tools_frame.grid(row=0, column=1, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(5, 0))
+        tools_frame.columnconfigure(0, weight=1)
+        tools_frame.columnconfigure(1, weight=1)
+        
+
+        
+        # 背包预览区域
+        preview_frame = ttk.LabelFrame(tools_frame, text="🎒 背包预览", padding="8")
+        preview_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        preview_frame.columnconfigure(0, weight=1)
+        
+        # 背包预览画布
+        self.bag_preview_canvas = tk.Canvas(preview_frame, width=240, height=100, 
+                                           bg='white', relief='solid', borderwidth=1)
+        self.bag_preview_canvas.grid(row=0, column=0, pady=(0, 5))
+        
+        # 预览说明
+        preview_info = ttk.Label(preview_frame, 
+                               text="💡 显示当前背包配置的网格预览，点击格子可快速添加背包位置步骤", 
+                               font=("Microsoft YaHei", 8), foreground="#666666")
+        preview_info.grid(row=1, column=0, sticky=tk.W)
+        
+        # 绑定画布点击事件
+        self.bag_preview_canvas.bind('<Button-1>', self.on_bag_preview_click)
+        
+        # 任务统计区域
+        stats_frame = ttk.LabelFrame(tools_frame, text="📊 任务统计", padding="8")
+        stats_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E))
+        stats_frame.columnconfigure(0, weight=1)
+        stats_frame.columnconfigure(1, weight=1)
+        
+        # 统计标签
+        self.stats_steps_label = ttk.Label(stats_frame, text="总步骤: 0", font=("Microsoft YaHei", 9))
+        self.stats_steps_label.grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
+        
+        self.stats_delays_label = ttk.Label(stats_frame, text="延迟步骤: 0", font=("Microsoft YaHei", 9))
+        self.stats_delays_label.grid(row=0, column=1, sticky=tk.W)
+        
+        self.stats_clicks_label = ttk.Label(stats_frame, text="点击步骤: 0", font=("Microsoft YaHei", 9))
+        self.stats_clicks_label.grid(row=1, column=0, sticky=tk.W, padx=(0, 10))
+        
+        self.stats_loops_label = ttk.Label(stats_frame, text="循环步骤: 0", font=("Microsoft YaHei", 9))
+        self.stats_loops_label.grid(row=1, column=1, sticky=tk.W)
+        
+        # 中部：执行列表
+        exec_frame = ttk.LabelFrame(right_frame, text="📋 执行列表", padding="10")
+        exec_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
         exec_frame.columnconfigure(0, weight=1)
         exec_frame.rowconfigure(0, weight=1)
         
@@ -494,15 +645,30 @@ class TaskEditor:
         exec_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
         self.exec_tree.configure(yscrollcommand=exec_scrollbar.set)
         
-        # 底部按钮区域
+        # 底部：操作工具区域
+        bottom_tools_frame = ttk.LabelFrame(right_frame, text="🛠️ 批量操作", padding="10")
+        bottom_tools_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        bottom_tools_frame.columnconfigure(0, weight=1)
+        bottom_tools_frame.columnconfigure(1, weight=1)
+        
+        # 左侧批量操作按钮
+        batch_frame = ttk.Frame(bottom_tools_frame)
+        batch_frame.grid(row=0, column=0, sticky=(tk.W, tk.E), padx=(0, 10))
+        
+        ttk.Button(batch_frame, text="清空列表", command=self.clear_function_list, width=12).grid(row=0, column=0, padx=2)
+        ttk.Button(batch_frame, text="批量修改延迟", command=self.batch_edit_delays, width=12).grid(row=0, column=1, padx=2)
+        ttk.Button(batch_frame, text="批量添加延迟", command=self.batch_add_delays, width=12).grid(row=0, column=2, padx=2)
+        
+        # 右侧保存和关闭按钮
+        action_frame = ttk.Frame(bottom_tools_frame)
+        action_frame.grid(row=0, column=1, sticky=(tk.E))
+        
+        ttk.Button(action_frame, text="💾 保存任务", command=self.save_current_task, width=12).grid(row=0, column=0, padx=5)
+        ttk.Button(action_frame, text="❌ 关闭", command=self.edit_window.destroy, width=12).grid(row=0, column=1, padx=5)
+        
+        # 最底部按钮区域（保持原有的全局按钮）
         button_frame = ttk.Frame(main_frame)
         button_frame.grid(row=2, column=0, columnspan=2, pady=(10, 0))
-        
-        ttk.Button(button_frame, text="清空列表", command=self.clear_function_list).grid(row=0, column=0, padx=5)
-        ttk.Button(button_frame, text="批量修改延迟", command=self.batch_edit_delays).grid(row=0, column=1, padx=5)
-        ttk.Button(button_frame, text="批量添加延迟", command=self.batch_add_delays).grid(row=0, column=2, padx=5)
-        ttk.Button(button_frame, text="保存任务", command=self.save_current_task).grid(row=0, column=3, padx=20)
-        ttk.Button(button_frame, text="关闭", command=self.edit_window.destroy).grid(row=0, column=4, padx=5)
         
         # 初始化执行步骤列表
         self.execution_steps = self.current_edit_task.execution_steps.copy() if self.current_edit_task.execution_steps else []
@@ -510,6 +676,12 @@ class TaskEditor:
         
         # 加载现有的执行步骤
         self.refresh_execution_list()
+        
+        # 初始化背包预览
+        self.update_bag_preview()
+        
+        # 更新统计信息
+        self.update_task_statistics()
     
     def add_function(self, function_type):
         """添加功能到执行列表"""
@@ -2304,12 +2476,38 @@ class TaskEditor:
             # 截断描述文本以防止换行
             description = self.truncate_text(description, 40)
             
+            # 为不同类型的步骤添加图标
+            if step_type == 'delay':
+                display_type = '⏱️ ' + step_type
+            elif step_type in ['click', 'mouse_move']:
+                display_type = '🖱️ ' + step_type
+            elif step_type == 'keyboard':
+                display_type = '⌨️ ' + step_type
+            elif step_type in ['loop_start', 'loop_end']:
+                display_type = '🔄 ' + step_type
+            elif step_type == 'reforge_item':
+                display_type = '⚒️ ' + step_type
+            elif step_type == 'backpack_position':
+                display_type = '🎒 ' + step_type
+            elif step_type == 'item_detection':
+                display_type = '🔍 ' + step_type
+            else:
+                display_type = step_type
+            
             self.exec_tree.insert('', 'end', values=(
                 step_num,
-                step_type,
+                display_type,
                 params_str,
                 description
             ))
+        
+        # 更新统计信息
+        if hasattr(self, 'update_task_statistics'):
+            self.update_task_statistics()
+        
+        # 更新背包预览
+        if hasattr(self, 'update_bag_preview'):
+            self.update_bag_preview()
     
     def edit_execution_step(self, event):
         """编辑执行步骤"""
@@ -2848,9 +3046,12 @@ class TaskEditor:
         if not resolution:
             resolution = "未知"
         
+        # 获取任务描述（从Text组件获取）
+        task_description = self.edit_task_description_text.get(1.0, tk.END).strip()
+        
         # 更新任务数据
         self.current_edit_task.name = task_name
-        self.current_edit_task.description = self.edit_task_description_var.get().strip()
+        self.current_edit_task.description = task_description
         self.current_edit_task.loop_count = loop_count
         self.current_edit_task.interval = interval
         self.current_edit_task.execution_steps = self.execution_steps.copy()
@@ -3423,3 +3624,193 @@ class TaskEditor:
         
         dialog.wait_window()
         return result[0]
+    
+
+    
+    def update_bag_preview(self):
+        """更新背包预览"""
+        if not hasattr(self, 'bag_preview_canvas'):
+            return
+            
+        # 清空画布
+        self.bag_preview_canvas.delete("all")
+        
+        # 获取背包配置
+        try:
+            cell_size = int(self.edit_cell_size_var.get())
+            width = int(self.edit_bag_width_var.get())
+            height = int(self.edit_bag_height_var.get())
+        except (ValueError, AttributeError):
+            cell_size, width, height = 30, 12, 5
+        
+        # 计算预览缩放比例
+        canvas_width = 240
+        canvas_height = 100
+        
+        # 计算实际背包大小
+        bag_width = width * cell_size
+        bag_height = height * cell_size
+        
+        # 计算缩放比例
+        scale_x = canvas_width / bag_width if bag_width > 0 else 1
+        scale_y = canvas_height / bag_height if bag_height > 0 else 1
+        scale = min(scale_x, scale_y, 1.0)  # 不放大，只缩小
+        
+        # 计算预览格子大小
+        preview_cell_size = max(int(cell_size * scale), 8)  # 最小8像素
+        
+        # 计算起始位置（居中）
+        total_width = width * preview_cell_size
+        total_height = height * preview_cell_size
+        start_x = (canvas_width - total_width) // 2
+        start_y = (canvas_height - total_height) // 2
+        
+        # 绘制网格
+        for row in range(height):
+            for col in range(width):
+                x1 = start_x + col * preview_cell_size
+                y1 = start_y + row * preview_cell_size
+                x2 = x1 + preview_cell_size
+                y2 = y1 + preview_cell_size
+                
+                # 绘制格子
+                self.bag_preview_canvas.create_rectangle(
+                    x1, y1, x2, y2,
+                    outline="#cccccc",
+                    fill="#f8f9fa",
+                    tags=f"cell_{row}_{col}"
+                )
+                
+                # 添加格子编号（如果格子足够大）
+                if preview_cell_size >= 16:
+                    cell_num = row * width + col + 1
+                    self.bag_preview_canvas.create_text(
+                        x1 + preview_cell_size // 2,
+                        y1 + preview_cell_size // 2,
+                        text=str(cell_num),
+                        font=("Arial", max(8, preview_cell_size // 3)),
+                        fill="#666666"
+                    )
+        
+        # 存储预览参数供点击事件使用
+        self.preview_params = {
+            'start_x': start_x,
+            'start_y': start_y,
+            'cell_size': preview_cell_size,
+            'width': width,
+            'height': height
+        }
+    
+    def on_bag_preview_click(self, event):
+        """背包预览点击事件"""
+        if not hasattr(self, 'preview_params'):
+            return
+        
+        params = self.preview_params
+        
+        # 计算点击的格子位置
+        rel_x = event.x - params['start_x']
+        rel_y = event.y - params['start_y']
+        
+        if rel_x < 0 or rel_y < 0:
+            return
+        
+        col = rel_x // params['cell_size']
+        row = rel_y // params['cell_size']
+        
+        if col >= params['width'] or row >= params['height']:
+            return
+        
+        # 计算背包位置编号
+        position = row * params['width'] + col + 1
+        
+        # 添加背包位置步骤
+        self.step_counter += 1
+        step = create_execution_step(
+            step_num=self.step_counter,
+            step_type='backpack_position',
+            params={'position': position},
+            description=f'背包位置 {position} (第{row+1}行第{col+1}列)'
+        )
+        self.execution_steps.append(step)
+        self.refresh_execution_list()
+        self.update_task_statistics()
+        self.update_status(f"已添加背包位置 {position}")
+    
+    def update_task_statistics(self):
+        """更新任务统计信息"""
+        if not hasattr(self, 'stats_steps_label'):
+            return
+        
+        total_steps = len(self.execution_steps)
+        delay_steps = 0
+        click_steps = 0
+        loop_steps = 0
+        
+        for step in self.execution_steps:
+            step_info = self.get_step_info(step)
+            step_type = step_info.get('type', '')
+            
+            if step_type == 'delay':
+                delay_steps += 1
+            elif step_type in ['click', 'mouse_move']:
+                click_steps += 1
+            elif step_type in ['loop_start', 'loop_end']:
+                loop_steps += 1
+        
+        # 更新统计标签
+        self.stats_steps_label.config(text=f"总步骤: {total_steps}")
+        self.stats_delays_label.config(text=f"延迟步骤: {delay_steps}")
+        self.stats_clicks_label.config(text=f"点击步骤: {click_steps}")
+        self.stats_loops_label.config(text=f"循环步骤: {loop_steps}")
+    
+    
+    def format_params_for_display(self, step_type, params):
+        """格式化参数用于显示"""
+        if step_type == 'delay':
+            delay_ms = params.get('delay_ms', params.get('delay', 0) * 1000)
+            return f"{int(delay_ms)}ms"
+        elif step_type == 'mouse_move':
+            if params.get('type') == 'coordinate':
+                return f"({params.get('x', 0)}, {params.get('y', 0)})"
+            else:
+                item_name = params.get('item_name', '')
+                return self.truncate_text(item_name, 15)
+        elif step_type == 'click':
+            return params.get('click_type', '')
+        elif step_type == 'keyboard':
+            action = params.get('action', '')
+            key = params.get('key', '')
+            return f"{action}: {key.upper()}"
+        elif step_type == 'loop_start':
+            loop_count = params.get('loop_count', 0)
+            interval = params.get('interval', 0)
+            count_desc = "无限次" if loop_count == 0 else f"{loop_count}次"
+            return f"{count_desc}, {interval}秒"
+        elif step_type == 'loop_end':
+            return ""
+        elif step_type == 'reforge_item':
+            include_affixes = params.get('include_affixes', [])
+            exclude_count = len(params.get('exclude_affixes', []))
+            
+            if isinstance(include_affixes, dict) and 'condition_groups' in include_affixes:
+                # 多条件组格式
+                group_count = len(include_affixes.get('condition_groups', []))
+                return f"多条件组({group_count}组)"
+            elif isinstance(include_affixes, dict):
+                # 单条件组新格式：IncludeAffixesParams结构
+                and_count = len(include_affixes.get('and_affixes', []))
+                or_count = len(include_affixes.get('or_affixes', []))
+                return f"AND:{and_count} OR:{or_count} 排除:{exclude_count}"
+            else:
+                # 简单列表格式
+                include_count = len(include_affixes) if isinstance(include_affixes, list) else 0
+                return f"包含:{include_count} 排除:{exclude_count}"
+        elif step_type == 'backpack_position':
+            position = params.get('position', params.get('grid_position', 1))
+            item_size = params.get('item_size', '1x1')
+            return f"第{position}格, {item_size}"
+        elif step_type == 'item_detection':
+            return "检测物品存在"
+        else:
+            return ""

@@ -1487,8 +1487,9 @@ class TaskManager:
                 return None
             
             # 计算POE相对坐标
-            target_poe_x = first_poe_x + col * cell_size + (width * cell_size) // 2
-            target_poe_y = first_poe_y + row * cell_size + (height * cell_size) // 2
+            # 第一个位置是精准位置，其他位置基于第一个位置偏移
+            target_poe_x = first_poe_x + col * cell_size
+            target_poe_y = first_poe_y + row * cell_size
             
             # 将POE坐标转换为屏幕坐标
             screen_x, screen_y = self.window_manager.poe_to_screen_coordinates(target_poe_x, target_poe_y)

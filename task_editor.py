@@ -2282,25 +2282,8 @@ class TaskEditor:
             # 截断描述文本以防止换行
             description = self.truncate_text(description, 40)
             
-            # 为不同类型的步骤添加图标
-            if step_type == 'delay':
-                display_type = '⏱️ ' + step_type
-            elif step_type in ['click', 'mouse_move']:
-                display_type = '🖱️ ' + step_type
-            elif step_type == 'keyboard':
-                display_type = '⌨️ ' + step_type
-            elif step_type in ['loop_start', 'loop_end']:
-                display_type = '🔄 ' + step_type
-            elif step_type == 'reforge_item':
-                display_type = '⚒️ ' + step_type
-            elif step_type == 'backpack_position':
-                display_type = '🎒 ' + step_type
-            elif step_type == 'item_detection':
-                display_type = '🔍 ' + step_type
-            elif step_type == 'move_cell':
-                display_type = '📱 ' + step_type
-            else:
-                display_type = step_type
+            # 直接使用步骤类型名称，不添加图标
+            display_type = step_type
             
             self.exec_tree.insert('', 'end', values=(
                 step_num,

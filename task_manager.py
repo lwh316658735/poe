@@ -69,6 +69,10 @@ class TaskManager:
             'height': 5
         }
         
+        # 移动单元格位置跟踪器
+        self.current_cell_row = 0
+        self.current_cell_col = 0
+        
 
         
     def log(self, message, level=3):
@@ -1062,6 +1066,15 @@ class TaskManager:
                     
                 if first_poe_x == 0 and first_poe_y == 0:
                     problematic_steps.append("背包位置步骤：'背包第一格'POE坐标为(0,0) - 请重新设置背包第一格的正确位置")
+            
+            elif step_type == "move_cell":
+                # 移动单元格检查参数
+                rows = params.get('rows')
+                cols = params.get('cols')
+                if rows is None or cols is None:
+                    problematic_steps.append("移动单元格步骤：缺少行数或列数参数")
+                elif rows == 0 and cols == 0:
+                    problematic_steps.append("移动单元格步骤：行数和列数不能同时为0")
         
         return problematic_steps
     
@@ -1385,7 +1398,7 @@ class TaskManager:
                     return False
                 
             elif step_type == "move_cell":
-                # 移动单元格：根据指定的行数和列数移动鼠标
+                # 移动单元格：根据指定的行数和列数移动鼠标，带边界检查
                 if not self.check_poe_window_before_execution():
                     return True  # 返回True停止任务
                 
@@ -1394,26 +1407,81 @@ class TaskManager:
                 
                 self.log_info(f"   → 移动单元格: 行{rows:+d} 列{cols:+d}")
                 
-                # 获取当前鼠标位置
-                current_x, current_y = pyautogui.position()
-                
-                # 获取背包配置（用于计算单元格大小）
+                # 获取背包配置
                 if hasattr(self, '_current_task') and self._current_task and hasattr(self._current_task, 'inventory_config') and self._current_task.inventory_config:
                     cell_size = self._current_task.inventory_config.cell_size
+                    max_rows = self._current_task.inventory_config.height
+                    max_cols = self._current_task.inventory_config.width
                 else:
                     cell_size = self.default_inventory_config.get('cell_size', 30)
+                    max_rows = self.default_inventory_config.get('height', 5)
+                    max_cols = self.default_inventory_config.get('width', 12)
                 
-                # 计算移动距离
-                move_x = cols * cell_size
-                move_y = rows * cell_size
+                # 初始化当前位置跟踪（如果不存在）
+                if not hasattr(self, 'current_cell_row'):
+                    self.current_cell_row = 0  # 从第0行开始（0-based）
+                if not hasattr(self, 'current_cell_col'):
+                    self.current_cell_col = 0  # 从第0列开始（0-based）
                 
-                # 计算目标位置
-                target_x = current_x + move_x
-                target_y = current_y + move_y
+                # 计算新的行列位置
+                new_row = self.current_cell_row + rows
+                new_col = self.current_cell_col + cols
+                
+                # 检查行边界
+                if new_row >= max_rows:
+                    # 行数超过最大行数，移到下一列的第一行
+                    new_col += 1
+                    new_row = 0
+                    self.log_info(f"   → 行数超过边界，移动到下一列: 第{new_col+1}列第{new_row+1}行")
+                elif new_row < 0:
+                    # 行数小于0，移到上一列的最后一行
+                    new_col -= 1
+                    new_row = max_rows - 1
+                    self.log_info(f"   → 行数小于边界，移动到上一列: 第{new_col+1}列第{new_row+1}行")
+                
+                # 检查列边界
+                if new_col >= max_cols:
+                    self.log_info(f"   ✓ 列数超过最大列数({max_cols})，停止任务")
+                    return True  # 返回True停止任务
+                elif new_col < 0:
+                    self.log_info(f"   ✓ 列数小于0，停止任务")
+                    return True  # 返回True停止任务
+                
+                # 更新当前位置
+                self.current_cell_row = new_row
+                self.current_cell_col = new_col
+                
+                # 获取背包第一格位置作为基准点
+                if "背包第一格" not in self.item_coordinates:
+                    self.log_warning("   ⚠ 未找到背包第一格位置配置，使用当前鼠标位置作为基准")
+                    # 如果没有配置背包第一格，使用相对移动
+                    current_x, current_y = pyautogui.position()
+                    move_x = cols * cell_size
+                    move_y = rows * cell_size
+                    target_x = current_x + move_x
+                    target_y = current_y + move_y
+                else:
+                    # 使用背包第一格作为基准点计算绝对位置
+                    first_slot_coord = self.item_coordinates["背包第一格"]
+                    if hasattr(first_slot_coord, 'x'):
+                        first_poe_x, first_poe_y = first_slot_coord.x, first_slot_coord.y
+                    else:
+                        first_poe_x, first_poe_y = first_slot_coord
+                    
+                    # 计算目标POE坐标
+                    target_poe_x = first_poe_x + new_col * cell_size
+                    target_poe_y = first_poe_y + new_row * cell_size
+                    
+                    # 转换为屏幕坐标
+                    target_x, target_y = self.window_manager.poe_to_screen_coordinates(target_poe_x, target_poe_y)
+                    
+                    if target_x is None or target_y is None:
+                        self.log_error(f"   ✗ 无法转换坐标")
+                        return False
                 
                 # 移动鼠标到目标位置
                 pyautogui.moveTo(target_x, target_y)
-                self.log_debug(f"   ✓ 鼠标从({current_x}, {current_y})移动到({target_x}, {target_y})")
+                self.log_debug(f"   ✓ 移动到第{new_row+1}行第{new_col+1}列: ({target_x}, {target_y})")
                 
             else:
                 self.log_warning(f"   ⚠ 未知步骤类型: {step_type}")
@@ -1554,6 +1622,9 @@ class TaskManager:
         self.skip_to_next_loop = False
         # 初始化跳过到下一次任务循环标志
         self.skip_to_next_task_loop = False
+        # 重置移动单元格位置跟踪器
+        self.current_cell_row = 0
+        self.current_cell_col = 0
         
         while step_index < len(execution_steps):
             # 检查任务运行状态

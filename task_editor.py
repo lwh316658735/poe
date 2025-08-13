@@ -3492,7 +3492,7 @@ class TaskEditor:
         title = "编辑移动单元格" if is_edit_mode else "移动单元格设置"
         
         dialog = tk.Toplevel(self.edit_window)
-        size = "400x300"
+        size = "450x400"
         dialog.title(title)
         dialog.geometry(size)
         dialog.transient(self.edit_window)
@@ -3501,8 +3501,8 @@ class TaskEditor:
         
         # 居中显示
         dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 150
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 200
         dialog.geometry(f"{size}+{x}+{y}")
         
         # 主框架
@@ -3549,6 +3549,19 @@ class TaskEditor:
                              font=("Microsoft YaHei", 9), foreground="#666666")
         cols_info.grid(row=4, column=0, columnspan=2, pady=(0, 15))
         
+        # 边界检查说明
+        boundary_frame = ttk.LabelFrame(main_frame, text="边界检查规则", padding="10")
+        boundary_frame.grid(row=5, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 15))
+        
+        boundary_text = """• 行数超过最大行数时，自动移到下一列的第一行
+• 列数超过最大列数时，停止任务执行
+• 使用背包配置中的行列数作为边界限制
+• 位置跟踪从第1行第1列开始计算"""
+        
+        boundary_label = ttk.Label(boundary_frame, text=boundary_text, 
+                                  font=("Microsoft YaHei", 9), foreground="#333333")
+        boundary_label.pack(anchor=tk.W)
+        
         result = [None]
         
         def confirm():
@@ -3585,7 +3598,7 @@ class TaskEditor:
         
         # 按钮框架
         button_frame = ttk.Frame(main_frame)
-        button_frame.grid(row=5, column=0, columnspan=2, pady=(20, 0))
+        button_frame.grid(row=6, column=0, columnspan=2, pady=(20, 0))
         
         confirm_btn = ttk.Button(button_frame, text="确定", command=confirm, width=12)
         cancel_btn = ttk.Button(button_frame, text="取消", command=dialog.destroy, width=12)

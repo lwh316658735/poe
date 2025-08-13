@@ -631,8 +631,8 @@ class TaskManager:
             cell_size=self.default_inventory_config['cell_size'],
             width=self.default_inventory_config['width'],
             height=self.default_inventory_config['height'],
-            first_slot_x=0,
-            first_slot_y=0
+            first_slot_x=-1,
+            first_slot_y=-1
         )
         
         # 创建任务对象
@@ -964,8 +964,8 @@ class TaskManager:
                     cell_size = config_data.get('cell_size', 30)
                     width = config_data.get('width', 12)
                     height = config_data.get('height', 5)
-                    first_slot_x = config_data.get('first_slot_x', 0)
-                    first_slot_y = config_data.get('first_slot_y', 0)
+                    first_slot_x = config_data.get('first_slot_x', -1)
+                    first_slot_y = config_data.get('first_slot_y', -1)
                     
                     # 确保数值在合理范围内
                     if cell_size <= 0 or cell_size > 100:
@@ -989,8 +989,8 @@ class TaskManager:
                         cell_size=self.default_inventory_config['cell_size'],
                         width=self.default_inventory_config['width'],
                         height=self.default_inventory_config['height'],
-                        first_slot_x=0,
-                        first_slot_y=0
+                        first_slot_x=-1,
+                        first_slot_y=-1
                     )
                 
                 # 创建ReforgeTask对象
@@ -1090,11 +1090,11 @@ class TaskManager:
                     problematic_steps.append("背包位置步骤：任务未配置背包设置 - 请在任务编辑中配置背包参数")
                     continue
                 
-                first_slot_x = getattr(task.inventory_config, 'first_slot_x', 0)
-                first_slot_y = getattr(task.inventory_config, 'first_slot_y', 0)
+                first_slot_x = getattr(task.inventory_config, 'first_slot_x', -1)
+                first_slot_y = getattr(task.inventory_config, 'first_slot_y', -1)
                     
-                if first_slot_x == 0 and first_slot_y == 0:
-                    problematic_steps.append("背包位置步骤：背包第一格坐标为(0,0) - 请在任务编辑中设置背包第一格的正确位置")
+                if first_slot_x == -1 or first_slot_y == -1:
+                    problematic_steps.append("背包位置步骤：背包第一格坐标未设置 - 请在任务编辑中设置背包第一格的正确位置")
             
             elif step_type == "move_cell":
                 # 移动单元格检查参数
@@ -1482,10 +1482,10 @@ class TaskManager:
                 
                 # 获取背包第一格位置作为基准点（从任务配置中获取）
                 if hasattr(self, '_current_task') and self._current_task and hasattr(self._current_task, 'inventory_config') and self._current_task.inventory_config:
-                    first_slot_x = getattr(self._current_task.inventory_config, 'first_slot_x', 0)
-                    first_slot_y = getattr(self._current_task.inventory_config, 'first_slot_y', 0)
+                    first_slot_x = getattr(self._current_task.inventory_config, 'first_slot_x', -1)
+                    first_slot_y = getattr(self._current_task.inventory_config, 'first_slot_y', -1)
                     
-                    if first_slot_x == 0 and first_slot_y == 0:
+                    if first_slot_x == -1 or first_slot_y == -1:
                         self.log_warning("   ⚠ 背包第一格坐标未设置，使用当前鼠标位置作为基准")
                         # 使用相对移动
                         current_x, current_y = pyautogui.position()
@@ -1537,10 +1537,10 @@ class TaskManager:
             cell_size = inventory_config.cell_size
             bag_width = inventory_config.width
             bag_height = inventory_config.height
-            first_poe_x = getattr(inventory_config, 'first_slot_x', 0)
-            first_poe_y = getattr(inventory_config, 'first_slot_y', 0)
+            first_poe_x = getattr(inventory_config, 'first_slot_x', -1)
+            first_poe_y = getattr(inventory_config, 'first_slot_y', -1)
             
-            if first_poe_x == 0 and first_poe_y == 0:
+            if first_poe_x == -1 or first_poe_y == -1:
                 self.log_warning("   ⚠ 背包第一格坐标未设置，请在任务编辑中配置")
                 return None
             

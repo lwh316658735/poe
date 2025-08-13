@@ -303,15 +303,16 @@ class TaskEditor:
         # 创建新的编辑窗口
         self.edit_window = tk.Toplevel(self.parent)
         self.edit_window.title(f"编辑任务 - {self.current_edit_task.name}")
-        self.edit_window.geometry("1280x800")
+        size = "1280x1080"
+        self.edit_window.geometry(size)
         self.edit_window.transient(self.parent)
         self.edit_window.grab_set()
         
         # 居中显示窗口
         self.edit_window.update_idletasks()
         x = (self.edit_window.winfo_screenwidth() // 2) - (1280 // 2)
-        y = (self.edit_window.winfo_screenheight() // 2) - (800 // 2)
-        self.edit_window.geometry(f"1280x800+{x}+{y}")
+        y = (self.edit_window.winfo_screenheight() // 2) - (1080 // 2)
+        self.edit_window.geometry(f"{size}+{x}+{y}")
         
         # 创建编辑窗口内容
         self.create_edit_window_content()
@@ -466,11 +467,11 @@ class TaskEditor:
             cell_size = inventory_config.cell_size if (20 <= inventory_config.cell_size <= 100) else 30
             width = inventory_config.width if (1 <= inventory_config.width <= 20) else 12
             height = inventory_config.height if (1 <= inventory_config.height <= 20) else 5
-            first_slot_x = getattr(inventory_config, 'first_slot_x', 0)
-            first_slot_y = getattr(inventory_config, 'first_slot_y', 0)
+            first_slot_x = getattr(inventory_config, 'first_slot_x', -1)
+            first_slot_y = getattr(inventory_config, 'first_slot_y', -1)
         else:
             cell_size, width, height = 30, 12, 5
-            first_slot_x, first_slot_y = 0, 0
+            first_slot_x, first_slot_y = -1, -1
         
         # 每格大小
         ttk.Label(inventory_frame, text="每格大小(像素):", font=("Microsoft YaHei", 9)).grid(
@@ -2887,6 +2888,11 @@ class TaskEditor:
             if bag_height < 1 or bag_height > 20:
                 messagebox.showerror("错误", "竖向格子数必须在1-20之间")
                 return
+            
+            # 验证背包第一格坐标
+            if first_slot_x == -1 or first_slot_y == -1:
+                messagebox.showerror("保存失败", "背包第一格坐标未设置！\n\n请设置背包第一格的X和Y坐标后再保存任务。")
+                return
                 
         except ValueError:
             messagebox.showerror("错误", "背包配置参数必须是有效的数字")
@@ -4010,10 +4016,10 @@ class TaskEditor:
             if hasattr(self, 'current_mouse_coord_var'):
                 self.current_mouse_coord_var.set("(获取失败)")
         
-        # 每500毫秒更新一次
+        # 每100毫秒更新一次
         try:
             if hasattr(self, 'edit_window') and self.edit_window and self.edit_window.winfo_exists():
-                self.edit_window.after(500, self.update_mouse_coordinates)
+                self.edit_window.after(100, self.update_mouse_coordinates)
         except Exception:
             pass  # 窗口已关闭，停止更新
     

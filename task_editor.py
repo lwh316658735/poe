@@ -398,8 +398,8 @@ class TaskEditor:
         ttk.Button(function_frame, text="循环块", command=lambda: self.add_function("loop")).grid(row=4, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="洗物品", command=lambda: self.add_function("reforge_item")).grid(row=5, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="放置物品", command=lambda: self.add_function("place_item")).grid(row=6, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="背包位置", command=lambda: self.add_function("backpack_position")).grid(row=7, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="物品检测", command=lambda: self.add_function("item_detection")).grid(row=8, column=0, pady=2, sticky=(tk.W, tk.E))
+
+        ttk.Button(function_frame, text="物品检测", command=lambda: self.add_function("item_detection")).grid(row=7, column=0, pady=2, sticky=(tk.W, tk.E))
         
         function_frame.columnconfigure(0, weight=1)
         
@@ -776,13 +776,7 @@ class TaskEditor:
                 'description': '放置物品'
             }
             
-        elif function_type == "backpack_position":
-            # 背包位置
-            dialog = self.create_backpack_position_dialog()
-            if dialog is None:
-                self.step_counter -= 1
-                return
-            step = dialog
+
             
         elif function_type == "item_detection":
             # 物品检测
@@ -3256,8 +3250,6 @@ class TaskEditor:
                                       command=lambda: self.insert_step_at_position(step_index, "reforge_item"))
                 insert_menu.add_command(label="放置物品", 
                                       command=lambda: self.insert_step_at_position(step_index, "place_item"))
-                insert_menu.add_command(label="背包位置", 
-                                      command=lambda: self.insert_step_at_position(step_index, "backpack_position"))
                 insert_menu.add_command(label="物品检测", 
                                       command=lambda: self.insert_step_at_position(step_index, "item_detection"))
                 
@@ -3290,10 +3282,10 @@ class TaskEditor:
                                    command=lambda: self.add_function("reforge_item"))
             context_menu.add_command(label="添加放置物品", 
                                    command=lambda: self.add_function("place_item"))
-            context_menu.add_command(label="添加背包位置", 
-                                   command=lambda: self.add_function("backpack_position"))
+
             context_menu.add_command(label="添加物品检测", 
                                    command=lambda: self.add_function("item_detection"))
+
         
         # 显示菜单
         try:
@@ -3683,7 +3675,7 @@ class TaskEditor:
                 
                 # 添加格子编号（如果格子足够大）
                 if preview_cell_size >= 16:
-                    cell_num = row * width + col + 1
+                    cell_num = col * height + row + 1
                     self.bag_preview_canvas.create_text(
                         x1 + preview_cell_size // 2,
                         y1 + preview_cell_size // 2,
@@ -3722,20 +3714,30 @@ class TaskEditor:
             return
         
         # 计算背包位置编号
-        position = row * params['width'] + col + 1
+        position = col * params['height'] + row + 1
+        
+        # 计算实际的POE坐标
+        poe_coords = self.calculate_bag_position_coordinates(position, row, col)
         
         # 添加背包位置步骤
         self.step_counter += 1
         step = create_execution_step(
             step_num=self.step_counter,
             step_type='backpack_position',
-            params={'position': position},
-            description=f'背包位置 {position} (第{row+1}行第{col+1}列)'
+            params={
+                'position': position,
+                'grid_position': position,  # 兼容旧格式
+                'row': row,
+                'col': col,
+                'poe_x': poe_coords['poe_x'] if poe_coords else None,
+                'poe_y': poe_coords['poe_y'] if poe_coords else None
+            },
+            description=f'背包位置 {position} (第{row+1}行第{col+1}列) POE坐标({poe_coords["poe_x"]},{poe_coords["poe_y"]})' if poe_coords else f'背包位置 {position} (第{row+1}行第{col+1}列)'
         )
         self.execution_steps.append(step)
         self.refresh_execution_list()
         self.update_task_statistics()
-        self.update_status(f"已添加背包位置 {position}")
+        self.update_status(f"已添加背包位置 {position} (第{row+1}行第{col+1}列)")
     
     def update_task_statistics(self):
         """更新任务统计信息"""
@@ -3809,8 +3811,142 @@ class TaskEditor:
         elif step_type == 'backpack_position':
             position = params.get('position', params.get('grid_position', 1))
             item_size = params.get('item_size', '1x1')
-            return f"第{position}格, {item_size}"
+            row = params.get('row')
+            col = params.get('col')
+            poe_x = params.get('poe_x')
+            poe_y = params.get('poe_y')
+            
+            if row is not None and col is not None:
+                coord_info = f"({row+1},{col+1})"
+                if poe_x is not None and poe_y is not None:
+                    coord_info += f" POE({poe_x},{poe_y})"
+                return f"第{position}格 {coord_info}"
+            else:
+                return f"第{position}格, {item_size}"
         elif step_type == 'item_detection':
             return "检测物品存在"
         else:
             return ""
+    
+    def calculate_bag_position_coordinates(self, position, row, col):
+        """计算背包位置的POE坐标"""
+        try:
+            # 获取背包配置
+            cell_size = int(self.edit_cell_size_var.get())
+            
+            # 检查是否有背包第一格坐标配置
+            if not hasattr(self.task_manager, 'item_coordinates') or "背包第一格" not in self.task_manager.item_coordinates:
+                return None
+            
+            first_pos = self.task_manager.item_coordinates["背包第一格"]
+            first_poe_x = first_pos.get('poe_x')
+            first_poe_y = first_pos.get('poe_y')
+            
+            if first_poe_x is None or first_poe_y is None:
+                return None
+            
+            # 计算POE坐标（基于第一格的精准位置）
+            poe_x = first_poe_x + col * cell_size
+            poe_y = first_poe_y + row * cell_size
+            
+            return {
+                'poe_x': poe_x,
+                'poe_y': poe_y
+            }
+        except (ValueError, AttributeError):
+            return None
+    
+    def delete_backpack_positions(self):
+        """删除所有背包位置步骤"""
+        if not self.execution_steps:
+            self.update_status("执行列表为空")
+            return
+        
+        # 统计背包位置步骤数量
+        backpack_steps = []
+        for i, step in enumerate(self.execution_steps):
+            step_info = self.get_step_info(step)
+            if step_info.get('type') == 'backpack_position':
+                backpack_steps.append(i)
+        
+        if not backpack_steps:
+            self.update_status("没有找到背包位置步骤")
+            return
+        
+        # 确认删除
+        from tkinter import messagebox
+        result = messagebox.askyesno(
+            "确认删除", 
+            f"确定要删除所有 {len(backpack_steps)} 个背包位置步骤吗？",
+            parent=self.edit_window
+        )
+        
+        if not result:
+            return
+        
+        # 从后往前删除，避免索引变化
+        for i in reversed(backpack_steps):
+            del self.execution_steps[i]
+        
+        # 重新编号步骤
+        for i, step in enumerate(self.execution_steps):
+            self.update_step_info(step, step_num=i + 1)
+        
+        # 更新计数器
+        self.step_counter = len(self.execution_steps)
+        
+        # 刷新显示
+        self.refresh_execution_list()
+        self.update_status(f"已删除 {len(backpack_steps)} 个背包位置步骤")
+    
+    def delete_selected_backpack_positions(self):
+        """删除选中的背包位置步骤"""
+        selection = self.exec_tree.selection()
+        if not selection:
+            self.update_status("请先选择要删除的步骤")
+            return
+        
+        # 获取选中步骤的索引
+        selected_indices = []
+        backpack_indices = []
+        
+        for item in selection:
+            step_num = int(self.exec_tree.item(item)['values'][0])
+            # 找到对应的步骤索引
+            for i, step in enumerate(self.execution_steps):
+                step_info = self.get_step_info(step)
+                if step_info['step'] == step_num:
+                    selected_indices.append(i)
+                    if step_info.get('type') == 'backpack_position':
+                        backpack_indices.append(i)
+                    break
+        
+        if not backpack_indices:
+            self.update_status("选中的步骤中没有背包位置步骤")
+            return
+        
+        # 确认删除
+        from tkinter import messagebox
+        result = messagebox.askyesno(
+            "确认删除", 
+            f"确定要删除选中的 {len(backpack_indices)} 个背包位置步骤吗？",
+            parent=self.edit_window
+        )
+        
+        if not result:
+            return
+        
+        # 从后往前删除，避免索引变化
+        for i in reversed(sorted(backpack_indices)):
+            del self.execution_steps[i]
+        
+        # 重新编号步骤
+        for i, step in enumerate(self.execution_steps):
+            self.update_step_info(step, step_num=i + 1)
+        
+        # 更新计数器
+        self.step_counter = len(self.execution_steps)
+        
+        # 刷新显示
+        self.refresh_execution_list()
+        self.update_status(f"已删除 {len(backpack_indices)} 个背包位置步骤")

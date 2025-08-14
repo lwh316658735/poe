@@ -43,10 +43,6 @@ class MouseKeyboardSimulator:
         center_x = int((screen_width - window_width) / 2)
         center_y = int((screen_height - window_height) / 2)
         
-        # 确保窗口不会超出屏幕边界
-        center_x = max(0, center_x)
-        center_y = max(0, center_y)
-        
         # 设置窗口大小和位置（居中显示）
         self.root.geometry(f"{window_width}x{window_height}+{center_x}+{center_y}")
         self.root.minsize(880, 700)

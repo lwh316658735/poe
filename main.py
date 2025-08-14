@@ -30,7 +30,25 @@ class MouseKeyboardSimulator:
     def __init__(self, root):
         self.root = root
         self.root.title("流放之路工具")
-        self.root.geometry("880x900")
+        
+        # 设置窗口大小
+        window_width = 880
+        window_height = 900
+        
+        # 获取屏幕尺寸
+        screen_width = root.winfo_screenwidth()
+        screen_height = root.winfo_screenheight()
+        
+        # 计算窗口居中位置
+        center_x = int((screen_width - window_width) / 2)
+        center_y = int((screen_height - window_height) / 2)
+        
+        # 确保窗口不会超出屏幕边界
+        center_x = max(0, center_x)
+        center_y = max(0, center_y)
+        
+        # 设置窗口大小和位置（居中显示）
+        self.root.geometry(f"{window_width}x{window_height}+{center_x}+{center_y}")
         self.root.minsize(880, 700)
         
         # 设置窗口图标clear

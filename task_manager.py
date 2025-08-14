@@ -122,9 +122,12 @@ class TaskManager:
             with open(file_path, 'w', encoding='utf-8') as f:
                 json.dump(self.app_settings, f, ensure_ascii=False, indent=2)
             
+            return True  # 保存成功
+            
         except Exception as e:
             # 这里不能使用 log_error，因为可能在初始化时调用
             print(f"保存应用设置失败: {str(e)}")
+            return False  # 保存失败
     
     def load_app_settings(self):
         """从配置文件加载应用设置"""
@@ -554,9 +557,12 @@ class TaskManager:
             # 写入文件
             with open("./configs/定时任务.json", "w", encoding="utf-8") as f:
                 json.dump(tasks_data, f, ensure_ascii=False, indent=2)
+            
+            return True  # 保存成功
                 
         except Exception as e:
             self.log_error(f"保存定时任务失败: {str(e)}")
+            return False  # 保存失败
     
     def load_tasks(self):
         """从文件加载定时任务"""
@@ -667,6 +673,11 @@ class TaskManager:
             self.save_reforge_tasks()
             return True
         return False
+    
+    def generate_task_id(self):
+        """生成新的任务ID"""
+        self.reforge_task_counter += 1
+        return str(self.reforge_task_counter)
     
     def start_reforge_task(self, task_id):
         """启动洗练任务"""
@@ -920,9 +931,12 @@ class TaskManager:
             # 写入文件
             with open("./configs/洗练任务.json", "w", encoding="utf-8") as f:
                 json.dump(tasks_data, f, ensure_ascii=False, indent=2)
+            
+            return True  # 保存成功
                 
         except Exception as e:
             self.log_error(f"保存洗练任务失败: {str(e)}")
+            return False  # 保存失败
     
     def load_reforge_tasks(self):
         """从文件加载洗练任务"""

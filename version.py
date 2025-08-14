@@ -6,7 +6,7 @@
 
 # 版本信息
 # 主版本.次版本.修订版本.构建版本
-VERSION = "1.3.1.0"
+VERSION = "1.3.2.0"
 BUILD_DATE = "2025-08-13"
 AUTHOR = "lwh"
 DESCRIPTION = "POE自动化工具 - 支持定时任务、洗练任务、坐标管理等功能"

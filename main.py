@@ -110,6 +110,7 @@ class MouseKeyboardSimulator:
             'edit_selected_task': self.edit_selected_task,
             'start_selected_task': self.start_selected_task,
             'delete_selected_reforge_task': self.delete_selected_reforge_task,
+            'copy_selected_reforge_task': self.copy_selected_reforge_task,
             'stop_current_task': self.stop_current_task,
             'item_tree_double_click': self.item_tree_double_click,
             'update_status': self.update_status,
@@ -826,6 +827,54 @@ class MouseKeyboardSimulator:
                         self.ui.current_running_task_var.set("无")
                     self.refresh_all_lists()
     
+    def copy_selected_reforge_task(self):
+        """复制选中的任务"""
+        task_name = self.ui.get_selected_reforge_task_name()
+        if not task_name:
+            self.show_topmost_messagebox("warning", "警告", "请先选择要复制的任务")
+            return
+        
+        # 找到对应的任务ID
+        task_id = None
+        for tid, task in self.task_manager.reforge_tasks.items():
+            if str(task.name) == str(task_name):
+                task_id = tid
+                break
+        
+        if task_id:
+            try:
+                # 获取原任务
+                original_task = self.task_manager.reforge_tasks[task_id]
+                
+                # 生成新的任务名称
+                new_task_name = self.generate_copy_task_name(task_name)
+                
+                # 创建新任务ID
+                new_task_id = self.task_manager.generate_task_id()
+                
+                # 深度复制任务数据
+                import copy
+                new_task = copy.deepcopy(original_task)
+                new_task.id = new_task_id
+                new_task.name = new_task_name
+                
+                # 添加到任务管理器
+                self.task_manager.reforge_tasks[new_task_id] = new_task
+                
+                # 保存任务
+                if self.task_manager.save_reforge_tasks():
+                    self.update_status(f"任务 '{task_name}' 已复制为 '{new_task_name}'")
+                    self.refresh_all_lists()
+                    
+                    # 选中新复制的任务
+                    self.select_task_by_name(new_task_name)
+                else:
+                    self.update_status(f"复制任务失败：保存失败")
+                    
+            except Exception as e:
+                self.show_topmost_messagebox("error", "错误", f"复制任务失败: {str(e)}")
+                self.update_status(f"复制任务失败: {str(e)}")
+    
     def stop_current_task(self):
         """停止当前正在运行的任务"""
         if self.task_manager.current_running_task:
@@ -835,6 +884,56 @@ class MouseKeyboardSimulator:
                 self.refresh_all_lists()
         else:
             self.show_topmost_messagebox("info", "提示", "没有正在运行的任务")
+    
+    def generate_copy_task_name(self, original_name):
+        """生成复制任务的名称"""
+        # 检查是否已经是复制的任务
+        if " - 副本" in original_name:
+            # 如果已经是副本，提取基础名称
+            base_name = original_name.split(" - 副本")[0]
+        else:
+            base_name = original_name
+        
+        # 查找合适的副本编号
+        copy_number = 1
+        while True:
+            if copy_number == 1:
+                new_name = f"{base_name} - 副本"
+            else:
+                new_name = f"{base_name} - 副本{copy_number}"
+            
+            # 检查名称是否已存在
+            name_exists = False
+            for task in self.task_manager.reforge_tasks.values():
+                if str(task.name) == new_name:
+                    name_exists = True
+                    break
+            
+            if not name_exists:
+                return new_name
+            
+            copy_number += 1
+            
+            # 防止无限循环
+            if copy_number > 100:
+                import time
+                return f"{base_name} - 副本{int(time.time())}"
+    
+    def select_task_by_name(self, task_name):
+        """根据任务名称选中任务"""
+        try:
+            # 遍历任务列表找到对应的项目
+            for item in self.ui.reforge_task_tree.get_children():
+                item_values = self.ui.reforge_task_tree.item(item)['values']
+                if item_values and str(item_values[0]) == str(task_name):
+                    # 选中该项目
+                    self.ui.reforge_task_tree.selection_set(item)
+                    self.ui.reforge_task_tree.focus(item)
+                    # 确保该项目可见
+                    self.ui.reforge_task_tree.see(item)
+                    break
+        except Exception as e:
+            print(f"选中任务失败: {e}")
     
     def open_task_create_window(self):
         """打开任务创建窗口"""

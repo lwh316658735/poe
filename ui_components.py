@@ -190,6 +190,9 @@ class UIComponents:
         # 绑定双击事件
         self.task_tree.bind('<Double-1>', self.callbacks['toggle_task_active_state'])
         
+        # 绑定左键点击事件，用于取消选中
+        self.task_tree.bind('<Button-1>', self.on_task_tree_click)
+        
         # 滚动条
         task_scrollbar = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.task_tree.yview)
         task_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
@@ -287,6 +290,9 @@ class UIComponents:
         # 绑定右键菜单事件
         self.reforge_task_tree.bind('<Button-3>', self.show_reforge_task_context_menu)
         
+        # 绑定左键点击事件，用于取消选中
+        self.reforge_task_tree.bind('<Button-1>', self.on_reforge_task_tree_click)
+        
         # 滚动条
         reforge_scrollbar = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.reforge_task_tree.yview)
         reforge_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
@@ -374,6 +380,9 @@ class UIComponents:
         
         # 绑定右键菜单事件
         self.item_tree.bind('<Button-3>', self.show_item_context_menu)
+        
+        # 绑定左键点击事件，用于取消选中
+        self.item_tree.bind('<Button-1>', self.on_item_tree_click)
         
         # 滚动条
         item_scrollbar = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.item_tree.yview)
@@ -1155,6 +1164,30 @@ class UIComponents:
         item = selection[0]
         return self.reforge_task_tree.item(item)['values'][0]
     
+    def on_task_tree_click(self, event):
+        """处理定时任务列表点击事件"""
+        # 检查点击的是否是空白区域
+        item = self.task_tree.identify_row(event.y)
+        if not item:
+            # 点击空白处，取消所有选中
+            self.task_tree.selection_remove(self.task_tree.selection())
+    
+    def on_reforge_task_tree_click(self, event):
+        """处理任务列表点击事件"""
+        # 检查点击的是否是空白区域
+        item = self.reforge_task_tree.identify_row(event.y)
+        if not item:
+            # 点击空白处，取消所有选中
+            self.reforge_task_tree.selection_remove(self.reforge_task_tree.selection())
+    
+    def on_item_tree_click(self, event):
+        """处理物品列表点击事件"""
+        # 检查点击的是否是空白区域
+        item = self.item_tree.identify_row(event.y)
+        if not item:
+            # 点击空白处，取消所有选中
+            self.item_tree.selection_remove(self.item_tree.selection())
+    
     def show_reforge_task_context_menu(self, event):
         """显示任务右键菜单"""
         # 选中点击的项目
@@ -1169,6 +1202,10 @@ class UIComponents:
                 command=self.callbacks['add_reforge_task']
             )
             context_menu.add_separator()
+            context_menu.add_command(
+                label="📋 复制任务", 
+                command=self.callbacks['copy_selected_reforge_task']
+            )
             context_menu.add_command(
                 label="🗑 删除任务", 
                 command=self.callbacks['delete_selected_reforge_task']

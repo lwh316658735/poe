@@ -49,12 +49,13 @@ class HotkeyManager:
                 'registered_attr': 'reforge_hotkey_registered',
                 'default_key': ''
             },
-            'coord': {
-                'name': '坐标设置',
-                'var_name': 'coord_hotkey_var',
-                'status_var_name': 'coord_hotkey_status_var',
-                'current_key_attr': 'current_coord_hotkey',
-                'registered_attr': 'coord_hotkey_registered',
+
+            'collect': {
+                'name': '采集',
+                'var_name': 'collect_hotkey_var',
+                'status_var_name': 'collect_hotkey_status_var',
+                'current_key_attr': 'current_collect_hotkey',
+                'registered_attr': 'collect_hotkey_registered',
                 'default_key': ''
             }
         }
@@ -316,11 +317,12 @@ class HotkeyManager:
                 if success:
                     original_update_status(f"已加载洗练快捷键: {self.app.ui.reforge_hotkey_var.get().upper()}")
             
-            # 坐标快捷键
-            if hasattr(self.app.ui, 'coord_hotkey_var') and self.app.ui.coord_hotkey_var.get():
-                success = self.register_hotkey('coord', self.app.on_coord_hotkey_pressed, save_config=False)
+
+            # 采集快捷键
+            if hasattr(self.app.ui, 'collect_hotkey_var') and self.app.ui.collect_hotkey_var.get():
+                success = self.register_hotkey('collect', self.app.on_collect_hotkey_pressed, save_config=False)
                 if success:
-                    original_update_status(f"已加载坐标快捷键: {self.app.ui.coord_hotkey_var.get().upper()}")
+                    original_update_status(f"已加载采集快捷键: {self.app.ui.collect_hotkey_var.get().upper()}")
             
             # 恢复原来的update_status函数
             self.app.update_status = original_update_status

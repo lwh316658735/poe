@@ -340,22 +340,10 @@ class UIComponents:
         self.item_combobox.grid(row=0, column=1, padx=(0, 5))
         
         
-        # 快捷键设置区域 - 第二行
-        ttk.Label(coord_frame, text="快捷键:").grid(row=1, column=0, sticky=tk.W, padx=(0, 5), pady=(5, 0))
-        self.coord_hotkey_var = tk.StringVar()
-        self.coord_hotkey_entry = ttk.Entry(coord_frame, textvariable=self.coord_hotkey_var, width=15, takefocus=False)
-        self.coord_hotkey_entry.grid(row=1, column=1, padx=(0, 10), pady=(5, 0))
-        self.coord_hotkey_entry.bind('<FocusIn>', lambda e: self.on_hotkey_entry_focus_in(e, self.coord_hotkey_var, self.coord_hotkey_entry))
-        self.coord_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
-        self.coord_hotkey_entry.bind('<KeyPress>', lambda e: "break")
-        self.coord_hotkey_entry.bind('<Escape>', lambda e: self.handle_entry_escape(self.coord_hotkey_entry))
-        self.coord_hotkey_entry.bind('<Button-1>', lambda e: self.start_hotkey_capture(self.coord_hotkey_var, self.coord_hotkey_entry))
-        
-        
-        # 快捷键状态显示
-        ttk.Label(coord_frame, text="状态:").grid(row=1, column=2, sticky=tk.W, padx=(10, 5), pady=(5, 0))
-        self.coord_hotkey_status_var = tk.StringVar(value="未设置")
-        ttk.Label(coord_frame, textvariable=self.coord_hotkey_status_var, foreground="blue").grid(row=1, column=3, columnspan=2, sticky=tk.W, pady=(5, 0))
+        # 使用说明
+        ttk.Label(coord_frame, text="使用说明:", font=("Microsoft YaHei", 9, "bold")).grid(row=1, column=0, sticky=tk.W, padx=(0, 5), pady=(5, 0))
+        ttk.Label(coord_frame, text="在设置页面配置采集快捷键，然后在游戏中按快捷键设置坐标", 
+                 font=("Microsoft YaHei", 9), foreground="blue").grid(row=1, column=1, columnspan=3, sticky=tk.W, pady=(5, 0))
         
         # 物品列表显示区域 - 增强填充效果
         list_frame = ttk.LabelFrame(currency_frame, text="📋 物品坐标列表", padding="12")
@@ -443,9 +431,39 @@ class UIComponents:
                                                    command=self.callbacks.get('toggle_window_topmost', lambda: None))
         self.window_topmost_check.grid(row=0, column=0, sticky=tk.W)
         
+        # 采集快捷键设置
+        collect_frame = ttk.LabelFrame(left_column, text="⚡ 采集快捷键", padding="15")
+        collect_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), pady=(0, 15))
+        
+        # 采集快捷键设置
+        collect_hotkey_container = ttk.Frame(collect_frame)
+        collect_hotkey_container.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        ttk.Label(collect_hotkey_container, text="快捷键:", font=("Microsoft YaHei", 9)).grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
+        self.collect_hotkey_var = tk.StringVar()
+        self.collect_hotkey_entry = ttk.Entry(collect_hotkey_container, textvariable=self.collect_hotkey_var, 
+                                            width=15, font=("Arial", 9), takefocus=False)
+        self.collect_hotkey_entry.grid(row=0, column=1, padx=(0, 10))
+        self.collect_hotkey_entry.bind('<FocusIn>', lambda e: self.on_hotkey_entry_focus_in(e, self.collect_hotkey_var, self.collect_hotkey_entry))
+        self.collect_hotkey_entry.bind('<FocusOut>', lambda e: self.stop_hotkey_capture())
+        self.collect_hotkey_entry.bind('<KeyPress>', lambda e: "break")
+        self.collect_hotkey_entry.bind('<Escape>', lambda e: self.handle_entry_escape(self.collect_hotkey_entry))
+        self.collect_hotkey_entry.bind('<Button-1>', lambda e: self.start_hotkey_capture(self.collect_hotkey_var, self.collect_hotkey_entry))
+        
+        # 采集快捷键状态显示
+        ttk.Label(collect_hotkey_container, text="状态:", font=("Microsoft YaHei", 9)).grid(row=1, column=0, sticky=tk.W, padx=(0, 10), pady=(5, 0))
+        self.collect_hotkey_status_var = tk.StringVar(value="未设置")
+        ttk.Label(collect_hotkey_container, textvariable=self.collect_hotkey_status_var, 
+                 foreground="green", font=("Microsoft YaHei", 9, "bold")).grid(row=1, column=1, sticky=tk.W, pady=(5, 0))
+        
+        # 功能说明
+        ttk.Label(collect_hotkey_container, text="功能说明:", font=("Microsoft YaHei", 9, "bold")).grid(row=2, column=0, sticky=tk.W, padx=(0, 10), pady=(10, 0))
+        ttk.Label(collect_hotkey_container, text="• 在位置设置页面：设置选中物品的坐标\n• 在任务编辑窗口：设置背包第一格坐标", 
+                 font=("Microsoft YaHei", 9), foreground="blue", justify=tk.LEFT).grid(row=2, column=1, sticky=tk.W, pady=(10, 0))
+        
         # 日志级别设置
         log_frame = ttk.LabelFrame(left_column, text="📋 日志设置", padding="15")
-        log_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), pady=(0, 15))
+        log_frame.grid(row=2, column=0, sticky=(tk.W, tk.E), pady=(0, 15))
         
         # 日志级别下拉框
         log_level_container = ttk.Frame(log_frame)
@@ -929,8 +947,8 @@ class UIComponents:
             hotkey_type = 'task_control'
         elif self.current_capture_var == self.reforge_hotkey_var:
             hotkey_type = 'reforge'
-        elif self.current_capture_var == self.coord_hotkey_var:
-            hotkey_type = 'coord'
+        elif self.current_capture_var == self.collect_hotkey_var:
+            hotkey_type = 'collect'
         
         if hotkey_type and hasattr(self.callbacks, 'get') and 'apply_hotkey' in self.callbacks:
             self.callbacks['apply_hotkey'](hotkey_type)
@@ -950,8 +968,8 @@ class UIComponents:
             hotkey_type = 'task_control'
         elif self.current_capture_var == self.reforge_hotkey_var:
             hotkey_type = 'reforge'
-        elif self.current_capture_var == self.coord_hotkey_var:
-            hotkey_type = 'coord'
+        elif self.current_capture_var == self.collect_hotkey_var:
+            hotkey_type = 'collect'
         
         if hotkey_type and hasattr(self.callbacks, 'get') and 'cancel_hotkey' in self.callbacks:
             self.callbacks['cancel_hotkey'](hotkey_type)

@@ -85,10 +85,11 @@ class MouseKeyboardSimulator:
         # 快捷键相关
         self.task_control_hotkey_registered = False
         self.current_task_control_hotkey = ""
-        self.coord_hotkey_registered = False
-        self.current_coord_hotkey = ""
+
         self.reforge_hotkey_registered = False
         self.current_reforge_hotkey = ""
+        self.collect_hotkey_registered = False
+        self.current_collect_hotkey = ""
         
         # 任务相关
         self.selected_reforge_task_id = None
@@ -666,6 +667,73 @@ class MouseKeyboardSimulator:
         except Exception as e:
             self.update_status(f"定时任务控制快捷键执行失败: {str(e)}")
     
+    def on_collect_hotkey_pressed(self, e):
+        """处理采集快捷键按下事件 - 用于设置物品坐标或背包第一格坐标"""
+        try:
+            # 检查快捷键冷却期
+            if not self.check_hotkey_cooldown('collect'):
+                return  # 在冷却期内，忽略此次按键
+            
+            # 检查是否在任务编辑窗口中
+            if self.task_editor.edit_window and self.task_editor.edit_window.winfo_exists():
+                # 在任务编辑窗口中，设置背包第一格坐标
+                self.set_first_slot_coordinate()
+            else:
+                # 在主界面中，设置物品坐标
+                if self.ui.item_var.get():
+                    self.set_item_coordinate()
+                else:
+                    self.update_status("⚠️ 请先在位置设置中选择一个物品")
+            
+        except Exception as e:
+            self.update_status(f"采集快捷键执行失败: {str(e)}")
+    
+    def set_first_slot_coordinate(self):
+        """设置背包第一格坐标（在任务编辑窗口中使用）"""
+        try:
+            # 获取POE窗口分辨率并检查有效性
+            width, height = self.window_manager.get_poe_resolution()
+            if not self.window_manager.is_valid_resolution(width, height):
+                self.show_topmost_messagebox("error", "错误", 
+                    f"POE窗口分辨率无效 ({width}x{height})\n"
+                    "请确保POE窗口大小在合理范围内 (800x600 - 7680x4320)")
+                return
+            
+            # 获取当前鼠标位置（POE相对坐标）
+            screen_x, screen_y = pyautogui.position()
+            
+            # 获取POE窗口信息
+            if not self.window_manager.poe_hwnd:
+                if not self.window_manager.find_poe_window():
+                    self.show_topmost_messagebox("error", "错误", "未找到POE窗口")
+                    return
+            
+            client_rect = self.window_manager.get_client_rect(self.window_manager.poe_hwnd)
+            if not client_rect:
+                self.show_topmost_messagebox("error", "错误", "获取POE窗口客户区失败")
+                return
+            
+            client_x, client_y, client_width, client_height = client_rect
+            
+            # 计算POE相对坐标
+            poe_x = screen_x - client_x
+            poe_y = screen_y - client_y
+            
+            # 检查坐标是否在客户区内
+            if 0 <= poe_x <= client_width and 0 <= poe_y <= client_height:
+                # 更新任务编辑器中的背包第一格坐标输入框
+                if hasattr(self.task_editor, 'edit_first_slot_x_var') and hasattr(self.task_editor, 'edit_first_slot_y_var'):
+                    self.task_editor.edit_first_slot_x_var.set(str(poe_x))
+                    self.task_editor.edit_first_slot_y_var.set(str(poe_y))
+                    self.update_status(f"✅ 已设置背包第一格坐标: ({poe_x}, {poe_y}) [分辨率: {width}x{height}]")
+                else:
+                    self.update_status("⚠️ 无法找到背包第一格坐标输入框")
+            else:
+                self.show_topmost_messagebox("warning", "警告", "鼠标位置不在POE客户区内")
+                
+        except Exception as e:
+            self.show_topmost_messagebox("error", "错误", f"设置背包第一格坐标失败: {str(e)}")
+    
     def check_hotkey_cooldown(self, hotkey_name):
         """检查快捷键是否在冷却期内"""
         import time
@@ -1218,8 +1286,9 @@ class MouseKeyboardSimulator:
                 self.hotkey_manager.register_hotkey('task_control', self.on_task_control_hotkey_pressed)
             elif hotkey_type == 'reforge':
                 self.hotkey_manager.register_hotkey('reforge', self.on_reforge_hotkey_pressed)
-            elif hotkey_type == 'coord':
-                self.hotkey_manager.register_hotkey('coord', self.on_coord_hotkey_pressed)
+
+            elif hotkey_type == 'collect':
+                self.hotkey_manager.register_hotkey('collect', self.on_collect_hotkey_pressed)
         except Exception as e:
             self.update_status(f"应用{hotkey_type}快捷键失败: {str(e)}")
     

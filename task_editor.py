@@ -534,6 +534,24 @@ class TaskEditor:
                                        font=("Arial", 10, "bold"), foreground="#2E86AB")
         current_coord_label.grid(row=0, column=5, sticky=tk.W, pady=(0, 5))
         
+        # 快捷键提示
+        hotkey_tip_frame = ttk.Frame(coord_frame)
+        hotkey_tip_frame.grid(row=1, column=0, columnspan=6, sticky=(tk.W, tk.E), pady=(8, 0))
+        
+        # 获取当前设置的采集快捷键
+        collect_hotkey = self.get_collect_hotkey_display()
+        
+        ttk.Label(hotkey_tip_frame, text="💡 快捷键提示:", font=("Microsoft YaHei", 9, "bold"), 
+                 foreground="#FF6B35").grid(row=0, column=0, sticky=tk.W, padx=(0, 8))
+        
+        if collect_hotkey:
+            tip_text = f"按 {collect_hotkey} 快速设置当前鼠标位置为背包第一格坐标"
+        else:
+            tip_text = "请先在设置页面配置采集快捷键，然后可快速设置坐标"
+        
+        ttk.Label(hotkey_tip_frame, text=tip_text, font=("Microsoft YaHei", 9), 
+                 foreground="#2E86AB").grid(row=0, column=1, sticky=tk.W)
+        
         # 启动鼠标坐标更新
         self.start_mouse_coordinate_update()
         
@@ -3954,6 +3972,18 @@ class TaskEditor:
         # 刷新显示
         self.refresh_execution_list()
         self.update_status(f"已删除 {len(backpack_indices)} 个背包位置步骤")
+    
+    def get_collect_hotkey_display(self):
+        """获取采集快捷键的显示文本"""
+        try:
+            # 从主程序的应用设置中获取采集快捷键
+            if hasattr(self, 'task_manager') and hasattr(self.task_manager, 'app_settings'):
+                collect_hotkey = self.task_manager.app_settings.get('collect_hotkey', '')
+                if collect_hotkey:
+                    return collect_hotkey.upper()
+            return None
+        except Exception as e:
+            return None
     
     def start_mouse_coordinate_update(self):
         """启动鼠标坐标实时更新"""

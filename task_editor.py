@@ -2275,7 +2275,10 @@ class TaskEditor:
             elif step_type == 'move_cell':
                 rows = params.get('rows', 0)
                 cols = params.get('cols', 0)
-                params_str = f"行{rows:+d} 列{cols:+d}"
+                if rows == 0 and cols == 0:
+                    params_str = "移动到上次背包位置(行0 列0)"
+                else:
+                    params_str = f"行{rows:+d} 列{cols:+d}"
             else:
                 params_str = ""
             
@@ -3482,7 +3485,7 @@ class TaskEditor:
         title = "编辑移动单元格" if is_edit_mode else "移动单元格设置"
         
         dialog = tk.Toplevel(self.edit_window)
-        size = "450x400"
+        size = "450x420"
         dialog.title(title)
         dialog.geometry(size)
         dialog.transient(self.edit_window)
@@ -3543,7 +3546,8 @@ class TaskEditor:
         boundary_frame = ttk.LabelFrame(main_frame, text="边界检查规则", padding="10")
         boundary_frame.grid(row=5, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 15))
         
-        boundary_text = """• 行数超过最大行数时，自动移到下一列的第一行
+        boundary_text = """• 行数和列数都为0时，移动到上一次背包位置的坐标
+• 行数超过最大行数时，自动移到下一列的第一行
 • 列数超过最大列数时，停止任务执行
 • 使用背包配置中的行列数作为边界限制
 • 位置跟踪从第1行第1列开始计算"""
@@ -3559,9 +3563,13 @@ class TaskEditor:
                 rows = rows_var.get()
                 cols = cols_var.get()
                 
+                # 允许行数和列数都为0，表示移动到上一次背包位置
+                
+                # 生成描述
                 if rows == 0 and cols == 0:
-                    messagebox.showwarning("警告", "行数和列数不能同时为0")
-                    return
+                    description = '移动单元格: 移动到上次背包位置(行0 列0)'
+                else:
+                    description = f'移动单元格: 行{rows:+d} 列{cols:+d}'
                 
                 if is_edit_mode:
                     result[0] = {
@@ -3569,7 +3577,7 @@ class TaskEditor:
                             'rows': rows,
                             'cols': cols
                         },
-                        'description': f'移动单元格: 行{rows:+d} 列{cols:+d}'
+                        'description': description
                     }
                 else:
                     result[0] = {
@@ -3579,7 +3587,7 @@ class TaskEditor:
                             'rows': rows,
                             'cols': cols
                         },
-                        'description': f'移动单元格: 行{rows:+d} 列{cols:+d}'
+                        'description': description
                     }
                 dialog.destroy()
                 
@@ -3818,6 +3826,8 @@ class TaskEditor:
         elif step_type == 'move_cell':
             rows = params.get('rows', 0)
             cols = params.get('cols', 0)
+            if rows == 0 and cols == 0:
+                return "移动到上次背包位置(行0 列0)"
             return f"行{rows:+d} 列{cols:+d}"
         else:
             return ""

@@ -1102,8 +1102,7 @@ class TaskManager:
                 cols = params.get('cols')
                 if rows is None or cols is None:
                     problematic_steps.append("移动单元格步骤：缺少行数或列数参数")
-                elif rows == 0 and cols == 0:
-                    problematic_steps.append("移动单元格步骤：行数和列数不能同时为0")
+                # 允许行数和列数同时为0，表示移动到上一次背包位置
         
         return problematic_steps
     
@@ -1379,6 +1378,23 @@ class TaskManager:
                 pyautogui.moveTo(target_x, target_y)
                 self.log_debug(f"   ✓ 鼠标移动到背包位置: ({target_x}, {target_y})")
                 
+                # 记录背包位置坐标和对应的行列位置，供移动单元格功能使用
+                self._last_backpack_position = (target_x, target_y)
+                
+                # 计算并记录对应的行列位置
+                if hasattr(self, '_current_task') and self._current_task and hasattr(self._current_task, 'inventory_config') and self._current_task.inventory_config:
+                    bag_height = self._current_task.inventory_config.height
+                    col = (grid_position - 1) // bag_height
+                    row = (grid_position - 1) % bag_height
+                    self._last_backpack_row = row
+                    self._last_backpack_col = col
+                    
+                    # 更新移动单元格的当前位置跟踪器
+                    self.current_cell_row = row
+                    self.current_cell_col = col
+                    
+                    self.log_debug(f"   ✓ 记录背包位置行列: 第{row+1}行第{col+1}列，更新当前位置跟踪器")
+                
             elif step_type == "item_detection":
                 # 物品检测：检查鼠标当前位置是否有物品
                 self.log_info(f"   → 开始物品检测...")
@@ -1433,6 +1449,38 @@ class TaskManager:
                 
                 rows = params.get('rows', 0)
                 cols = params.get('cols', 0)
+                
+                # 如果行和列都是0，表示不移动，保持当前位置
+                if rows == 0 and cols == 0:
+                    self.log_info(f"   → 移动单元格: 行列都为0，保持当前位置第{self.current_cell_row+1}行第{self.current_cell_col+1}列")
+                    
+                    # 计算当前位置的屏幕坐标并移动到该位置
+                    # 获取背包配置
+                    if hasattr(self, '_current_task') and self._current_task and hasattr(self._current_task, 'inventory_config') and self._current_task.inventory_config:
+                        inventory_config = self._current_task.inventory_config
+                        cell_size = inventory_config.cell_size
+                        first_poe_x = getattr(inventory_config, 'first_slot_x', -1)
+                        first_poe_y = getattr(inventory_config, 'first_slot_y', -1)
+                        
+                        if first_poe_x != -1 and first_poe_y != -1:
+                            # 计算当前位置的POE坐标
+                            target_poe_x = first_poe_x + self.current_cell_col * cell_size
+                            target_poe_y = first_poe_y + self.current_cell_row * cell_size
+                            
+                            # 转换为屏幕坐标
+                            target_x, target_y = self.window_manager.poe_to_screen_coordinates(target_poe_x, target_poe_y)
+                            
+                            if target_x is not None and target_y is not None:
+                                pyautogui.moveTo(target_x, target_y)
+                                self.log_debug(f"   ✓ 保持当前位置: ({target_x}, {target_y}) 第{self.current_cell_row+1}行第{self.current_cell_col+1}列")
+                            else:
+                                self.log_warning(f"   ⚠ 无法转换当前位置坐标")
+                        else:
+                            self.log_warning(f"   ⚠ 背包第一格坐标未设置，无法计算当前位置")
+                    else:
+                        self.log_warning(f"   ⚠ 任务未配置背包设置，无法计算当前位置")
+                    
+                    return False  # 继续执行下一步
                 
                 self.log_info(f"   → 移动单元格: 行{rows:+d} 列{cols:+d}")
                 
@@ -1648,9 +1696,7 @@ class TaskManager:
         self.skip_to_next_loop = False
         # 初始化跳过到下一次任务循环标志
         self.skip_to_next_task_loop = False
-        # 重置移动单元格位置跟踪器
-        self.current_cell_row = 0
-        self.current_cell_col = 0
+        # 不重置移动单元格位置跟踪器，保持位置连续性
         
         while step_index < len(execution_steps):
             # 检查任务运行状态

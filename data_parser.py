@@ -19,7 +19,7 @@ class DataParser:
         self.log_enabled = log_enabled
     
     def parse_item_data(self, clipboard_data, reforge_criteria=None):
-        """解析物品数据，提取物品类别等信息，可选择与洗物品条件对比"""
+        """解析物品数据，提取物品类别等信息，可选择与洗练物品条件对比"""
         if not clipboard_data:
             return None
         
@@ -581,7 +581,7 @@ class DataParser:
             return None
 
     def compare_with_multi_condition_criteria(self, data, multi_condition_params):
-        """对比解析结果与多条件组洗物品条件"""
+        """对比解析结果与多条件组洗练物品条件"""
         if not data:
             return {"status": "no_map_data", "message": "没有地图数据"}
         
@@ -649,7 +649,7 @@ class DataParser:
         return result
 
     def compare_with_reforge_criteria(self, data, include_affixes, exclude_affixes, total_affix_count=0):
-        """对比解析结果与洗物品的包含/排除词缀条件"""
+        """对比解析结果与洗练物品的包含/排除词缀条件"""
         if not data:
             return {"status": "no_map_data", "message": "没有地图数据"}
         

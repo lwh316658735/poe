@@ -127,7 +127,7 @@ class MultiConditionParams:
 
 @dataclass
 class ReforgeItemParams:
-    """洗物品参数"""
+    """洗练物品参数"""
     include_affixes: Union[IncludeAffixesParams, MultiConditionParams] = None  # 包含词缀配置
     exclude_affixes: List[str] = None  # 排除词缀列表
     total_affix_count: int = 0  # 前缀和后缀数量总和限制，0表示不限制

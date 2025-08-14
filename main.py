@@ -47,7 +47,7 @@ class MouseKeyboardSimulator:
         self.root.geometry(f"{window_width}x{window_height}+{center_x}+{center_y}")
         self.root.minsize(880, 700)
         
-        # 设置窗口图标clear
+        # 设置窗口图标
         try:
             self.root.iconbitmap("game.ico")
         except Exception as e:
@@ -77,7 +77,7 @@ class MouseKeyboardSimulator:
         self.continuous_left_clicking = False
         self.continuous_right_clicking = False
         self.left_hotkey_registered = False
-        self.reforge_starting = False  # 洗练任务启动状态
+        self.reforge_starting = False  # 任务启动状态
         self.right_hotkey_registered = False
         self.current_left_hotkey = "f1"
         self.current_right_hotkey = "f2"
@@ -90,7 +90,7 @@ class MouseKeyboardSimulator:
         self.reforge_hotkey_registered = False
         self.current_reforge_hotkey = ""
         
-        # 洗练任务相关
+        # 任务相关
         self.selected_reforge_task_id = None
         self.execution_steps = []  # 当前编辑的执行步骤
         self.edit_window = None  # 任务编辑窗口
@@ -113,7 +113,7 @@ class MouseKeyboardSimulator:
             'item_tree_double_click': self.item_tree_double_click,
             'update_status': self.update_status,
             'edit_reforge_task_double_click': self.edit_reforge_task_double_click,
-            # 移除全局背包配置相关回调
+            # 已移除全局背包配置相关回调
             # 'save_inventory_config': self.save_inventory_config,
             # 'load_inventory_config': self.load_inventory_config,
             'set_log_level': self.set_log_level_from_ui,
@@ -160,7 +160,7 @@ class MouseKeyboardSimulator:
         # 加载物品坐标
         self.task_manager.load_item_coordinates()
         
-        # 注释掉全局背包配置加载
+        # 已移除全局背包配置加载
         # self.task_manager.load_inventory_config()
         
         # 加载任务数据
@@ -173,7 +173,7 @@ class MouseKeyboardSimulator:
         # 加载物品列表到UI
         self.load_item_list()
         
-        # 注释掉全局背包配置UI加载
+        # 已移除全局背包配置UI加载
         # self.load_inventory_config_to_ui()
         
         # 加载日志级别到UI
@@ -188,7 +188,7 @@ class MouseKeyboardSimulator:
         if task_count > 0:
             self.update_status(f"已加载 {task_count} 个定时任务")
         if reforge_task_count > 0:
-            self.update_status(f"已加载 {reforge_task_count} 个洗练任务")
+            self.update_status(f"已加载 {reforge_task_count} 个任务")
     
     def refresh_all_lists(self):
         """刷新所有列表显示"""
@@ -207,7 +207,7 @@ class MouseKeyboardSimulator:
             try:
                 self.ui.refresh_reforge_task_list(self.task_manager.reforge_tasks, self.task_manager.window_manager)
             except Exception as reforge_error:
-                print(f"刷新洗练任务列表失败: {reforge_error}")
+                print(f"刷新任务列表失败: {reforge_error}")
             
             try:
                 self.ui.refresh_item_list(self.task_manager.item_coordinates)
@@ -269,7 +269,7 @@ class MouseKeyboardSimulator:
         # 更新UI显示
         self.ui.refresh_item_list(self.task_manager.item_coordinates)
     
-    # 删除了load_inventory_config_to_ui方法，因为不再使用全局背包配置
+    # 已移除load_inventory_config_to_ui方法，因为不再使用全局背包配置
     def load_log_level_to_ui(self):
         """加载日志级别到UI"""
         try:
@@ -389,13 +389,13 @@ class MouseKeyboardSimulator:
             # 重新加载适合当前分辨率的物品坐标文件
             self.task_manager.load_item_coordinates()
             
-            # 注释掉全局背包配置重新加载
+            # 已移除全局背包配置重新加载
             # self.task_manager.load_inventory_config()
             
             # 刷新UI中的物品列表显示
             self.load_item_list()
             
-            # 注释掉全局背包配置UI刷新
+            # 已移除全局背包配置UI刷新
             # self.load_inventory_config_to_ui()
             
             # 获取当前分辨率信息
@@ -665,10 +665,10 @@ class MouseKeyboardSimulator:
         self.last_hotkey_time[hotkey_name] = current_time
         return True  # 可以执行
     
-    # =========================== 洗练任务功能 ===========================
+    # =========================== 任务功能 ===========================
     
     def add_reforge_task(self):
-        """添加洗练任务"""
+        """添加任务"""
         # 这里需要打开任务创建窗口
         self.open_task_create_window()
     
@@ -705,7 +705,7 @@ class MouseKeyboardSimulator:
         
         if task_id:
             if self.task_manager.start_reforge_task(task_id):
-                self.update_status(f"已启动洗练任务: {task_name}")
+                self.update_status(f"已启动任务: {task_name}")
                 self.ui.current_running_task_var.set(task_name)
                 self.refresh_all_lists()
             else:
@@ -719,7 +719,7 @@ class MouseKeyboardSimulator:
                     self.show_topmost_messagebox("warning", "警告", "任务启动失败，请查看日志了解详细信息")
     
     def delete_selected_reforge_task(self):
-        """删除选中的洗练任务"""
+        """删除选中的任务"""
         task_name = self.ui.get_selected_reforge_task_name()
         if not task_name:
             self.show_topmost_messagebox("warning", "警告", "请先选择要删除的任务")
@@ -759,7 +759,7 @@ class MouseKeyboardSimulator:
         self.task_editor.open_task_edit_window(task_id)
     
     def edit_reforge_task_double_click(self, event):
-        """双击编辑洗练任务"""
+        """双击编辑任务"""
         task_name = self.ui.get_selected_reforge_task_name()
         if not task_name:
             return
@@ -775,10 +775,10 @@ class MouseKeyboardSimulator:
             self.open_task_edit_window(task_id)
     
     def export_reforge_task(self):
-        """导出选中的洗练任务"""
+        """导出选中的任务"""
         task_name = self.ui.get_selected_reforge_task_name()
         if not task_name:
-            self.update_status("请先选择要导出的洗练任务")
+            self.update_status("请先选择要导出的任务")
             return
         
         try:
@@ -786,11 +786,11 @@ class MouseKeyboardSimulator:
             import json
             import os
             
-            # 读取现有的洗练任务配置文件
+            # 读取现有的任务配置文件
             config_file = "./configs/洗练任务.json"
             
             if not os.path.exists(config_file):
-                self.update_status("洗练任务配置文件不存在")
+                self.update_status("任务配置文件不存在")
                 return
             
             # 读取所有任务数据
@@ -810,12 +810,12 @@ class MouseKeyboardSimulator:
                 return
             
             # 默认文件名使用任务名称
-            default_filename = f"洗练任务_{task_name}.json"
+            default_filename = f"任务_{task_name}.json"
             # 移除文件名中的非法字符
             default_filename = "".join(c for c in default_filename if c.isalnum() or c in (' ', '-', '_', '.', '(', ')')).rstrip()
             
             file_path = filedialog.asksaveasfilename(
-                title="导出洗练任务",
+                title="导出任务",
                 defaultextension=".json",
                 initialfile=default_filename,
                 filetypes=[("JSON文件", "*.json"), ("所有文件", "*.*")]
@@ -832,7 +832,7 @@ class MouseKeyboardSimulator:
             self.update_status(f"导出任务失败: {str(e)}")
     
     def import_reforge_task(self):
-        """导入洗练任务"""
+        """导入任务"""
         try:
             from tkinter import filedialog, messagebox
             import json
@@ -840,7 +840,7 @@ class MouseKeyboardSimulator:
             
             # 打开文件选择对话框
             file_path = filedialog.askopenfilename(
-                title="导入洗练任务",
+                title="导入任务",
                 filetypes=[("JSON文件", "*.json"), ("所有文件", "*.*")]
             )
             
@@ -923,7 +923,7 @@ class MouseKeyboardSimulator:
             self.update_status(f"导入任务失败: {str(e)}")
     
     def on_reforge_hotkey_pressed(self, e):
-        """处理洗练任务快捷键按下事件"""
+        """处理任务快捷键按下事件"""
         try:
             # 检查快捷键冷却期
             if not self.check_hotkey_cooldown('reforge'):
@@ -931,7 +931,7 @@ class MouseKeyboardSimulator:
                 
             task_name = self.ui.get_selected_reforge_task_name()
             if not task_name:
-                self.update_status("请先选择洗练任务")
+                self.update_status("请先选择任务")
                 return
             
             # 找到对应的任务ID - 修复数字任务名称问题
@@ -947,12 +947,12 @@ class MouseKeyboardSimulator:
                     # 正在运行，停止任务
                     if self.task_manager.stop_reforge_task(task_id):
                         self.ui.current_running_task_var.set("无")
-                        self.update_status(f"已停止洗练任务: {task_name}")
+                        self.update_status(f"已停止任务: {task_name}")
                         self.refresh_all_lists()
                 else:
                     # 未运行，启动任务 - 添加延迟启动
                     self.reforge_starting = True
-                    self.update_status(f"洗练任务启动中，请稍候...")
+                    self.update_status(f"任务启动中，请稍候...")
                     
                     def delayed_start():
                         try:
@@ -971,7 +971,7 @@ class MouseKeyboardSimulator:
                             if self.task_manager.start_reforge_task(task_id):
                                 self.reforge_starting = False  # 重置启动标志
                                 # 使用线程安全的方式更新UI
-                                self.safe_update_status(f"已启动洗练任务: {task_name}")
+                                self.safe_update_status(f"已启动任务: {task_name}")
                                 def update_ui():
                                     self.ui.current_running_task_var.set(task_name)
                                     self.refresh_all_lists()
@@ -998,7 +998,7 @@ class MouseKeyboardSimulator:
                     threading.Thread(target=delayed_start, daemon=True).start()
                 
         except Exception as e:
-            self.update_status(f"洗练任务快捷键执行失败: {str(e)}")
+            self.update_status(f"任务快捷键执行失败: {str(e)}")
     
     # =========================== 物品坐标功能 ===========================
     

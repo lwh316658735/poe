@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 任务编辑器模块
-负责洗练任务的创建和编辑界面
+负责任务的创建和编辑界面
 """
 import tkinter as tk
 from tkinter import ttk, messagebox
@@ -78,7 +78,7 @@ class TaskEditor:
         # 创建美化的任务创建对话框
         dialog = tk.Toplevel(self.parent)
         size = "550x700"
-        dialog.title("创建洗练任务")
+        dialog.title("创建任务")
         dialog.geometry(size)
         dialog.transient(self.parent)
         dialog.grab_set()
@@ -98,7 +98,7 @@ class TaskEditor:
         main_frame.grid_columnconfigure(1, weight=1)
         
         # 标题 - 居中美化
-        title_label = ttk.Label(main_frame, text="创建洗练任务", font=("Microsoft YaHei", 14, "bold"))
+        title_label = ttk.Label(main_frame, text="创建任务", font=("Microsoft YaHei", 14, "bold"))
         title_label.grid(row=0, column=0, columnspan=2, pady=(0, 25))
         
         # 基本设置框架
@@ -180,7 +180,7 @@ class TaskEditor:
         interval_spinbox.grid(row=1, column=1, sticky=(tk.W, tk.E), pady=(0, 8))
         
         # 提示说明
-        ttk.Label(exec_frame, text="💡 间隔时间为每次完整洗练循环后的等待时间", 
+        ttk.Label(exec_frame, text="💡 间隔时间为每次完整任务循环后的等待时间", 
                  font=("Microsoft YaHei", 8), foreground="#666666").grid(
                  row=2, column=0, columnspan=2, pady=(5, 0))
         
@@ -202,7 +202,7 @@ class TaskEditor:
   • 鼠标移动和点击 - 定位和交互
   • 键盘操作 - 按键控制
   • 循环控制 - 重复执行部分步骤
-  • 洗物品操作 - 检查物品词缀条件"""
+  • 洗练物品操作 - 检查物品词缀条件"""
         
         info_text.insert(tk.END, info_content)
         info_text.config(state=tk.DISABLED)
@@ -259,7 +259,7 @@ class TaskEditor:
             # 更新任务的分辨率
             if task_id in self.task_manager.reforge_tasks:
                 self.task_manager.reforge_tasks[task_id].resolution = resolution
-            self.update_status(f"洗练任务 {task_name} 创建成功")
+            self.update_status(f"任务 {task_name} 创建成功")
             
             # 刷新任务列表
             if self.refresh_callback:
@@ -342,7 +342,7 @@ class TaskEditor:
         ttk.Button(function_frame, text="鼠标点击", command=lambda: self.add_function("click")).grid(row=2, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="键盘操作", command=lambda: self.add_function("keyboard")).grid(row=3, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="循环块", command=lambda: self.add_function("loop")).grid(row=4, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="洗物品", command=lambda: self.add_function("reforge_item")).grid(row=5, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="洗练物品", command=lambda: self.add_function("reforge_item")).grid(row=5, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="放置物品", command=lambda: self.add_function("place_item")).grid(row=6, column=0, pady=2, sticky=(tk.W, tk.E))
 
         ttk.Button(function_frame, text="物品检测", command=lambda: self.add_function("item_detection")).grid(row=7, column=0, pady=2, sticky=(tk.W, tk.E))

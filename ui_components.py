@@ -62,9 +62,9 @@ class UIComponents:
         self.bind_click_events_to_all_widgets()
     
     def create_automation_tab(self):
-        """创建自动化功能Tab页"""
+        """创建主页Tab页"""
         automation_frame = ttk.Frame(self.notebook, padding="10")
-        self.notebook.add(automation_frame, text="自动化功能")
+        self.notebook.add(automation_frame, text="主页")
         
         # 左键连续点击控制
         left_click_frame = ttk.LabelFrame(automation_frame, text="左键连点(Ctrl+左键)", padding="10")
@@ -226,9 +226,9 @@ class UIComponents:
         task_frame.rowconfigure(1, weight=1)  # 让任务列表框架能填充空间
     
     def create_reforge_tab(self):
-        """创建物品洗练Tab页"""
+        """创建自动化功能Tab页"""
         reforge_frame = ttk.Frame(self.notebook, padding="10")
-        self.notebook.add(reforge_frame, text="物品洗练")
+        self.notebook.add(reforge_frame, text="自动化功能")
         
         # 创建子Tab控件
         self.reforge_notebook = ttk.Notebook(reforge_frame)
@@ -243,13 +243,13 @@ class UIComponents:
         reforge_frame.rowconfigure(0, weight=1)
     
     def create_item_reforge_tab(self):
-        """创建物品洗练子Tab页"""
+        """创建任务子Tab页"""
         item_frame = ttk.Frame(self.reforge_notebook, padding="10")
-        self.reforge_notebook.add(item_frame, text="洗练任务")
+        self.reforge_notebook.add(item_frame, text="任务")
         
         
-        # 洗练任务列表区域 - 增强填充效果
-        list_frame = ttk.LabelFrame(item_frame, text="📋 洗练任务列表", padding="12")
+        # 任务列表区域 - 增强填充效果
+        list_frame = ttk.LabelFrame(item_frame, text="📋 任务列表", padding="12")
         list_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
         
         # 配置列表框架的网格权重，使其能够填充空间
@@ -289,7 +289,7 @@ class UIComponents:
         reforge_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
         self.reforge_task_tree.configure(yscrollcommand=reforge_scrollbar.set)
         
-        # 洗练任务快捷键控制区域 - 紧凑布局
+        # 任务快捷键控制区域 - 紧凑布局
         reforge_hotkey_frame = ttk.LabelFrame(item_frame, text="⌨️ 快捷键控制", padding="10")
         reforge_hotkey_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(8, 0))
         
@@ -1027,7 +1027,7 @@ class UIComponents:
                 self.task_tree.focus(item_id)
     
     def refresh_reforge_task_list(self, tasks, window_manager=None):
-        """刷新洗练任务列表显示"""
+        """刷新任务列表显示"""
         # 保存当前选中的任务名称
         selected_task_name = self.get_selected_reforge_task_name()
         
@@ -1104,7 +1104,7 @@ class UIComponents:
         return int(self.task_tree.item(item)['values'][0])
     
     def get_selected_reforge_task_name(self):
-        """获取选中的洗练任务名称"""
+        """获取选中的任务名称"""
         selection = self.reforge_task_tree.selection()
         if not selection:
             return None
@@ -1112,7 +1112,7 @@ class UIComponents:
         return self.reforge_task_tree.item(item)['values'][0]
     
     def show_reforge_task_context_menu(self, event):
-        """显示洗练任务右键菜单"""
+        """显示任务右键菜单"""
         # 选中点击的项目
         item = self.reforge_task_tree.identify_row(event.y)
         if item:

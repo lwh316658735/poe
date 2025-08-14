@@ -1228,8 +1228,8 @@ class TaskManager:
                 
                 pyperclip.copy("")
                 time.sleep(0.05)
-                # 洗物品流程：循环检查物品直到符合条件
-                self.log_info(f"   → 开始洗物品流程...")        
+                # 洗练物品流程：循环检查物品直到符合条件
+                self.log_info(f"   → 开始洗练物品流程...")        
                 # 获取物品信息：按住CTRL+ALT，按C，松开CTRL+ALT，读取剪切板
                 # 按住 CTRL 和 ALT
                 pyautogui.keyDown('ctrl')
@@ -1249,7 +1249,7 @@ class TaskManager:
                 try:
                     clipboard_data = pyperclip.paste()
                     if clipboard_data:       
-                        # 解析物品数据，传入洗物品的词缀条件进行对比
+                        # 解析物品数据，传入洗练物品的词缀条件进行对比
                         include_affixes = params.get('include_affixes', [])
                         
                         # 检查是否为多条件组格式

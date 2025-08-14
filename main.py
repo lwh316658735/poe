@@ -240,7 +240,14 @@ class MouseKeyboardSimulator:
     def set_log_level_from_ui(self):
         """从UI设置日志级别"""
         try:
-            level = int(self.ui.log_level_var.get())
+            # 从下拉框文本中提取数字级别
+            selected_text = self.ui.log_level_var.get()
+            if selected_text and ' - ' in selected_text:
+                level = int(selected_text.split(' - ')[0])
+            else:
+                # 兼容旧的纯数字格式
+                level = int(selected_text) if selected_text.isdigit() else 3
+            
             self.task_manager.set_log_level(level)
             
             # 根据日志级别控制日志区域显示
@@ -274,7 +281,18 @@ class MouseKeyboardSimulator:
         """加载日志级别到UI"""
         try:
             current_level = self.task_manager.log_level
-            self.ui.log_level_var.set(str(current_level))
+            
+            # 设置下拉框显示对应的文本
+            level_text_map = {
+                0: "0 - 关闭",
+                1: "1 - 错误", 
+                2: "2 - 警告",
+                3: "3 - 信息",
+                4: "4 - 详细"
+            }
+            
+            display_text = level_text_map.get(current_level, "3 - 信息")
+            self.ui.log_level_var.set(display_text)
             
             # 根据当前日志级别设置日志区域显示状态
             if current_level == 0:

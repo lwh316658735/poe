@@ -6,7 +6,7 @@ UI组件模块
 import tkinter as tk
 from tkinter import ttk, messagebox
 import keyboard
-from version import get_version_info, get_version_string, get_latest_changes, get_all_version_history
+from version import get_version_info, get_version_string, SHOW_FLOW_TAB
 
 
 class UIComponents:
@@ -53,7 +53,10 @@ class UIComponents:
         self.create_automation_tab()
         self.create_reforge_tab()
         self.create_settings_tab()
-        self.create_experimental_tab()
+        
+        # 根据配置决定是否显示流程tab
+        if SHOW_FLOW_TAB:
+            self.create_experimental_tab()
         
         # 创建状态栏
         self.create_status_bar()
@@ -396,105 +399,119 @@ class UIComponents:
 
     def create_settings_tab(self):
         """创建设置Tab页"""
-        settings_frame = ttk.Frame(self.notebook, padding="10")
+        settings_frame = ttk.Frame(self.notebook, padding="15")
         self.notebook.add(settings_frame, text="设置")
         
-        # 应用设置区域
-        app_frame = ttk.LabelFrame(settings_frame, text="应用设置", padding="10")
-        app_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        # 创建主容器，使用两列布局
+        main_container = ttk.Frame(settings_frame)
+        main_container.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
-        ttk.Label(app_frame, text="程序状态:").grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
+        # 左列 - 应用设置
+        left_column = ttk.Frame(main_container)
+        left_column.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(0, 10))
+        
+        # 应用设置区域
+        app_frame = ttk.LabelFrame(left_column, text="🔧 应用设置", padding="15")
+        app_frame.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 15))
+        
+        # 程序状态
+        status_frame = ttk.Frame(app_frame)
+        status_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        ttk.Label(status_frame, text="程序状态:", font=("Microsoft YaHei", 9)).grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
         self.app_status_var = tk.StringVar(value="已就绪")
-        ttk.Label(app_frame, textvariable=self.app_status_var, foreground="green").grid(row=0, column=1, sticky=tk.W)
+        status_label = ttk.Label(status_frame, textvariable=self.app_status_var, foreground="green", font=("Microsoft YaHei", 9, "bold"))
+        status_label.grid(row=0, column=1, sticky=tk.W)
         
         # 任务启动延迟设置
-        ttk.Label(app_frame, text="启动延迟(毫秒):").grid(row=0, column=2, sticky=tk.W, padx=(20, 5))
+        delay_frame = ttk.Frame(app_frame)
+        delay_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        ttk.Label(delay_frame, text="启动延迟:", font=("Microsoft YaHei", 9)).grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
         self.task_startup_delay_var = tk.StringVar(value="500")
-        self.task_startup_delay_spinbox = ttk.Spinbox(app_frame, from_=0, to=5000, increment=100,
-                                                     textvariable=self.task_startup_delay_var, width=8,
+        self.task_startup_delay_spinbox = ttk.Spinbox(delay_frame, from_=0, to=5000, increment=100,
+                                                     textvariable=self.task_startup_delay_var, width=10,
                                                      command=self.callbacks.get('update_startup_delay', lambda: None))
-        self.task_startup_delay_spinbox.grid(row=0, column=3, padx=(0, 20))
+        self.task_startup_delay_spinbox.grid(row=0, column=1, padx=(0, 5))
+        ttk.Label(delay_frame, text="毫秒", font=("Microsoft YaHei", 9)).grid(row=0, column=2, sticky=tk.W)
         self.task_startup_delay_var.trace('w', lambda *args: self.callbacks.get('update_startup_delay', lambda: None)())
         
         # 窗口置顶设置
-        ttk.Label(app_frame, text="窗口置顶:").grid(row=0, column=4, sticky=tk.W, padx=(0, 10))
+        topmost_frame = ttk.Frame(app_frame)
+        topmost_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
         self.window_topmost_var = tk.BooleanVar(value=False)
-        self.window_topmost_check = ttk.Checkbutton(app_frame, text="保持窗口在最前", 
+        self.window_topmost_check = ttk.Checkbutton(topmost_frame, text="保持窗口在最前", 
                                                    variable=self.window_topmost_var,
                                                    command=self.callbacks.get('toggle_window_topmost', lambda: None))
-        self.window_topmost_check.grid(row=0, column=5, sticky=tk.W)
+        self.window_topmost_check.grid(row=0, column=0, sticky=tk.W)
         
         # 日志级别设置
-        ttk.Label(app_frame, text="日志级别:").grid(row=1, column=0, sticky=tk.W, padx=(0, 10), pady=(10, 0))
-        self.log_level_var = tk.StringVar(value="3")
-        log_level_frame = ttk.Frame(app_frame)
-        log_level_frame.grid(row=1, column=1, sticky=tk.W, pady=(10, 0))
+        log_frame = ttk.LabelFrame(left_column, text="📋 日志设置", padding="15")
+        log_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), pady=(0, 15))
         
-        # 日志级别选择
-        log_levels = [
-            ("0 - 关闭", "0"),
-            ("1 - 错误", "1"),
-            ("2 - 警告", "2"),
-            ("3 - 信息", "3"),
-            ("4 - 详细", "4")
+        # 日志级别下拉框
+        log_level_container = ttk.Frame(log_frame)
+        log_level_container.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+        
+        ttk.Label(log_level_container, text="日志级别:", font=("Microsoft YaHei", 9)).grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
+        
+        self.log_level_var = tk.StringVar(value="3 - 信息")
+        self.log_level_combobox = ttk.Combobox(log_level_container, textvariable=self.log_level_var, 
+                                              width=15, state="readonly", font=("Microsoft YaHei", 9))
+        
+        # 设置下拉框选项
+        log_level_options = [
+            "0 - 关闭",
+            "1 - 错误", 
+            "2 - 警告",
+            "3 - 信息",
+            "4 - 详细"
         ]
+        self.log_level_combobox['values'] = log_level_options
+        self.log_level_combobox.grid(row=0, column=1, sticky=tk.W)
         
-        for i, (text, value) in enumerate(log_levels):
-            ttk.Radiobutton(log_level_frame, text=text, variable=self.log_level_var, value=value,
-                           command=self.callbacks.get('set_log_level', lambda: None)).grid(row=0, column=i, padx=(0, 10))
+        # 绑定选择变化事件
+        self.log_level_combobox.bind('<<ComboboxSelected>>', self.on_log_level_changed)
         
-        # 版本信息区域
-        version_frame = ttk.LabelFrame(settings_frame, text="版本信息", padding="10")
-        version_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        # 右列 - 版本信息
+        right_column = ttk.Frame(main_container)
+        right_column.grid(row=0, column=1, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(10, 0))
+        
+        # 版本信息区域 - 美化设计
+        version_frame = ttk.LabelFrame(right_column, text="ℹ️ 版本信息", padding="20")
+        version_frame.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 15))
         
         # 获取版本信息
         version_info = get_version_info()
         
-        # 版本号
-        ttk.Label(version_frame, text="版本:").grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
-        ttk.Label(version_frame, text=get_version_string(), font=("Arial", 10, "bold"), 
-                 foreground="blue").grid(row=0, column=1, sticky=tk.W)
+        # 创建版本信息的网格布局
+        info_items = [
+            ("版本:", get_version_string(), "blue", True),
+            ("构建日期:", version_info["build_date"], "black", False),
+            ("作者:", version_info["author"], "black", False),
+        ]
         
-        # 构建日期
-        ttk.Label(version_frame, text="构建日期:").grid(row=1, column=0, sticky=tk.W, padx=(0, 10), pady=(5, 0))
-        ttk.Label(version_frame, text=version_info["build_date"]).grid(row=1, column=1, sticky=tk.W, pady=(5, 0))
+        for i, (label_text, value_text, color, bold) in enumerate(info_items):
+            ttk.Label(version_frame, text=label_text, font=("Microsoft YaHei", 9)).grid(
+                row=i, column=0, sticky=tk.W, padx=(0, 15), pady=8)
+            
+            font_style = ("Microsoft YaHei", 9, "bold") if bold else ("Microsoft YaHei", 9)
+            ttk.Label(version_frame, text=value_text, font=font_style, foreground=color).grid(
+                row=i, column=1, sticky=tk.W, pady=8)
         
-        # 作者
-        ttk.Label(version_frame, text="作者:").grid(row=2, column=0, sticky=tk.W, padx=(0, 10), pady=(5, 0))
-        ttk.Label(version_frame, text=version_info["author"]).grid(row=2, column=1, sticky=tk.W, pady=(5, 0))
-        
-        # 描述
-        ttk.Label(version_frame, text="描述:").grid(row=3, column=0, sticky=tk.NW, padx=(0, 10), pady=(5, 0))
-        desc_label = ttk.Label(version_frame, text=version_info["description"], wraplength=400)
-        desc_label.grid(row=3, column=1, sticky=tk.W, pady=(5, 0))
-        
-        # 更新日志区域
-        changelog_frame = ttk.LabelFrame(settings_frame, text="版本历史", padding="10")
-        changelog_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
-        
-        # 创建滚动文本框显示更新内容
-        changelog_text = tk.Text(changelog_frame, width=60, height=10, wrap=tk.WORD, 
-                               font=("Microsoft YaHei", 9), state=tk.NORMAL)
-        changelog_scrollbar = ttk.Scrollbar(changelog_frame, orient=tk.VERTICAL, command=changelog_text.yview)
-        changelog_text.configure(yscrollcommand=changelog_scrollbar.set)
-        
-        # 插入所有版本历史记录
-        all_changes = get_all_version_history()
-        changelog_text.delete(1.0, tk.END)
-        for change in all_changes:
-            changelog_text.insert(tk.END, f"{change}\n")
-        
-        # 设置为只读
-        changelog_text.configure(state=tk.DISABLED)
-        
-        changelog_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
-        changelog_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        # 描述信息 - 单独一行
+        ttk.Label(version_frame, text="描述:", font=("Microsoft YaHei", 9)).grid(
+            row=3, column=0, sticky=tk.NW, padx=(0, 15), pady=8)
+        desc_label = ttk.Label(version_frame, text=version_info["description"], 
+                              wraplength=300, font=("Microsoft YaHei", 9), justify=tk.LEFT)
+        desc_label.grid(row=3, column=1, sticky=tk.W, pady=8)
         
         # 配置网格权重
-        changelog_frame.columnconfigure(0, weight=1)
-        changelog_frame.rowconfigure(0, weight=1)
+        main_container.columnconfigure(0, weight=1)
+        main_container.columnconfigure(1, weight=1)
+        main_container.rowconfigure(0, weight=1)
         settings_frame.columnconfigure(0, weight=1)
-        settings_frame.rowconfigure(2, weight=1)
+        settings_frame.rowconfigure(0, weight=1)
+        left_column.columnconfigure(0, weight=1)
+        right_column.columnconfigure(0, weight=1)
     
     def create_experimental_tab(self):
         """创建流程Tab页"""
@@ -985,6 +1002,15 @@ class UIComponents:
         
         # 从根窗口开始递归绑定
         bind_recursive(self.root)
+    
+    def on_log_level_changed(self, event=None):
+        """处理日志级别下拉框选择变化"""
+        try:
+            # 调用回调函数更新日志级别
+            if 'set_log_level' in self.callbacks:
+                self.callbacks['set_log_level']()
+        except Exception as e:
+            print(f"处理日志级别变化失败: {e}")
     
     # =========================== 辅助方法 ===========================
     

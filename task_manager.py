@@ -1725,6 +1725,17 @@ class TaskManager:
                         
                         self.log_debug(f"   → 开始执行引用任务: {len(referenced_task.execution_steps)}个步骤, 循环{ref_loop_count}次")
                         
+                        # 打印引用任务的完整步骤列表
+                        self.log_info(f"   → 引用任务 {task_name} 的步骤列表:")
+                        for i, step in enumerate(referenced_task.execution_steps, 1):
+                            step_info = step if isinstance(step, dict) else {
+                                'step': step.step,
+                                'type': step.type,
+                                'params': step.params,
+                                'description': step.description
+                            }
+                            self.log_info(f"     【步骤{i}】{step_info['description']}")
+                        
                         # 执行引用任务的循环
                         current_ref_loop = 0
                         while referenced_task.is_running:

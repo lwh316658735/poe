@@ -3364,7 +3364,12 @@ class TaskEditor:
         
         if step:
             # 设置步骤编号
-            step['step'] = position + 1
+            if hasattr(step, 'step'):
+                # ExecutionStep 对象
+                step.step = position + 1
+            else:
+                # 字典格式
+                step['step'] = position + 1
             
             # 在指定位置插入步骤
             self.execution_steps.insert(position, step)

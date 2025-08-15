@@ -1121,8 +1121,12 @@ class UIComponents:
                 task_resolution != '未知' and task_resolution != current_resolution):
                 resolution_display = f"{task_resolution} ⚠️"  # 添加警告标记
             
+            # 检查是否为子任务
+            is_subtask = task.name.startswith("子任务-")
+            display_name = f"🔗 {task.name}" if is_subtask else task.name
+            
             item_id = self.reforge_task_tree.insert('', 'end', values=(
-                task.name,
+                display_name,
                 description,
                 loop_text,
                 task.interval,
@@ -1130,12 +1134,21 @@ class UIComponents:
                 status
             ))
             
+            # 设置标签用于样式
+            tags = []
+            
             # 如果分辨率不匹配，设置不同的颜色
             if (current_resolution and current_resolution != '未知' and 
                 task_resolution != '未知' and task_resolution != current_resolution):
                 self.reforge_task_tree.set(item_id, '分辨率', resolution_display)
-                # 为整行设置标签，用于后续样式设置
-                self.reforge_task_tree.item(item_id, tags=('resolution_mismatch',))
+                tags.append('resolution_mismatch')
+            
+            # 如果是子任务，添加子任务标签
+            if is_subtask:
+                tags.append('subtask')
+            
+            if tags:
+                self.reforge_task_tree.item(item_id, tags=tuple(tags))
             
             # 如果是之前选中的任务，重新选中它
             if selected_task_name and str(task.name) == str(selected_task_name):
@@ -1144,6 +1157,8 @@ class UIComponents:
         
         # 配置不匹配分辨率的样式
         self.reforge_task_tree.tag_configure('resolution_mismatch', foreground='red')
+        # 配置子任务的样式
+        self.reforge_task_tree.tag_configure('subtask', foreground='gray')
     
     def refresh_item_list(self, items):
         """刷新物品坐标列表显示"""
@@ -1174,7 +1189,12 @@ class UIComponents:
         if not selection:
             return None
         item = selection[0]
-        return self.reforge_task_tree.item(item)['values'][0]
+        display_name = self.reforge_task_tree.item(item)['values'][0]
+        
+        # 如果是子任务（带🔗前缀），去掉前缀返回原始名称
+        if display_name.startswith("🔗 "):
+            return display_name[2:]  # 去掉"🔗 "前缀
+        return display_name
     
     def on_task_tree_click(self, event):
         """处理定时任务列表点击事件"""

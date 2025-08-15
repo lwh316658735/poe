@@ -422,7 +422,7 @@ class UIComponents:
         # 任务启动延迟设置
         delay_frame = ttk.Frame(app_frame)
         delay_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
-        ttk.Label(delay_frame, text="启动延迟:", font=("Microsoft YaHei", 9)).grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
+        ttk.Label(delay_frame, text="任务启动延迟:", font=("Microsoft YaHei", 9)).grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
         self.task_startup_delay_var = tk.StringVar(value="500")
         self.task_startup_delay_spinbox = ttk.Spinbox(delay_frame, from_=0, to=5000, increment=100,
                                                      textvariable=self.task_startup_delay_var, width=10,
@@ -439,6 +439,15 @@ class UIComponents:
                                                    variable=self.window_topmost_var,
                                                    command=self.callbacks.get('toggle_window_topmost', lambda: None))
         self.window_topmost_check.grid(row=0, column=0, sticky=tk.W)
+        
+        # 任务窗口面板显示设置
+        task_panel_frame = ttk.Frame(app_frame)
+        task_panel_frame.grid(row=3, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        self.show_task_panel_var = tk.BooleanVar(value=True)
+        self.show_task_panel_check = ttk.Checkbutton(task_panel_frame, text="显示任务窗口面板", 
+                                                    variable=self.show_task_panel_var,
+                                                    command=self.callbacks.get('toggle_task_panel', lambda: None))
+        self.show_task_panel_check.grid(row=0, column=0, sticky=tk.W)
         
         # 采集快捷键设置
         collect_frame = ttk.LabelFrame(left_column, text="⚡ 采集快捷键", padding="15")

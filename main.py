@@ -99,6 +99,9 @@ class MouseKeyboardSimulator:
         # 鼠标坐标更新定时器
         self.coordinate_timer = None
         
+        # 任务面板窗口
+        self.task_panel_window = None
+        
         
         # 创建UI界面回调函数字典
         self.ui_callbacks = {
@@ -128,6 +131,7 @@ class MouseKeyboardSimulator:
             'add_item_coordinate': self.add_item_coordinate,
             'delete_selected_item': self.delete_selected_item,
             'create_process': self.create_process,
+            'toggle_task_panel': self.toggle_task_panel,
         }
         
         # 创建UI组件
@@ -315,8 +319,17 @@ class MouseKeyboardSimulator:
             startup_delay = getattr(self.task_manager, 'app_settings', {}).get('task_startup_delay', 500)
             self.ui.task_startup_delay_var.set(str(startup_delay))
             
+            # 从TaskManager的app_settings中获取任务面板显示设置
+            show_task_panel = getattr(self.task_manager, 'app_settings', {}).get('show_task_panel', True)
+            self.ui.show_task_panel_var.set(show_task_panel)
+            
             # 应用窗口置顶设置
             self.root.attributes('-topmost', is_topmost)
+            
+            # 根据设置显示任务面板
+            if show_task_panel:
+                # 延迟显示任务面板，确保主窗口已完全加载
+                self.root.after(1000, self.show_task_panel)
             
         except Exception as e:
             print(f"加载窗口设置到UI失败: {e}")
@@ -794,6 +807,7 @@ class MouseKeyboardSimulator:
             if self.task_manager.start_reforge_task(task_id):
                 self.update_status(f"已启动任务: {task_name}")
                 self.ui.current_running_task_var.set(task_name)
+                self.sync_task_panel_status()
                 self.refresh_all_lists()
             else:
                 # 获取任务信息用于错误提示
@@ -825,6 +839,7 @@ class MouseKeyboardSimulator:
                     self.update_status(f"任务 '{task_name}' 已删除")
                     if self.task_manager.current_running_task == task_id:
                         self.ui.current_running_task_var.set("无")
+                        self.sync_task_panel_status()
                     self.refresh_all_lists()
     
     def copy_selected_reforge_task(self):
@@ -881,6 +896,7 @@ class MouseKeyboardSimulator:
             task_id = self.task_manager.current_running_task
             if self.task_manager.stop_reforge_task(task_id):
                 self.ui.current_running_task_var.set("无")
+                self.sync_task_panel_status()
                 self.refresh_all_lists()
         else:
             self.show_topmost_messagebox("info", "提示", "没有正在运行的任务")
@@ -1132,6 +1148,7 @@ class MouseKeyboardSimulator:
                     # 正在运行，停止任务
                     if self.task_manager.stop_reforge_task(task_id):
                         self.ui.current_running_task_var.set("无")
+                        self.sync_task_panel_status()
                         self.update_status(f"已停止任务: {task_name}")
                         self.refresh_all_lists()
                 else:
@@ -1159,6 +1176,7 @@ class MouseKeyboardSimulator:
                                 self.safe_update_status(f"已启动任务: {task_name}")
                                 def update_ui():
                                     self.ui.current_running_task_var.set(task_name)
+                                    self.sync_task_panel_status()
                                     self.refresh_all_lists()
                                 self.root.after(0, update_ui)
                             else:
@@ -1367,6 +1385,185 @@ class MouseKeyboardSimulator:
         except Exception as e:
             self.update_status(f"设置窗口置顶失败: {str(e)}")
     
+    def toggle_task_panel(self):
+        """切换任务窗口面板显示状态"""
+        try:
+            show_panel = self.ui.show_task_panel_var.get()
+            
+            if show_panel:
+                # 显示任务面板
+                self.show_task_panel()
+            else:
+                # 隐藏任务面板
+                self.hide_task_panel()
+            
+            # 保存设置到配置
+            self.task_manager.app_settings['show_task_panel'] = show_panel
+            self.task_manager.save_app_settings()
+            
+            status_text = "已显示" if show_panel else "已隐藏"
+            self.update_status(f"任务窗口面板 {status_text}")
+            
+        except Exception as e:
+            self.update_status(f"设置任务窗口面板显示状态失败: {str(e)}")
+    
+    def create_task_panel(self):
+        """创建任务面板窗口"""
+        if self.task_panel_window is not None:
+            return
+        
+        # 创建无边框的置顶窗口
+        self.task_panel_window = tk.Toplevel(self.root)
+        self.task_panel_window.title("任务面板")
+        self.task_panel_window.overrideredirect(True)  # 无边框
+        self.task_panel_window.attributes('-topmost', True)  # 置顶
+        self.task_panel_window.attributes('-alpha', 0.9)  # 半透明
+        
+        # 设置窗口大小和位置（左上角）
+        panel_width = 300
+        panel_height = 200
+        self.task_panel_window.geometry(f"{panel_width}x{panel_height}+10+10")
+        
+        # 设置背景色
+        self.task_panel_window.configure(bg='#2b2b2b')
+        
+        # 创建主框架
+        main_frame = tk.Frame(self.task_panel_window, bg='#2b2b2b', padx=10, pady=10)
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 标题栏（可拖拽）
+        title_frame = tk.Frame(main_frame, bg='#404040', height=30)
+        title_frame.pack(fill=tk.X, pady=(0, 10))
+        title_frame.pack_propagate(False)
+        
+        # 标题文本
+        title_label = tk.Label(title_frame, text="任务面板", bg='#404040', fg='white', 
+                              font=('Microsoft YaHei', 10, 'bold'))
+        title_label.pack(side=tk.LEFT, padx=10, pady=5)
+        
+        # 关闭按钮
+        close_btn = tk.Button(title_frame, text="×", bg='#ff4444', fg='white', 
+                             font=('Arial', 12, 'bold'), width=3, height=1,
+                             command=self.close_task_panel, relief=tk.FLAT)
+        close_btn.pack(side=tk.RIGHT, padx=2, pady=2)
+        
+        # 最小化按钮
+        minimize_btn = tk.Button(title_frame, text="−", bg='#666666', fg='white',
+                               font=('Arial', 12, 'bold'), width=3, height=1,
+                               command=self.minimize_task_panel, relief=tk.FLAT)
+        minimize_btn.pack(side=tk.RIGHT, padx=2, pady=2)
+        
+        # 绑定拖拽事件
+        title_frame.bind('<Button-1>', self.start_drag_task_panel)
+        title_frame.bind('<B1-Motion>', self.drag_task_panel)
+        title_label.bind('<Button-1>', self.start_drag_task_panel)
+        title_label.bind('<B1-Motion>', self.drag_task_panel)
+        
+        # 内容区域
+        content_frame = tk.Frame(main_frame, bg='#2b2b2b')
+        content_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 当前运行任务显示
+        current_task_frame = tk.Frame(content_frame, bg='#2b2b2b')
+        current_task_frame.pack(fill=tk.X, pady=(0, 10))
+        
+        tk.Label(current_task_frame, text="当前任务:", bg='#2b2b2b', fg='white', 
+                font=('Microsoft YaHei', 9)).pack(side=tk.LEFT)
+        
+        self.panel_current_task_var = tk.StringVar(value="无")
+        tk.Label(current_task_frame, textvariable=self.panel_current_task_var, 
+                bg='#2b2b2b', fg='#00ff00', font=('Microsoft YaHei', 9, 'bold')).pack(side=tk.LEFT, padx=(10, 0))
+        
+        # 任务状态显示
+        status_frame = tk.Frame(content_frame, bg='#2b2b2b')
+        status_frame.pack(fill=tk.X, pady=(0, 10))
+        
+        tk.Label(status_frame, text="状态:", bg='#2b2b2b', fg='white', 
+                font=('Microsoft YaHei', 9)).pack(side=tk.LEFT)
+        
+        self.panel_status_var = tk.StringVar(value="就绪")
+        tk.Label(status_frame, textvariable=self.panel_status_var, 
+                bg='#2b2b2b', fg='#ffff00', font=('Microsoft YaHei', 9)).pack(side=tk.LEFT, padx=(10, 0))
+        
+        # 快捷操作按钮
+        button_frame = tk.Frame(content_frame, bg='#2b2b2b')
+        button_frame.pack(fill=tk.X, pady=(10, 0))
+        
+        # 停止任务按钮
+        stop_btn = tk.Button(button_frame, text="停止任务", bg='#ff6666', fg='white',
+                            font=('Microsoft YaHei', 9), command=self.stop_current_task_from_panel)
+        stop_btn.pack(side=tk.LEFT, padx=(0, 10))
+        
+        # 初始化拖拽变量
+        self.drag_start_x = 0
+        self.drag_start_y = 0
+        
+        # 同步当前运行任务状态
+        self.sync_task_panel_status()
+    
+    def show_task_panel(self):
+        """显示任务面板"""
+        if self.task_panel_window is None:
+            self.create_task_panel()
+        else:
+            self.task_panel_window.deiconify()
+    
+    def hide_task_panel(self):
+        """隐藏任务面板"""
+        if self.task_panel_window is not None:
+            self.task_panel_window.withdraw()
+    
+    def close_task_panel(self):
+        """关闭任务面板并取消勾选"""
+        self.hide_task_panel()
+        self.ui.show_task_panel_var.set(False)
+        self.task_manager.app_settings['show_task_panel'] = False
+        self.task_manager.save_app_settings()
+        self.update_status("任务窗口面板已关闭")
+    
+    def minimize_task_panel(self):
+        """最小化任务面板"""
+        self.hide_task_panel()
+        self.ui.show_task_panel_var.set(False)
+        self.task_manager.app_settings['show_task_panel'] = False
+        self.task_manager.save_app_settings()
+        self.update_status("任务窗口面板已最小化")
+    
+    def start_drag_task_panel(self, event):
+        """开始拖拽任务面板"""
+        self.drag_start_x = event.x_root
+        self.drag_start_y = event.y_root
+    
+    def drag_task_panel(self, event):
+        """拖拽任务面板"""
+        if self.task_panel_window is not None:
+            x = self.task_panel_window.winfo_x() + (event.x_root - self.drag_start_x)
+            y = self.task_panel_window.winfo_y() + (event.y_root - self.drag_start_y)
+            self.task_panel_window.geometry(f"+{x}+{y}")
+            self.drag_start_x = event.x_root
+            self.drag_start_y = event.y_root
+    
+    def stop_current_task_from_panel(self):
+        """从任务面板停止当前任务"""
+        try:
+            self.stop_current_task()
+        except Exception as e:
+            self.update_status(f"停止任务失败: {str(e)}")
+    
+    def sync_task_panel_status(self):
+        """同步任务面板状态显示"""
+        if self.task_panel_window is not None and hasattr(self, 'panel_current_task_var'):
+            # 同步当前运行任务
+            current_task = self.ui.current_running_task_var.get()
+            self.panel_current_task_var.set(current_task)
+            
+            # 同步状态信息
+            if hasattr(self, 'panel_status_var'):
+                if current_task != "无":
+                    self.panel_status_var.set("运行中")
+                else:
+                    self.panel_status_var.set("就绪")
+    
     
     def apply_hotkey(self, hotkey_type):
         """应用快捷键设置"""
@@ -1438,6 +1635,13 @@ class MouseKeyboardSimulator:
             
             # 停止坐标更新
             self.stop_coordinate_update()
+            
+            # 关闭任务面板窗口
+            if self.task_panel_window is not None:
+                try:
+                    self.task_panel_window.destroy()
+                except Exception as e:
+                    print(f"关闭任务面板窗口时出错: {e}")
             
             # 取消所有快捷键
             try:

@@ -39,7 +39,8 @@ class TaskManager:
             'right_hotkey': 'f2',
             'task_control_hotkey': '',
             'reforge_hotkey': '',
-            'coord_hotkey': ''
+            'coord_hotkey': '',
+            'show_task_panel': True
         }
         
         # 加载应用设置

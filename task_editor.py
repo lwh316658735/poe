@@ -314,6 +314,13 @@ class TaskEditor:
         y = (self.edit_window.winfo_screenheight() // 2) - (1080 // 2)
         self.edit_window.geometry(f"{size}+{x}+{y}")
         
+        # 初始化背包起始位置选择
+        self.selected_start_position = None  # 选中的起始位置 (row, col)
+        
+        # 如果任务已有起始位置，加载它
+        if hasattr(self.current_edit_task, 'start_position') and self.current_edit_task.start_position:
+            self.selected_start_position = self.current_edit_task.start_position
+        
         # 创建编辑窗口内容
         self.create_edit_window_content()
     
@@ -477,7 +484,7 @@ class TaskEditor:
         ttk.Label(inventory_frame, text="每格大小(像素):", font=("Microsoft YaHei", 9)).grid(
             row=0, column=0, sticky=tk.W, padx=(0, 10), pady=(0, 5))
         self.edit_cell_size_var = tk.StringVar(value=str(cell_size))
-        self.edit_cell_size_var.trace('w', lambda *args: self.update_bag_preview())
+        self.edit_cell_size_var.trace('w', lambda *args: (self.update_bag_preview(), self.update_start_position_label()))
         cell_size_spinbox = ttk.Spinbox(inventory_frame, from_=20, to=100, increment=5, 
                                        textvariable=self.edit_cell_size_var, width=10, 
                                        font=("Arial", 9))
@@ -487,7 +494,7 @@ class TaskEditor:
         ttk.Label(inventory_frame, text="横向格子数:", font=("Microsoft YaHei", 9)).grid(
             row=0, column=2, sticky=tk.W, padx=(0, 10), pady=(0, 5))
         self.edit_bag_width_var = tk.StringVar(value=str(width))
-        self.edit_bag_width_var.trace('w', lambda *args: self.update_bag_preview())
+        self.edit_bag_width_var.trace('w', lambda *args: (self.update_bag_preview(), self.update_start_position_label()))
         width_spinbox = ttk.Spinbox(inventory_frame, from_=1, to=20, increment=1, 
                                    textvariable=self.edit_bag_width_var, width=10, 
                                    font=("Arial", 9))
@@ -497,7 +504,7 @@ class TaskEditor:
         ttk.Label(inventory_frame, text="竖向格子数:", font=("Microsoft YaHei", 9)).grid(
             row=0, column=4, sticky=tk.W, padx=(0, 10), pady=(0, 5))
         self.edit_bag_height_var = tk.StringVar(value=str(height))
-        self.edit_bag_height_var.trace('w', lambda *args: self.update_bag_preview())
+        self.edit_bag_height_var.trace('w', lambda *args: (self.update_bag_preview(), self.update_start_position_label()))
         height_spinbox = ttk.Spinbox(inventory_frame, from_=1, to=20, increment=1, 
                                     textvariable=self.edit_bag_height_var, width=10, 
                                     font=("Arial", 9))
@@ -583,9 +590,25 @@ class TaskEditor:
         
         # 预览说明
         preview_info = ttk.Label(preview_frame, 
-                               text="💡 显示当前背包配置的网格预览，点击格子可快速添加背包位置步骤", 
+                               text="💡 点击格子设置背包操作起始位置，选中的格子会高亮显示", 
                                font=("Microsoft YaHei", 8), foreground="#666666")
         preview_info.grid(row=1, column=0, sticky=tk.W)
+        
+        # 当前选中位置显示和重置按钮
+        position_control_frame = ttk.Frame(preview_frame)
+        position_control_frame.grid(row=2, column=0, sticky=(tk.W, tk.E), pady=(5, 0))
+        position_control_frame.columnconfigure(0, weight=1)
+        
+        self.start_position_label = ttk.Label(position_control_frame, 
+                                            text="当前起始位置: 未设置", 
+                                            font=("Microsoft YaHei", 9, "bold"), 
+                                            foreground="#2E7D32")
+        self.start_position_label.grid(row=0, column=0, sticky=tk.W)
+        
+        # 重置起始位置按钮
+        reset_btn = ttk.Button(position_control_frame, text="重置", 
+                              command=self.reset_start_position, width=8)
+        reset_btn.grid(row=0, column=1, sticky=tk.E, padx=(10, 0))
         
         # 绑定画布点击事件
         self.bag_preview_canvas.bind('<Button-1>', self.on_bag_preview_click)
@@ -684,6 +707,9 @@ class TaskEditor:
         
         # 初始化背包预览
         self.update_bag_preview()
+        
+        # 更新起始位置标签显示
+        self.update_start_position_label()
         
         # 更新统计信息
         self.update_task_statistics()
@@ -3871,23 +3897,36 @@ class TaskEditor:
                 x2 = x1 + preview_cell_size
                 y2 = y1 + preview_cell_size
                 
+                # 检查是否为选中的起始位置
+                is_selected = (hasattr(self, 'selected_start_position') and 
+                             self.selected_start_position and 
+                             self.selected_start_position[0] == row and 
+                             self.selected_start_position[1] == col)
+                
                 # 绘制格子
+                fill_color = "#4CAF50" if is_selected else "#f8f9fa"  # 选中时为绿色
+                outline_color = "#2E7D32" if is_selected else "#cccccc"  # 选中时为深绿色边框
+                
                 self.bag_preview_canvas.create_rectangle(
                     x1, y1, x2, y2,
-                    outline="#cccccc",
-                    fill="#f8f9fa",
+                    outline=outline_color,
+                    fill=fill_color,
+                    width=2 if is_selected else 1,
                     tags=f"cell_{row}_{col}"
                 )
                 
                 # 添加格子编号（如果格子足够大）
                 if preview_cell_size >= 16:
                     cell_num = col * height + row + 1
+                    text_color = "#FFFFFF" if is_selected else "#666666"  # 选中时文字为白色
+                    font_weight = "bold" if is_selected else "normal"
+                    
                     self.bag_preview_canvas.create_text(
                         x1 + preview_cell_size // 2,
                         y1 + preview_cell_size // 2,
                         text=str(cell_num),
-                        font=("Arial", max(8, preview_cell_size // 3)),
-                        fill="#666666"
+                        font=("Arial", max(8, preview_cell_size // 3), font_weight),
+                        fill=text_color
                     )
         
         # 存储预览参数供点击事件使用
@@ -3900,7 +3939,7 @@ class TaskEditor:
         }
     
     def on_bag_preview_click(self, event):
-        """背包预览点击事件"""
+        """背包预览点击事件 - 设置背包操作起始位置"""
         if not hasattr(self, 'preview_params'):
             return
         
@@ -3922,30 +3961,53 @@ class TaskEditor:
         # 计算背包位置编号
         position = col * params['height'] + row + 1
         
-        # 不再需要物品大小设置
+        # 设置选中的起始位置
+        self.selected_start_position = (row, col)
         
-        # 计算实际的POE坐标
-        poe_coords = self.calculate_bag_position_coordinates(position, row, col)
+        # 更新背包预览显示
+        self.update_bag_preview()
         
-        # 添加背包位置步骤
-        self.step_counter += 1
-        step = create_execution_step(
-            step_num=self.step_counter,
-            step_type='backpack_position',
-            params={
-                'position': position,
-                'grid_position': position,  # 兼容旧格式
-                'row': row,
-                'col': col,
-                'poe_x': poe_coords['poe_x'] if poe_coords else None,
-                'poe_y': poe_coords['poe_y'] if poe_coords else None
-            },
-            description=f'背包位置 {position} (第{row+1}行第{col+1}列) POE坐标({poe_coords["poe_x"]},{poe_coords["poe_y"]})' if poe_coords else f'背包位置 {position} (第{row+1}行第{col+1}列)'
-        )
-        self.execution_steps.append(step)
-        self.refresh_execution_list()
-        self.update_task_statistics()
-        self.update_status(f"已添加背包位置 {position} (第{row+1}行第{col+1}列)")
+        # 更新任务的背包起始位置配置
+        if hasattr(self, 'current_edit_task') and self.current_edit_task:
+            # 更新任务的背包起始位置
+            self.current_edit_task.start_position = (row, col)
+            
+            # 更新起始位置标签显示
+            if hasattr(self, 'start_position_label'):
+                self.start_position_label.config(text=f"当前起始位置: 第{position}格 (第{row+1}行第{col+1}列)")
+            
+            self.update_status(f"已设置背包操作起始位置: 第{position}格 (第{row+1}行第{col+1}列)")
+        else:
+            self.update_status("⚠ 当前没有编辑中的任务")
+    
+    def update_start_position_label(self):
+        """更新起始位置标签显示"""
+        if not hasattr(self, 'start_position_label'):
+            return
+            
+        if self.selected_start_position:
+            row, col = self.selected_start_position
+            try:
+                height = int(self.edit_bag_height_var.get())
+                position = col * height + row + 1
+                self.start_position_label.config(text=f"当前起始位置: 第{position}格 (第{row+1}行第{col+1}列)")
+            except (ValueError, AttributeError):
+                self.start_position_label.config(text=f"当前起始位置: 第{row+1}行第{col+1}列")
+        else:
+            self.start_position_label.config(text="当前起始位置: 未设置")
+    
+    def reset_start_position(self):
+        """重置起始位置"""
+        self.selected_start_position = None
+        
+        # 更新任务的起始位置
+        if hasattr(self, 'current_edit_task') and self.current_edit_task:
+            self.current_edit_task.start_position = None
+        
+        # 更新显示
+        self.update_bag_preview()
+        self.update_start_position_label()
+        self.update_status("已重置背包操作起始位置")
     
     def update_task_statistics(self):
         """更新任务统计信息"""

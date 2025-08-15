@@ -194,6 +194,7 @@ class ReforgeTask:
     is_running: bool = False               # 是否正在运行
     resolution: Optional[str] = None       # 创建任务时的分辨率
     inventory_config: Optional[InventoryConfig] = None  # 背包配置
+    start_position: Optional[tuple] = None     # 背包操作起始位置 (row, col)
 
 
 @dataclass 

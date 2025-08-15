@@ -786,11 +786,18 @@ class TaskManager:
             self._current_task = task
             
             # 初始化移动单元格位置跟踪器（每次任务开始时重置）
-            self.current_cell_row = 0  # 从第0行开始（0-based）
-            self.current_cell_col = 0  # 从第0列开始（0-based）
+            # 检查是否有设置的起始位置
+            if hasattr(task, 'start_position') and task.start_position:
+                self.current_cell_row = task.start_position[0]  # 使用设置的起始行
+                self.current_cell_col = task.start_position[1]  # 使用设置的起始列
+                start_pos_display = f"第{self.current_cell_row+1}行第{self.current_cell_col+1}列"
+            else:
+                self.current_cell_row = 0  # 默认从第0行开始（0-based）
+                self.current_cell_col = 0  # 默认从第0列开始（0-based）
+                start_pos_display = "第1行第1列 (默认)"
             
             self.log_info(f"开始执行洗练任务: {task_name}")
-            self.log_debug(f"   → 初始化位置跟踪器: 第1行第1列")
+            self.log_debug(f"   → 初始化位置跟踪器: {start_pos_display}")
 
             
             # 验证任务坐标配置
@@ -935,7 +942,8 @@ class TaskManager:
                     'running': False,
                     'execution_steps': execution_steps,
                     'resolution': getattr(task, 'resolution', None),
-                    'inventory_config': inventory_config
+                    'inventory_config': inventory_config,
+                    'start_position': getattr(task, 'start_position', None)  # 保存起始位置
                 }
             
             # 写入文件
@@ -1028,6 +1036,10 @@ class TaskManager:
                     resolution=task_data.get('resolution', None),
                     inventory_config=inventory_config
                 )
+                
+                # 加载起始位置信息
+                if 'start_position' in task_data and task_data['start_position']:
+                    task.start_position = tuple(task_data['start_position'])  # 转换为元组
                 
                 self.reforge_tasks[task_id] = task
             

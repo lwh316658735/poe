@@ -293,6 +293,9 @@ class UIComponents:
         # 绑定左键点击事件，用于取消选中
         self.reforge_task_tree.bind('<Button-1>', self.on_reforge_task_tree_click)
         
+        # 绑定选择变化事件，用于同步任务面板
+        self.reforge_task_tree.bind('<<TreeviewSelect>>', self.on_reforge_task_selection_changed)
+        
         # 滚动条
         reforge_scrollbar = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.reforge_task_tree.yview)
         reforge_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
@@ -1188,6 +1191,22 @@ class UIComponents:
         if not item:
             # 点击空白处，取消所有选中
             self.reforge_task_tree.selection_remove(self.reforge_task_tree.selection())
+    
+    def on_reforge_task_selection_changed(self, event):
+        """处理任务列表选择变化事件"""
+        try:
+            # 获取当前选中的任务
+            selection = self.reforge_task_tree.selection()
+            if selection:
+                # 获取选中项的值
+                item_values = self.reforge_task_tree.item(selection[0], 'values')
+                if item_values:
+                    task_name = str(item_values[0])  # 任务名称在第一列
+                    # 通知主程序同步任务面板
+                    if 'sync_task_panel_selection' in self.callbacks:
+                        self.callbacks['sync_task_panel_selection'](task_name)
+        except Exception as e:
+            print(f"任务选择变化事件处理失败: {e}")
     
     def on_item_tree_click(self, event):
         """处理物品列表点击事件"""

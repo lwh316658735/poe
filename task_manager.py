@@ -1667,6 +1667,16 @@ class TaskManager:
                     return False
                 
                 referenced_task = self.reforge_tasks[task_id]
+                
+                # 检查分辨率是否一致
+                current_task_resolution = getattr(self._current_task, 'resolution', None) if hasattr(self, '_current_task') and self._current_task else None
+                referenced_task_resolution = getattr(referenced_task, 'resolution', None)
+                
+                if current_task_resolution and referenced_task_resolution:
+                    if current_task_resolution != referenced_task_resolution:
+                        self.log_warning(f"   ⚠ 引用任务分辨率不匹配: 当前任务 {current_task_resolution}, 引用任务 {referenced_task_resolution}")
+                        return False
+                
                 self.log_info(f"   → 开始执行引用任务: {task_name}")
                 
                 # 执行引用任务的所有步骤

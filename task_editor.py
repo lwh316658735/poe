@@ -3761,9 +3761,27 @@ class TaskEditor:
         title_label = ttk.Label(main_frame, text="选择要引用的任务", font=("Microsoft YaHei", 16, "bold"))
         title_label.grid(row=0, column=0, pady=(0, 20))
         
+        # 获取当前任务的分辨率信息
+        current_task_id = None
+        current_task_resolution = None
+        if hasattr(self, 'current_edit_task') and self.current_edit_task:
+            # 找到当前任务的ID和分辨率
+            for task_id, task in self.task_manager.reforge_tasks.items():
+                if task == self.current_edit_task:
+                    current_task_id = task_id
+                    current_task_resolution = getattr(task, 'resolution', None)
+                    break
+        
+        # 分辨率提示
+        if current_task_resolution:
+            resolution_tip = ttk.Label(main_frame, 
+                                     text=f"💡 只显示分辨率为 {current_task_resolution} 的任务", 
+                                     font=("Microsoft YaHei", 9), foreground="#2E86AB")
+            resolution_tip.grid(row=1, column=0, pady=(0, 10))
+        
         # 任务列表框架
         list_frame = ttk.LabelFrame(main_frame, text="可用任务列表", padding="10")
-        list_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 20))
+        list_frame.grid(row=2, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 20))
         list_frame.grid_columnconfigure(0, weight=1)
         list_frame.grid_rowconfigure(0, weight=1)
         
@@ -3787,32 +3805,33 @@ class TaskEditor:
         scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
         task_tree.configure(yscrollcommand=scrollbar.set)
         
-        # 填充任务列表（排除当前正在编辑的任务）
-        current_task_id = None
-        if hasattr(self, 'current_edit_task') and self.current_edit_task:
-            # 找到当前任务的ID
-            for task_id, task in self.task_manager.reforge_tasks.items():
-                if task == self.current_edit_task:
-                    current_task_id = task_id
-                    break
-        
+        # 填充任务列表（排除当前正在编辑的任务，且分辨率必须一致）
         available_tasks = []
         for task_id, task in self.task_manager.reforge_tasks.items():
             # 排除当前正在编辑的任务
             if task_id != current_task_id:
-                step_count = len(task.execution_steps) if hasattr(task, 'execution_steps') else 0
-                description = getattr(task, 'description', '') or '无描述'
-                # 限制描述长度
-                if len(description) > 30:
-                    description = description[:30] + '...'
-                
-                task_tree.insert('', tk.END, values=(task.name, description, step_count))
-                available_tasks.append((task_id, task))
+                # 检查分辨率是否一致
+                task_resolution = getattr(task, 'resolution', None)
+                if current_task_resolution and task_resolution and current_task_resolution == task_resolution:
+                    step_count = len(task.execution_steps) if hasattr(task, 'execution_steps') else 0
+                    description = getattr(task, 'description', '') or '无描述'
+                    # 限制描述长度
+                    if len(description) > 30:
+                        description = description[:30] + '...'
+                    
+                    task_tree.insert('', tk.END, values=(task.name, description, step_count))
+                    available_tasks.append((task_id, task))
         
         if not available_tasks:
             # 如果没有可用任务，显示提示
-            no_task_label = ttk.Label(list_frame, text="没有可引用的任务", 
-                                     font=("Microsoft YaHei", 12), foreground="#666666")
+            if current_task_resolution:
+                tip_text = f"没有分辨率为 {current_task_resolution} 的可引用任务\n\n只能引用分辨率相同的任务"
+            else:
+                tip_text = "当前任务未设置分辨率\n\n请先设置任务分辨率后再引用其他任务"
+            
+            no_task_label = ttk.Label(list_frame, text=tip_text, 
+                                     font=("Microsoft YaHei", 10), foreground="#666666",
+                                     justify=tk.CENTER)
             no_task_label.grid(row=0, column=0, pady=50)
         
         # 获取当前选中的任务
@@ -3863,7 +3882,7 @@ class TaskEditor:
         
         # 按钮框架
         button_frame = ttk.Frame(main_frame)
-        button_frame.grid(row=2, column=0, pady=(10, 0))
+        button_frame.grid(row=3, column=0, pady=(10, 0))
         
         confirm_btn = ttk.Button(button_frame, text="确定", command=confirm, width=12)
         cancel_btn = ttk.Button(button_frame, text="取消", command=dialog.destroy, width=12)

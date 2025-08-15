@@ -390,7 +390,18 @@ class MouseKeyboardSimulator:
     def safe_refresh_ui(self):
         """线程安全的UI刷新方法"""
         def update_ui():
+            # 检查当前运行任务状态
+            if self.task_manager.current_running_task is None:
+                # 没有运行中的任务，清除UI状态
+                self.ui.current_running_task_var.set("无")
+                self.update_status("任务执行完成")
+            
+            # 刷新所有列表
             self.refresh_all_lists()
+            
+            # 同步任务面板状态
+            if hasattr(self, 'task_panel') and self.task_panel:
+                self.task_panel.sync_task_panel_status()
         
         # 使用after方法在主线程中执行UI更新
         try:

@@ -672,6 +672,11 @@ class TaskManager:
             # 删除任务
             del self.reforge_tasks[task_id]
             self.save_reforge_tasks()
+            
+            # 触发UI更新
+            if hasattr(self, '_ui_update_callback'):
+                self._ui_update_callback()
+            
             return True
         return False
     

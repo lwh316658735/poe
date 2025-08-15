@@ -217,10 +217,7 @@ class TaskPanel:
                 
                 # 通知主程序同步选择
                 if self.sync_callback:
-                    print("⬆️ 上键触发同步")
                     self.sync_callback()
-                else:
-                    print("❌ 上键：没有同步回调")
                 
         except Exception as e:
             print(f"任务面板上键事件处理失败: {e}")
@@ -251,10 +248,7 @@ class TaskPanel:
                 
                 # 通知主程序同步选择
                 if self.sync_callback:
-                    print("⬇️ 下键触发同步")
                     self.sync_callback()
-                else:
-                    print("❌ 下键：没有同步回调")
                 
         except Exception as e:
             print(f"任务面板下键事件处理失败: {e}")    
@@ -275,10 +269,7 @@ class TaskPanel:
                 
                 # 通知主程序同步选择
                 if self.sync_callback:
-                    print("🖱️ 鼠标点击触发同步")
                     self.sync_callback()
-                else:
-                    print("❌ 鼠标点击：没有同步回调")
         except Exception as e:
             print(f"任务面板点击事件处理失败: {e}")
     

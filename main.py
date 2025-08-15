@@ -290,7 +290,7 @@ class MouseKeyboardSimulator:
     
     def on_global_panel_up(self):
         """全局上键事件 - 任务面板向上选择"""
-        print("🔥 检测到 Ctrl+↑ 快捷键按下！")
+
 
         try:
             # 检查任务面板是否存在且可见
@@ -308,7 +308,6 @@ class MouseKeyboardSimulator:
     
     def on_global_panel_down(self):
         """全局下键事件 - 任务面板向下选择"""
-        print("🔥 检测到 Ctrl+↓ 快捷键按下！")
         try:
             # 检查任务面板是否存在且可见
             if (hasattr(self, 'task_panel') and 

@@ -344,9 +344,9 @@ class TaskEditor:
         ttk.Button(function_frame, text="循环块", command=lambda: self.add_function("loop")).grid(row=4, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="洗练物品", command=lambda: self.add_function("reforge_item")).grid(row=5, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="放置物品", command=lambda: self.add_function("place_item")).grid(row=6, column=0, pady=2, sticky=(tk.W, tk.E))
-
-        ttk.Button(function_frame, text="物品检测", command=lambda: self.add_function("item_detection")).grid(row=7, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="移动单元格", command=lambda: self.add_function("move_cell")).grid(row=8, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="引用其他任务", command=lambda: self.add_function("reference_task")).grid(row=7, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="物品检测", command=lambda: self.add_function("item_detection")).grid(row=8, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="移动单元格", command=lambda: self.add_function("move_cell")).grid(row=9, column=0, pady=2, sticky=(tk.W, tk.E))
         
         function_frame.columnconfigure(0, weight=1)
         
@@ -794,6 +794,14 @@ class TaskEditor:
         elif function_type == "move_cell":
             # 移动单元格
             dialog = self.create_move_cell_dialog()
+            if dialog is None:
+                self.step_counter -= 1
+                return
+            step = dialog
+            
+        elif function_type == "reference_task":
+            # 引用其他任务
+            dialog = self.create_reference_task_dialog()
             if dialog is None:
                 self.step_counter -= 1
                 return
@@ -1576,7 +1584,7 @@ class TaskEditor:
         is_edit_mode = current_params is not None
         title = "编辑背包位置" if is_edit_mode else "背包位置设置"
         dialog = tk.Toplevel(self.edit_window)
-        size = "400x250"
+        size = "450x320"
         dialog.title(title)
         dialog.geometry(size)
         dialog.transient(self.edit_window)
@@ -1585,8 +1593,8 @@ class TaskEditor:
         
         # 居中显示
         dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 125
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 160
         dialog.geometry(f"{size}+{x}+{y}")
         
         # 主框架
@@ -1613,9 +1621,20 @@ class TaskEditor:
         position_entry.grid(row=1, column=1, sticky=(tk.W, tk.E), padx=(10, 0), pady=(0, 8))
         
         # 位置说明
-        position_info = ttk.Label(main_frame, text="(输入背包格子编号，从1开始)", 
+        position_info = ttk.Label(main_frame, text="(输入格子编号作为偏移参数，第1格=偏移0格)", 
                              font=("Microsoft YaHei", 9), foreground="#666666")
-        position_info.grid(row=2, column=0, columnspan=2, pady=(0, 15))
+        position_info.grid(row=2, column=0, columnspan=2, pady=(0, 8))
+        
+        # 功能说明
+        feature_info = ttk.Label(main_frame, 
+                               text="💡 相对移动模式：基于当前位置进行相对偏移\n" +
+                                    "   • 第1格参数 = 相对偏移+0格（保持当前位置）\n" +
+                                    "   • 第2格参数 = 相对偏移+1格\n" +
+                                    "   • 第6格参数 = 相对偏移+5格\n" +
+                                    "   • 移动单元格会改变当前位置基准", 
+                               font=("Microsoft YaHei", 8), foreground="#0066CC",
+                               justify=tk.LEFT)
+        feature_info.grid(row=3, column=0, columnspan=2, pady=(0, 15))
         
 
         
@@ -1645,7 +1664,7 @@ class TaskEditor:
                             'grid_position': grid_pos,
                             'position': grid_pos
                         },
-                        'description': f'移动到背包位置: 第{grid_pos}格'
+                        'description': f'背包相对移动: +{grid_pos-1}格 (第{grid_pos}格参数)'
                     }
                 else:
                     result[0] = {
@@ -1655,7 +1674,7 @@ class TaskEditor:
                             'grid_position': grid_pos,
                             'position': grid_pos
                         },
-                        'description': f'移动到背包位置: 第{grid_pos}格'
+                        'description': f'背包相对移动: +{grid_pos-1}格 (第{grid_pos}格参数)'
                     }
                 dialog.destroy()
                 
@@ -1664,7 +1683,7 @@ class TaskEditor:
         
         # 按钮框架
         button_frame = ttk.Frame(main_frame)
-        button_frame.grid(row=3, column=0, columnspan=2, pady=(20, 0))
+        button_frame.grid(row=4, column=0, columnspan=2, pady=(20, 0))
         
         confirm_btn = ttk.Button(button_frame, text="确定", command=confirm, width=12)
         cancel_btn = ttk.Button(button_frame, text="取消", command=dialog.destroy, width=12)
@@ -2289,7 +2308,7 @@ class TaskEditor:
                     params_str = f"包含:{include_count} 排除:{exclude_count}"
             elif step_type == 'backpack_position':
                 grid_position = params.get('grid_position', params.get('position', 1))
-                params_str = f"第{grid_position}格"
+                params_str = f"+{grid_position-1}格 (第{grid_position}格参数)"
             elif step_type == 'move_cell':
                 rows = params.get('rows', 0)
                 cols = params.get('cols', 0)
@@ -2362,6 +2381,8 @@ class TaskEditor:
             self.edit_backpack_position_step(step_index)
         elif step_type == 'move_cell':
             self.edit_move_cell_step(step_index)
+        elif step_type == 'reference_task':
+            self.edit_reference_task_step(step_index)
         else:
             messagebox.showinfo("提示", f"步骤类型 '{step_type}' 暂不支持编辑")
     
@@ -2572,6 +2593,28 @@ class TaskEditor:
             key = result['params']['key']
             action_desc_map = {"press": "按键", "keydown": "按下", "keyup": "松开"}
             self.update_status(f"已修改键盘操作为 {action_desc_map[action]} {key.upper()}")
+            return True
+        
+        return False
+    
+    def edit_reference_task_step(self, step_index):
+        """编辑引用任务步骤"""
+        step = self.execution_steps[step_index]
+        step_info = self.get_step_info(step)
+        current_params = step_info['params']
+        
+        # 使用引用任务对话框进行编辑
+        result = self.create_reference_task_dialog(current_params)
+        
+        if result:
+            # 更新步骤
+            self.update_step_info(self.execution_steps[step_index], 
+                                params=result['params'], 
+                                description=result['description'])
+            self.refresh_execution_list()
+            
+            task_name = result['params']['task_name']
+            self.update_status(f"已修改引用任务为 {task_name}")
             return True
         
         return False
@@ -3633,6 +3676,154 @@ class TaskEditor:
         dialog.wait_window()
         return result[0]
 
+    def create_reference_task_dialog(self, current_params=None):
+        """创建引用其他任务对话框"""
+        is_edit_mode = current_params is not None
+        title = "编辑引用任务" if is_edit_mode else "引用其他任务"
+        
+        dialog = tk.Toplevel(self.edit_window)
+        size = "500x400"
+        dialog.title(title)
+        dialog.geometry(size)
+        dialog.transient(self.edit_window)
+        dialog.grab_set()
+        dialog.resizable(False, False)
+        
+        # 居中显示
+        dialog.update_idletasks()
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 250
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 200
+        dialog.geometry(f"{size}+{x}+{y}")
+        
+        # 主框架
+        main_frame = ttk.Frame(dialog, padding="20")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        main_frame.grid_columnconfigure(0, weight=1)
+        main_frame.grid_rowconfigure(1, weight=1)
+        
+        # 标题
+        title_label = ttk.Label(main_frame, text="选择要引用的任务", font=("Microsoft YaHei", 16, "bold"))
+        title_label.grid(row=0, column=0, pady=(0, 20))
+        
+        # 任务列表框架
+        list_frame = ttk.LabelFrame(main_frame, text="可用任务列表", padding="10")
+        list_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 20))
+        list_frame.grid_columnconfigure(0, weight=1)
+        list_frame.grid_rowconfigure(0, weight=1)
+        
+        # 创建任务列表
+        columns = ('任务名称', '描述', '步骤数')
+        task_tree = ttk.Treeview(list_frame, columns=columns, show='headings', height=10)
+        
+        # 设置列标题和宽度
+        task_tree.heading('任务名称', text='任务名称', anchor='w')
+        task_tree.heading('描述', text='描述', anchor='w')
+        task_tree.heading('步骤数', text='步骤数', anchor='center')
+        
+        task_tree.column('任务名称', width=150, minwidth=100)
+        task_tree.column('描述', width=200, minwidth=150)
+        task_tree.column('步骤数', width=80, minwidth=60, anchor='center')
+        
+        task_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        
+        # 滚动条
+        scrollbar = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=task_tree.yview)
+        scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        task_tree.configure(yscrollcommand=scrollbar.set)
+        
+        # 填充任务列表（排除当前正在编辑的任务）
+        current_task_id = None
+        if hasattr(self, 'current_edit_task') and self.current_edit_task:
+            # 找到当前任务的ID
+            for task_id, task in self.task_manager.reforge_tasks.items():
+                if task == self.current_edit_task:
+                    current_task_id = task_id
+                    break
+        
+        available_tasks = []
+        for task_id, task in self.task_manager.reforge_tasks.items():
+            # 排除当前正在编辑的任务
+            if task_id != current_task_id:
+                step_count = len(task.execution_steps) if hasattr(task, 'execution_steps') else 0
+                description = getattr(task, 'description', '') or '无描述'
+                # 限制描述长度
+                if len(description) > 30:
+                    description = description[:30] + '...'
+                
+                task_tree.insert('', tk.END, values=(task.name, description, step_count))
+                available_tasks.append((task_id, task))
+        
+        if not available_tasks:
+            # 如果没有可用任务，显示提示
+            no_task_label = ttk.Label(list_frame, text="没有可引用的任务", 
+                                     font=("Microsoft YaHei", 12), foreground="#666666")
+            no_task_label.grid(row=0, column=0, pady=50)
+        
+        # 获取当前选中的任务
+        current_selected_task = None
+        if current_params and 'task_id' in current_params:
+            current_selected_task = current_params['task_id']
+            # 在列表中选中对应的任务
+            for i, (task_id, task) in enumerate(available_tasks):
+                if task_id == current_selected_task:
+                    task_tree.selection_set(task_tree.get_children()[i])
+                    task_tree.focus(task_tree.get_children()[i])
+                    break
+        
+        result = [None]
+        
+        def confirm():
+            selection = task_tree.selection()
+            if not selection:
+                messagebox.showerror("错误", "请选择一个任务")
+                return
+            
+            # 获取选中的任务
+            item = selection[0]
+            index = task_tree.index(item)
+            selected_task_id, selected_task = available_tasks[index]
+            
+            description = f'引用任务: {selected_task.name}'
+            
+            if is_edit_mode:
+                result[0] = {
+                    'params': {
+                        'task_id': selected_task_id,
+                        'task_name': selected_task.name
+                    },
+                    'description': description
+                }
+            else:
+                result[0] = {
+                    'step': self.step_counter,
+                    'type': 'reference_task',
+                    'params': {
+                        'task_id': selected_task_id,
+                        'task_name': selected_task.name
+                    },
+                    'description': description
+                }
+            dialog.destroy()
+        
+        # 按钮框架
+        button_frame = ttk.Frame(main_frame)
+        button_frame.grid(row=2, column=0, pady=(10, 0))
+        
+        confirm_btn = ttk.Button(button_frame, text="确定", command=confirm, width=12)
+        cancel_btn = ttk.Button(button_frame, text="取消", command=dialog.destroy, width=12)
+        
+        confirm_btn.pack(side=tk.LEFT, padx=(0, 10))
+        cancel_btn.pack(side=tk.LEFT)
+        
+        # 绑定双击事件
+        task_tree.bind('<Double-1>', lambda e: confirm())
+        
+        # 绑定快捷键
+        dialog.bind('<Return>', lambda e: confirm())
+        dialog.bind('<Escape>', lambda e: dialog.destroy())
+        
+        dialog.wait_window()
+        return result[0]
     
     def update_bag_preview(self):
         """更新背包预览"""
@@ -3836,9 +4027,9 @@ class TaskEditor:
                 coord_info = f"({row+1},{col+1})"
                 if poe_x is not None and poe_y is not None:
                     coord_info += f" POE({poe_x},{poe_y})"
-                return f"第{position}格 {coord_info}"
+                return f"+{position-1}格 {coord_info} (第{position}格参数)"
             else:
-                return f"第{position}格"
+                return f"+{position-1}格 (第{position}格参数)"
         elif step_type == 'item_detection':
             return "检测物品存在"
         elif step_type == 'move_cell':

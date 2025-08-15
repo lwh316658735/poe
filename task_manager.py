@@ -785,8 +785,12 @@ class TaskManager:
             # 设置当前任务引用，供背包配置方法使用
             self._current_task = task
             
-            self.log_info(f"开始执行洗练任务: {task_name}")
+            # 初始化移动单元格位置跟踪器（每次任务开始时重置）
+            self.current_cell_row = 0  # 从第0行开始（0-based）
+            self.current_cell_col = 0  # 从第0列开始（0-based）
             
+            self.log_info(f"开始执行洗练任务: {task_name}")
+            self.log_debug(f"   → 初始化位置跟踪器: 第1行第1列")
 
             
             # 验证任务坐标配置
@@ -1380,40 +1384,86 @@ class TaskManager:
                 if not self.check_poe_window_before_execution():
                     return True  # 返回True停止任务
                 
-                # 背包位置：移动鼠标到指定的背包格子位置
-                # 使用步骤中指定的固定位置
+                # 背包位置：基于当前单元格位置进行相对移动
                 grid_position = params.get('position', params.get('grid_position', 1))
                 
-                self.log_info(f"   → 移动到背包位置: 第{grid_position}格")
+                self.log_info(f"   → 背包相对移动: +{grid_position-1}格 (第{grid_position}格参数)")
                 
-                # 计算背包位置坐标
-                position = self.calculate_backpack_position(grid_position)
-                if position is None:
-                    self.log_error(f"   ✗ 无法计算背包位置")
+                # 获取背包配置
+                if not hasattr(self, '_current_task') or not self._current_task or not hasattr(self._current_task, 'inventory_config') or not self._current_task.inventory_config:
+                    self.log_warning("   ⚠ 任务未配置背包设置")
                     return False
                 
-                target_x, target_y = position
+                inventory_config = self._current_task.inventory_config
+                cell_size = inventory_config.cell_size
+                bag_width = inventory_config.width
+                bag_height = inventory_config.height
+                first_poe_x = getattr(inventory_config, 'first_slot_x', -1)
+                first_poe_y = getattr(inventory_config, 'first_slot_y', -1)
                 
-                # 移动鼠标到目标位置
-                pyautogui.moveTo(target_x, target_y)
-                self.log_debug(f"   ✓ 鼠标移动到背包位置: ({target_x}, {target_y})")
+                if first_poe_x == -1 or first_poe_y == -1:
+                    self.log_warning("   ⚠ 背包第一格坐标未设置，请在任务编辑中配置")
+                    return False
                 
-                # 记录背包位置坐标和对应的行列位置，供移动单元格功能使用
-                self._last_backpack_position = (target_x, target_y)
+                # 初始化当前位置跟踪（如果不存在）
+                if not hasattr(self, 'current_cell_row'):
+                    self.current_cell_row = 0  # 从第0行开始（0-based）
+                if not hasattr(self, 'current_cell_col'):
+                    self.current_cell_col = 0  # 从第0列开始（0-based）
                 
-                # 计算并记录对应的行列位置
-                if hasattr(self, '_current_task') and self._current_task and hasattr(self._current_task, 'inventory_config') and self._current_task.inventory_config:
-                    bag_height = self._current_task.inventory_config.height
-                    col = (grid_position - 1) // bag_height
-                    row = (grid_position - 1) % bag_height
-                    self._last_backpack_row = row
-                    self._last_backpack_col = col
+                # 将格子编号转换为相对偏移量（基于当前位置）
+                # 格子编号1表示相对当前位置偏移0格，格子编号2表示偏移1格，以此类推
+                relative_offset = grid_position - 1
+                
+                # 将偏移量转换为行列偏移
+                offset_rows = relative_offset % bag_height
+                offset_cols = relative_offset // bag_height
+                
+                # 计算新的目标位置
+                new_row = self.current_cell_row + offset_rows
+                new_col = self.current_cell_col + offset_cols
+                
+                # 处理行边界溢出
+                while new_row >= bag_height:
+                    new_row -= bag_height
+                    new_col += 1
+                
+                # 检查列边界
+                if new_col >= bag_width:
+                    self.log_warning(f"   ⚠ 背包位置超出范围: 第{grid_position}格偏移后超出背包边界")
+                    return False
+                
+                self.log_debug(f"   → 当前位置: 第{self.current_cell_row+1}行第{self.current_cell_col+1}列")
+                self.log_debug(f"   → 相对偏移: +{relative_offset}格 (行+{offset_rows} 列+{offset_cols})")
+                self.log_debug(f"   → 目标位置: 第{new_row+1}行第{new_col+1}列")
+                
+                # 更新当前位置跟踪器
+                self.current_cell_row = new_row
+                self.current_cell_col = new_col
+                
+                # 计算目标POE坐标
+                target_poe_x = first_poe_x + new_col * cell_size
+                target_poe_y = first_poe_y + new_row * cell_size
+                
+                # 将POE坐标转换为屏幕坐标
+                screen_x, screen_y = self.window_manager.poe_to_screen_coordinates(target_poe_x, target_poe_y)
+                
+                if screen_x is not None and screen_y is not None:
+                    self.log_debug(f"   ✓ 背包位置计算: 相对偏移+{relative_offset}格 POE坐标({target_poe_x}, {target_poe_y}) -> 屏幕坐标({screen_x}, {screen_y})")
                     
-                    # 更新移动单元格的当前位置跟踪器
-                    self.current_cell_row = row
-                    self.current_cell_col = col
+                    # 移动鼠标到目标位置
+                    pyautogui.moveTo(screen_x, screen_y)
+                    self.log_debug(f"   ✓ 鼠标移动到背包位置: ({screen_x}, {screen_y})")
                     
-                    self.log_debug(f"   ✓ 记录背包位置行列: 第{row+1}行第{col+1}列，更新当前位置跟踪器")
+                    # 记录背包位置坐标，供其他功能使用
+                    self._last_backpack_position = (screen_x, screen_y)
+                    self._last_backpack_row = new_row
+                    self._last_backpack_col = new_col
+                    
+                    self.log_debug(f"   ✓ 记录背包位置行列: 第{new_row+1}行第{new_col+1}列，更新当前位置跟踪器")
+                else:
+                    self.log_warning(f"   ⚠ POE坐标({target_poe_x}, {target_poe_y})转换失败，请确保POE窗口已打开")
+                    return False
                 
             elif step_type == "item_detection":
                 # 物品检测：检查鼠标当前位置是否有物品
@@ -1584,6 +1634,50 @@ class TaskManager:
                 # 移动鼠标到目标位置
                 pyautogui.moveTo(target_x, target_y)
                 self.log_debug(f"   ✓ 移动到第{new_row+1}行第{new_col+1}列: ({target_x}, {target_y})")
+                
+            elif step_type == "reference_task":
+                # 引用其他任务：执行指定的其他任务
+                task_id = params.get('task_id')
+                task_name = params.get('task_name', '未知任务')
+                
+                if not task_id:
+                    self.log_warning(f"   ⚠ 引用任务步骤缺少任务ID")
+                    return False
+                
+                if task_id not in self.reforge_tasks:
+                    self.log_warning(f"   ⚠ 引用的任务不存在: {task_name} (ID: {task_id})")
+                    return False
+                
+                referenced_task = self.reforge_tasks[task_id]
+                self.log_info(f"   → 开始执行引用任务: {task_name}")
+                
+                # 执行引用任务的所有步骤
+                try:
+                    for step in referenced_task.execution_steps:
+                        step_info = step if isinstance(step, dict) else {
+                            'step': step.step,
+                            'type': step.type,
+                            'params': step.params,
+                            'description': step.description
+                        }
+                        
+                        step_type = step_info['type']
+                        step_params = step_info['params']
+                        step_description = step_info['description']
+                        
+                        self.log_debug(f"     → 执行引用任务步骤: {step_description}")
+                        
+                        # 递归执行步骤
+                        result = self.execute_step(step_type, step_params)
+                        if result:  # 如果返回True，表示需要停止
+                            self.log_info(f"   → 引用任务 {task_name} 执行中断")
+                            return True
+                    
+                    self.log_info(f"   ✓ 引用任务 {task_name} 执行完成")
+                    
+                except Exception as e:
+                    self.log_error(f"   ✗ 引用任务 {task_name} 执行失败: {str(e)}")
+                    return False
                 
             else:
                 self.log_warning(f"   ⚠ 未知步骤类型: {step_type}")

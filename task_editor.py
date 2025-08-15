@@ -354,6 +354,7 @@ class TaskEditor:
         ttk.Button(function_frame, text="引用其他任务", command=lambda: self.add_function("reference_task")).grid(row=7, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="物品检测", command=lambda: self.add_function("item_detection")).grid(row=8, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="移动单元格", command=lambda: self.add_function("move_cell")).grid(row=9, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="移动到背包索引位置", command=lambda: self.add_function("move_to_bag_index")).grid(row=10, column=0, pady=2, sticky=(tk.W, tk.E))
         
         function_frame.columnconfigure(0, weight=1)
         
@@ -824,6 +825,15 @@ class TaskEditor:
                 self.step_counter -= 1
                 return
             step = dialog
+            
+        elif function_type == "move_to_bag_index":
+            # 移动到背包索引位置 - 不需要参数的简单步骤
+            step = create_execution_step(
+                step_num=self.step_counter,
+                step_type='move_to_bag_index',
+                params={},
+                description='移动到背包索引位置'
+            )
             
         elif function_type == "reference_task":
             # 引用其他任务
@@ -2342,6 +2352,8 @@ class TaskEditor:
                     params_str = "移动到上次背包位置(行0 列0)"
                 else:
                     params_str = f"行{rows:+d} 列{cols:+d}"
+            elif step_type == 'move_to_bag_index':
+                params_str = "移动到当前索引位置"
             else:
                 params_str = ""
             
@@ -2407,6 +2419,9 @@ class TaskEditor:
             self.edit_backpack_position_step(step_index)
         elif step_type == 'move_cell':
             self.edit_move_cell_step(step_index)
+        elif step_type == 'move_to_bag_index':
+            # 移动到背包索引位置不需要编辑，显示提示
+            messagebox.showinfo("提示", "移动到背包索引位置功能无需配置参数")
         elif step_type == 'reference_task':
             self.edit_reference_task_step(step_index)
         else:
@@ -3192,6 +3207,8 @@ class TaskEditor:
                                       command=lambda: self.insert_step_at_position(step_index, "item_detection"))
                 insert_menu.add_command(label="移动单元格", 
                                       command=lambda: self.insert_step_at_position(step_index, "move_cell"))
+                insert_menu.add_command(label="移动到背包索引位置", 
+                                      command=lambda: self.insert_step_at_position(step_index, "move_to_bag_index"))
                 
                 context_menu.add_cascade(label="+ 在此前插入步骤", menu=insert_menu)
                 
@@ -3227,6 +3244,8 @@ class TaskEditor:
                                    command=lambda: self.add_function("item_detection"))
             context_menu.add_command(label="添加移动单元格", 
                                    command=lambda: self.add_function("move_cell"))
+            context_menu.add_command(label="添加移动到背包索引位置", 
+                                   command=lambda: self.add_function("move_to_bag_index"))
 
         
         # 显示菜单
@@ -3332,6 +3351,16 @@ class TaskEditor:
                 self.step_counter = original_counter
                 return
             step = dialog
+            
+        elif function_type == "move_to_bag_index":
+            # 移动到背包索引位置 - 不需要参数的简单步骤
+            self.step_counter += 1
+            step = create_execution_step(
+                step_num=self.step_counter,
+                step_type='move_to_bag_index',
+                params={},
+                description='移动到背包索引位置'
+            )
         
         if step:
             # 设置步骤编号
@@ -3629,19 +3658,20 @@ class TaskEditor:
                              font=("Microsoft YaHei", 9), foreground="#666666")
         cols_info.grid(row=4, column=0, columnspan=2, pady=(0, 15))
         
-        # 边界检查说明
-        boundary_frame = ttk.LabelFrame(main_frame, text="边界检查规则", padding="10")
-        boundary_frame.grid(row=5, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 15))
+        # 功能说明
+        function_frame = ttk.LabelFrame(main_frame, text="💡 功能说明", padding="10")
+        function_frame.grid(row=5, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 15))
         
-        boundary_text = """• 行数和列数都为0时，移动到上一次背包位置的坐标
+        function_text = """• 移动单元格只修改位置跟踪器，不执行实际鼠标移动
+• 实际的鼠标移动由"背包相对移动"步骤执行
+• 行数和列数都为0时，保持当前位置不变
 • 行数超过最大行数时，自动移到下一列的第一行
 • 列数超过最大列数时，停止任务执行
-• 使用背包配置中的行列数作为边界限制
-• 位置跟踪从第1行第1列开始计算"""
+• 配合背包起始位置设置，实现灵活的背包遍历"""
         
-        boundary_label = ttk.Label(boundary_frame, text=boundary_text, 
-                                  font=("Microsoft YaHei", 9), foreground="#333333")
-        boundary_label.pack(anchor=tk.W)
+        function_label = ttk.Label(function_frame, text=function_text, 
+                                  font=("Microsoft YaHei", 9), foreground="#0066CC")
+        function_label.pack(anchor=tk.W)
         
         result = [None]
         
@@ -3654,9 +3684,9 @@ class TaskEditor:
                 
                 # 生成描述
                 if rows == 0 and cols == 0:
-                    description = '移动单元格: 移动到上次背包位置(行0 列0)'
+                    description = '移动单元格: 保持当前位置(行0 列0)'
                 else:
-                    description = f'移动单元格: 行{rows:+d} 列{cols:+d}'
+                    description = f'移动单元格: 行{rows:+d} 列{cols:+d} (仅修改位置索引)'
                 
                 if is_edit_mode:
                     result[0] = {
@@ -4100,6 +4130,8 @@ class TaskEditor:
             if rows == 0 and cols == 0:
                 return "移动到上次背包位置(行0 列0)"
             return f"行{rows:+d} 列{cols:+d}"
+        elif step_type == 'move_to_bag_index':
+            return "移动到当前索引位置"
         else:
             return ""
     

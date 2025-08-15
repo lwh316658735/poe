@@ -22,6 +22,7 @@ class StepType(Enum):
     BACKPACK_POSITION = "backpack_position"
     ITEM_DETECTION = "item_detection"
     MOVE_CELL = "move_cell"
+    MOVE_TO_BAG_INDEX = "move_to_bag_index"
 
 
 class ClickType(Enum):
@@ -380,7 +381,8 @@ DEFAULT_STEP_TYPES = [
     "place_item",
     "backpack_position",
     "item_detection",
-    "move_cell"
+    "move_cell",
+    "move_to_bag_index"
 ]
 
 DEFAULT_CLICK_TYPES = [
@@ -595,6 +597,8 @@ def validate_execution_step(step_data: dict) -> bool:
         return True  # 物品检测不需要特殊参数
     elif step_type == 'move_cell':
         return 'rows' in params and 'cols' in params
+    elif step_type == 'move_to_bag_index':
+        return True  # 移动到背包索引位置不需要特殊参数
     
     return True
 

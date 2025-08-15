@@ -321,7 +321,8 @@ class TaskPanel:
                 
                 # 检查任务是否正在运行
                 is_running = (self.task_manager.current_running_task == task_id and 
-                             hasattr(task, 'running') and task.running)
+                             hasattr(task, 'running') and task.running) or \
+                            (hasattr(task, 'is_running') and task.is_running)
                 
                 if is_running:
                     display_name = f"{task_name} [运行中]"

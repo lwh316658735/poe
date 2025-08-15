@@ -1679,33 +1679,114 @@ class TaskManager:
                 
                 self.log_info(f"   → 开始执行引用任务: {task_name}")
                 
-                # 执行引用任务的所有步骤
+                # 保存被引用任务的原始状态和配置
+                original_inventory_config = getattr(referenced_task, 'inventory_config', None)
+                original_is_running = getattr(referenced_task, 'is_running', False)
+                
+                # 让被引用任务继承父任务的背包配置
+                if hasattr(self, '_current_task') and self._current_task and hasattr(self._current_task, 'inventory_config'):
+                    parent_inventory_config = self._current_task.inventory_config
+                    referenced_task.inventory_config = parent_inventory_config
+                    self.log_debug(f"   → 引用任务继承父任务的背包配置")
+                
+                # 将被引用任务标记为正在执行
+                referenced_task.is_running = True
+                self.log_debug(f"   → 引用任务 {task_name} 标记为正在执行")
+                
+                # 触发UI更新以显示引用任务的执行状态
+                if self._ui_update_callback:
+                    try:
+                        self._ui_update_callback()
+                    except Exception as ui_error:
+                        self.log_debug(f"   → UI更新失败: {str(ui_error)}")
+                
+                # 保存当前任务上下文和循环状态
+                original_current_task = getattr(self, '_current_task', None)
+                original_loop_stack = getattr(self, 'current_loop_stack', None)
+                original_stop_current_loop = getattr(self, 'stop_current_loop', False)
+                original_skip_to_next_loop = getattr(self, 'skip_to_next_loop', False)
+                original_skip_to_next_task_loop = getattr(self, 'skip_to_next_task_loop', False)
+                
+                # 临时切换到被引用任务的上下文
+                self._current_task = referenced_task
+                self.log_debug(f"   → 切换到引用任务上下文: {task_name}")
+                
+                # 初始化引用任务的循环状态
+                self.current_loop_stack = []
+                self.stop_current_loop = False
+                self.skip_to_next_loop = False
+                self.skip_to_next_task_loop = False
+                
+                # 执行引用任务的所有步骤（包括循环次数）
                 try:
-                    for step in referenced_task.execution_steps:
-                        step_info = step if isinstance(step, dict) else {
-                            'step': step.step,
-                            'type': step.type,
-                            'params': step.params,
-                            'description': step.description
-                        }
+                    if referenced_task.execution_steps:
+                        ref_loop_count = referenced_task.loop_count
+                        ref_interval = referenced_task.interval
                         
-                        step_type = step_info['type']
-                        step_params = step_info['params']
-                        step_description = step_info['description']
+                        self.log_debug(f"   → 开始执行引用任务: {len(referenced_task.execution_steps)}个步骤, 循环{ref_loop_count}次")
                         
-                        self.log_debug(f"     → 执行引用任务步骤: {step_description}")
+                        # 执行引用任务的循环
+                        current_ref_loop = 0
+                        while referenced_task.is_running:
+                            current_ref_loop += 1
+                            
+                            if ref_loop_count > 0:
+                                if current_ref_loop > ref_loop_count:
+                                    break
+                                self.log_debug(f"     → 引用任务循环 {current_ref_loop}/{ref_loop_count}")
+                            else:
+                                self.log_debug(f"     → 引用任务循环 {current_ref_loop} (无限)")
+                            
+                            # 执行步骤序列
+                            result = self.execute_steps_with_loops(referenced_task.execution_steps, referenced_task)
+                            if result:  # 如果返回True，表示需要停止
+                                self.log_info(f"   → 引用任务 {task_name} 执行中断")
+                                break
+                            
+                            if not referenced_task.is_running:
+                                break
+                            
+                            # 引用任务的循环间隔
+                            if ref_interval > 0 and current_ref_loop < ref_loop_count:
+                                self.log_debug(f"     → 引用任务循环间隔等待 {ref_interval} 秒...")
+                                time.sleep(ref_interval)
                         
-                        # 递归执行步骤
-                        result = self.execute_step(step_type, step_params)
-                        if result:  # 如果返回True，表示需要停止
-                            self.log_info(f"   → 引用任务 {task_name} 执行中断")
-                            return True
-                    
-                    self.log_info(f"   ✓ 引用任务 {task_name} 执行完成")
-                    
+                        self.log_info(f"   ✓ 引用任务 {task_name} 执行完成")
+                    else:
+                        self.log_warning(f"   ⚠ 引用任务 {task_name} 没有执行步骤")
+                        self.log_info(f"   ✓ 引用任务 {task_name} 执行完成（无步骤）")
+                        
                 except Exception as e:
                     self.log_error(f"   ✗ 引用任务 {task_name} 执行失败: {str(e)}")
-                    return False
+                    
+                finally:
+                    # 恢复原始任务上下文和循环状态
+                    self._current_task = original_current_task
+                    if original_loop_stack is not None:
+                        self.current_loop_stack = original_loop_stack
+                    else:
+                        if hasattr(self, 'current_loop_stack'):
+                            delattr(self, 'current_loop_stack')
+                    
+                    self.stop_current_loop = original_stop_current_loop
+                    self.skip_to_next_loop = original_skip_to_next_loop
+                    self.skip_to_next_task_loop = original_skip_to_next_task_loop
+                    self.log_debug(f"   → 恢复原始任务上下文和循环状态")
+                    
+                    # 恢复被引用任务的原始状态和配置
+                    referenced_task.is_running = original_is_running
+                    if original_inventory_config is not None:
+                        referenced_task.inventory_config = original_inventory_config
+                        self.log_debug(f"   → 已恢复引用任务的原始背包配置")
+                    
+                    self.log_debug(f"   → 引用任务 {task_name} 恢复为原始执行状态")
+                    
+                    # 再次触发UI更新以恢复引用任务的显示状态
+                    if self._ui_update_callback:
+                        try:
+                            self._ui_update_callback()
+                        except Exception as ui_error:
+                            self.log_debug(f"   → UI更新失败: {str(ui_error)}")
                 
             else:
                 self.log_warning(f"   ⚠ 未知步骤类型: {step_type}")

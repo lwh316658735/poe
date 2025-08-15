@@ -1191,6 +1191,9 @@ class UIComponents:
         if not item:
             # 点击空白处，取消所有选中
             self.reforge_task_tree.selection_remove(self.reforge_task_tree.selection())
+            # 通知主程序清除任务面板选择
+            if 'clear_task_panel_selection' in self.callbacks:
+                self.callbacks['clear_task_panel_selection']()
     
     def on_reforge_task_selection_changed(self, event):
         """处理任务列表选择变化事件"""

@@ -20,7 +20,7 @@ class TaskPanel:
         self.task_panel_window = None
         self.panel_current_task_var = None
         self.panel_task_listbox = None
-        self.panel_selected_index = 0
+        self.panel_selected_index = -1  # 初始化为-1，表示没有选中任何任务
         
         # 拖拽变量
         self.drag_start_x = 0
@@ -133,9 +133,10 @@ class TaskPanel:
         # panel_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         # self.panel_task_listbox.configure(yscrollcommand=panel_scrollbar.set)
         
-        # 绑定双击事件（只同步选择，不启动任务）
-        self.panel_task_listbox.bind('<Double-Button-1>', self.on_panel_task_double_click)
+        # 绑定鼠标事件
         self.panel_task_listbox.bind('<Button-1>', self.on_panel_task_click)
+        self.panel_task_listbox.bind('<Double-Button-1>', self.on_panel_task_double_click)
+        self.panel_task_listbox.bind('<ButtonRelease-1>', self.on_panel_task_release)
         
         # 让列表框获得焦点
         self.panel_task_listbox.focus_set()
@@ -198,7 +199,10 @@ class TaskPanel:
                 return
             
             if self.panel_task_listbox.size() > 0:
-                if self.panel_selected_index > 0:
+                if self.panel_selected_index == -1:
+                    # 如果没有选中任何任务，选中最后一项
+                    self.panel_selected_index = self.panel_task_listbox.size() - 1
+                elif self.panel_selected_index > 0:
                     self.panel_selected_index -= 1
                 else:
                     self.panel_selected_index = self.panel_task_listbox.size() - 1  # 循环到最后一项
@@ -213,7 +217,10 @@ class TaskPanel:
                 
                 # 通知主程序同步选择
                 if self.sync_callback:
+                    print("⬆️ 上键触发同步")
                     self.sync_callback()
+                else:
+                    print("❌ 上键：没有同步回调")
                 
         except Exception as e:
             print(f"任务面板上键事件处理失败: {e}")
@@ -226,7 +233,10 @@ class TaskPanel:
                 return
             
             if self.panel_task_listbox.size() > 0:
-                if self.panel_selected_index < self.panel_task_listbox.size() - 1:
+                if self.panel_selected_index == -1:
+                    # 如果没有选中任何任务，选中第一项
+                    self.panel_selected_index = 0
+                elif self.panel_selected_index < self.panel_task_listbox.size() - 1:
                     self.panel_selected_index += 1
                 else:
                     self.panel_selected_index = 0  # 循环到第一项
@@ -241,7 +251,10 @@ class TaskPanel:
                 
                 # 通知主程序同步选择
                 if self.sync_callback:
+                    print("⬇️ 下键触发同步")
                     self.sync_callback()
+                else:
+                    print("❌ 下键：没有同步回调")
                 
         except Exception as e:
             print(f"任务面板下键事件处理失败: {e}")    
@@ -249,12 +262,23 @@ class TaskPanel:
     def on_panel_task_click(self, event):
         """任务面板点击事件 - 更新选中索引"""
         try:
-            selection = self.panel_task_listbox.curselection()
-            if selection:
-                self.panel_selected_index = selection[0]
+            # 获取点击的项目索引
+            clicked_index = self.panel_task_listbox.nearest(event.y)
+            
+            if 0 <= clicked_index < self.panel_task_listbox.size():
+                self.panel_selected_index = clicked_index
+                
+                # 手动设置选中状态
+                self.panel_task_listbox.selection_clear(0, tk.END)
+                self.panel_task_listbox.selection_set(clicked_index)
+                self.panel_task_listbox.activate(clicked_index)
+                
                 # 通知主程序同步选择
                 if self.sync_callback:
+                    print("🖱️ 鼠标点击触发同步")
                     self.sync_callback()
+                else:
+                    print("❌ 鼠标点击：没有同步回调")
         except Exception as e:
             print(f"任务面板点击事件处理失败: {e}")
     
@@ -270,6 +294,26 @@ class TaskPanel:
         except Exception as e:
             print(f"任务面板双击事件处理失败: {e}")
     
+    def on_panel_task_release(self, event):
+        """任务面板鼠标释放事件 - 确保选择同步"""
+        try:
+            # 延迟一点执行，确保listbox的选择状态已更新
+            self.task_panel_window.after(10, self._delayed_sync_selection)
+        except Exception as e:
+            print(f"任务面板鼠标释放事件处理失败: {e}")
+    
+    def _delayed_sync_selection(self):
+        """延迟同步选择"""
+        try:
+            selection = self.panel_task_listbox.curselection()
+            if selection:
+                self.panel_selected_index = selection[0]
+                # 通知主程序同步选择
+                if self.sync_callback:
+                    self.sync_callback()
+        except Exception as e:
+            print(f"延迟同步选择失败: {e}")
+    
     
     def update_panel_task_list(self):
         """更新任务面板中的任务列表"""
@@ -280,26 +324,31 @@ class TaskPanel:
             # 清空列表
             self.panel_task_listbox.delete(0, tk.END)
             
-            # 获取当前运行的任务名称
-            current_running_task_name = self.ui.current_running_task_var.get()
-            
-            # 添加任务到列表
+            # 添加任务到列表，根据实际运行状态显示
             for task_id, task in self.task_manager.reforge_tasks.items():
                 task_name = str(task.name)
-                if task_name == current_running_task_name:
+                
+                # 检查任务是否正在运行
+                is_running = (self.task_manager.current_running_task == task_id and 
+                             hasattr(task, 'running') and task.running)
+                
+                if is_running:
                     display_name = f"{task_name} [运行中]"
                 else:
                     display_name = task_name
+                    
                 self.panel_task_listbox.insert(tk.END, display_name)
             
             # 确保选中索引有效
             if self.panel_task_listbox.size() > 0:
                 if self.panel_selected_index >= self.panel_task_listbox.size():
-                    self.panel_selected_index = 0
+                    self.panel_selected_index = -1  # 重置为没有选中
                 
-                self.panel_task_listbox.selection_set(self.panel_selected_index)
-                self.panel_task_listbox.activate(self.panel_selected_index)
-                self.panel_task_listbox.see(self.panel_selected_index)
+                # 只有当有有效选中索引时才设置选中状态
+                if self.panel_selected_index >= 0:
+                    self.panel_task_listbox.selection_set(self.panel_selected_index)
+                    self.panel_task_listbox.activate(self.panel_selected_index)
+                    self.panel_task_listbox.see(self.panel_selected_index)
                 
         except Exception as e:
             print(f"更新任务面板列表失败: {e}")
@@ -341,6 +390,17 @@ class TaskPanel:
                     
         except Exception as e:
             print(f"任务面板选择同步失败: {e}")
+    
+    def clear_selection(self):
+        """清除任务面板的选择"""
+        try:
+            if self.task_panel_window is not None and hasattr(self, 'panel_task_listbox'):
+                self.panel_task_listbox.selection_clear(0, tk.END)
+                # 重置选中索引为-1（没有选中）
+                self.panel_selected_index = -1
+                print("🔄 任务面板已清除选择")
+        except Exception as e:
+            print(f"清除任务面板选择失败: {e}")
     
     def destroy(self):
         """销毁任务面板"""

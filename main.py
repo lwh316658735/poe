@@ -138,6 +138,7 @@ class MouseKeyboardSimulator:
             'create_process': self.create_process,
             'toggle_task_panel': self.toggle_task_panel,
             'sync_task_panel_selection': self.sync_task_panel_selection,
+            'clear_task_panel_selection': self.clear_task_panel_selection,
         }
         
         # 创建UI组件
@@ -290,6 +291,7 @@ class MouseKeyboardSimulator:
     def on_global_panel_up(self):
         """全局上键事件 - 任务面板向上选择"""
         print("🔥 检测到 Ctrl+↑ 快捷键按下！")
+
         try:
             # 检查任务面板是否存在且可见
             if (hasattr(self, 'task_panel') and 
@@ -328,18 +330,26 @@ class MouseKeyboardSimulator:
                 hasattr(self.task_panel, 'panel_selected_index') and
                 hasattr(self.task_panel, 'panel_task_listbox')):
                 
+                # 检查是否有选中的任务
+                selected_index = self.task_panel.panel_selected_index
+                if selected_index == -1:
+                    # 没有选中任务，清除主界面选择
+                    self.ui.reforge_task_tree.selection_remove(self.ui.reforge_task_tree.selection())
+                    print("🔄 已清除主界面选择")
+                    return
+                
                 # 获取任务面板当前选中的任务名称
-                if self.task_panel.panel_task_listbox.size() > 0:
-                    selected_index = self.task_panel.panel_selected_index
-                    if selected_index < self.task_panel.panel_task_listbox.size():
-                        task_text = self.task_panel.panel_task_listbox.get(selected_index)
-                        
-                        # 去掉状态标识
-                        task_name = task_text.replace(" [运行中]", "")
-                        
-                        # 在主界面的任务列表中选中对应的任务
-                        self.select_task_in_main_ui(task_name)
-                        print(f"🔄 已同步主界面选择: {task_name}")
+                if (self.task_panel.panel_task_listbox.size() > 0 and 
+                    0 <= selected_index < self.task_panel.panel_task_listbox.size()):
+                    
+                    task_text = self.task_panel.panel_task_listbox.get(selected_index)
+                    
+                    # 去掉状态标识
+                    task_name = task_text.replace(" [运行中]", "")
+                    
+                    # 在主界面的任务列表中选中对应的任务
+                    self.select_task_in_main_ui(task_name)
+                    print(f"🔄 已同步主界面选择: {task_name}")
                         
         except Exception as e:
             print(f"同步主界面选择失败: {e}")
@@ -369,6 +379,14 @@ class MouseKeyboardSimulator:
                 self.task_panel.select_task_by_name(task_name)
         except Exception as e:
             print(f"同步任务面板选择失败: {e}")
+    
+    def clear_task_panel_selection(self):
+        """清除任务面板的选择"""
+        try:
+            if hasattr(self, 'task_panel') and self.task_panel:
+                self.task_panel.clear_selection()
+        except Exception as e:
+            print(f"清除任务面板选择失败: {e}")
     
     def safe_refresh_ui(self):
         """线程安全的UI刷新方法"""
@@ -1845,7 +1863,7 @@ class MouseKeyboardSimulator:
                 if self.task_manager.start_reforge_task(task_id):
                     self.update_status(f"已启动任务: {task_name}")
                     self.ui.current_running_task_var.set(task_name)
-                    self.sync_task_panel_status()
+                    self.task_panel.sync_task_panel_status()
                     self.refresh_all_lists()
                     self.update_panel_task_list()
                 else:
@@ -1866,7 +1884,7 @@ class MouseKeyboardSimulator:
                 task_id = self.task_manager.current_running_task
                 if self.task_manager.stop_reforge_task(task_id):
                     self.ui.current_running_task_var.set("无")
-                    self.sync_task_panel_status()
+                    self.task_panel.sync_task_panel_status()
                     self.refresh_all_lists()
                     self.update_panel_task_list()
                     self.update_status(f"已停止任务: {task_name}")
@@ -1901,17 +1919,6 @@ class MouseKeyboardSimulator:
                 
         except Exception as e:
             print(f"更新任务面板列表失败: {e}")
-    
-    def sync_task_panel_status(self):
-        """同步任务面板状态显示"""
-        if self.task_panel_window is not None and hasattr(self, 'panel_current_task_var'):
-            # 同步当前运行任务
-            current_task = self.ui.current_running_task_var.get()
-            self.panel_current_task_var.set(current_task)
-            
-            # 更新任务列表
-            self.update_panel_task_list()
-    
     
     def apply_hotkey(self, hotkey_type):
         """应用快捷键设置"""

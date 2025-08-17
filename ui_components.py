@@ -378,14 +378,11 @@ class UIComponents:
         
         self.item_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
-        # 绑定双击事件
-        self.item_tree.bind('<Double-1>', self.callbacks['item_tree_double_click'])
+        # 绑定单击事件（选中物品）
+        self.item_tree.bind('<Button-1>', self.on_item_tree_single_click)
         
         # 绑定右键菜单事件
         self.item_tree.bind('<Button-3>', self.show_item_context_menu)
-        
-        # 绑定左键点击事件，用于取消选中
-        self.item_tree.bind('<Button-1>', self.on_item_tree_click)
         
         # 配置项目样式
         self.item_tree.tag_configure('parent_item', foreground='#2E86AB', font=('Microsoft YaHei', 9, 'bold'))
@@ -1166,11 +1163,7 @@ class UIComponents:
         self.reforge_task_tree.tag_configure('subtask', foreground='gray')
     
     def refresh_item_list(self, items):
-        """刷新物品坐标列表显示"""
-        # 清空现有项
-        for item in self.item_tree.get_children():
-            self.item_tree.delete(item)
-        
+        """刷新物品坐标列表显示 - 增量更新，无闪烁"""
         # 更新下拉框选项
         item_names = list(items.keys())
         self.item_combobox['values'] = item_names
@@ -1194,30 +1187,96 @@ class UIComponents:
         for parent_name in child_items:
             child_items[parent_name].sort(key=lambda item: int(item[0].split('-')[-1]))
         
+        # 获取当前树中的所有项目
+        current_tree_items = {}  # 格式: {real_name: tree_item_id}
+        current_tree_structure = {}  # 格式: {parent_name: [child_names]}
+        
+        for item_id in self.item_tree.get_children():
+            try:
+                display_name = self.item_tree.item(item_id)['values'][0]
+                real_name = self.extract_real_item_name(display_name)
+                current_tree_items[real_name] = item_id
+                
+                # 检查子项
+                children = self.item_tree.get_children(item_id)
+                if children:
+                    current_tree_structure[real_name] = []
+                    for child_id in children:
+                        child_display = self.item_tree.item(child_id)['values'][0]
+                        child_real_name = self.extract_real_item_name(child_display)
+                        current_tree_structure[real_name].append(child_real_name)
+                        current_tree_items[child_real_name] = child_id
+            except:
+                continue
+        
         # 按名称排序父项
         sorted_parents = sorted(parent_items.keys())
         
-        # 添加父项和子项到树形控件
+        # 增量更新每个父项
         for parent_name in sorted_parents:
             x, y = parent_items[parent_name]
-            
-            # 检查是否有子项
             has_children = parent_name in child_items
             
-            # 父项显示
+            # 父项显示名称
             if has_children:
                 display_name = f"📁 {parent_name}"
             else:
                 display_name = f"📄 {parent_name}"
             
-            parent_id = self.item_tree.insert('', 'end', values=(display_name, x, y), tags=('parent_item',))
+            # 检查父项是否存在
+            if parent_name in current_tree_items:
+                parent_id = current_tree_items[parent_name]
+                # 更新父项数据
+                current_values = self.item_tree.item(parent_id)['values']
+                if current_values != (display_name, x, y):
+                    self.item_tree.item(parent_id, values=(display_name, x, y))
+            else:
+                # 添加新的父项
+                parent_id = self.item_tree.insert('', 'end', values=(display_name, x, y), tags=('parent_item',))
+                current_tree_items[parent_name] = parent_id
             
-            # 添加子项
+            # 处理子项
             if has_children:
+                current_children = current_tree_structure.get(parent_name, [])
+                new_children = [item[0] for item in child_items[parent_name]]
+                
+                # 删除不存在的子项
+                for child_name in current_children:
+                    if child_name not in new_children:
+                        if child_name in current_tree_items:
+                            self.item_tree.delete(current_tree_items[child_name])
+                            del current_tree_items[child_name]
+                
+                # 更新或添加子项
                 for child_name, child_x, child_y in child_items[parent_name]:
                     child_index = child_name.split('-')[-1]
                     child_display_name = f"    └── 📋 {parent_name}-{child_index}"
-                    self.item_tree.insert(parent_id, 'end', values=(child_display_name, child_x, child_y), tags=('child_item',))
+                    
+                    if child_name in current_tree_items:
+                        # 更新现有子项
+                        child_id = current_tree_items[child_name]
+                        current_values = self.item_tree.item(child_id)['values']
+                        if current_values != (child_display_name, child_x, child_y):
+                            self.item_tree.item(child_id, values=(child_display_name, child_x, child_y))
+                    else:
+                        # 添加新子项
+                        child_id = self.item_tree.insert(parent_id, 'end', values=(child_display_name, child_x, child_y), tags=('child_item',))
+                        current_tree_items[child_name] = child_id
+            else:
+                # 如果父项不应该有子项，删除所有现有子项
+                current_children = current_tree_structure.get(parent_name, [])
+                for child_name in current_children:
+                    if child_name in current_tree_items:
+                        self.item_tree.delete(current_tree_items[child_name])
+                        del current_tree_items[child_name]
+        
+        # 删除不再存在的父项
+        for real_name, item_id in list(current_tree_items.items()):
+            if real_name not in parent_items and not any(real_name in child_items.get(p, []) for p in parent_items):
+                # 检查这是否是一个父项（没有"-数字"后缀）
+                if '-' not in real_name or not real_name.split('-')[-1].isdigit():
+                    if real_name not in parent_items:
+                        self.item_tree.delete(item_id)
     
     def extract_real_item_name(self, display_name):
         """从显示名称中提取真实的物品名称"""
@@ -1290,11 +1349,17 @@ class UIComponents:
         except Exception as e:
             print(f"任务选择变化事件处理失败: {e}")
     
-    def on_item_tree_click(self, event):
-        """处理物品列表点击事件"""
-        # 检查点击的是否是空白区域
+    def on_item_tree_single_click(self, event):
+        """处理物品列表单击事件"""
+        # 检查点击的是否是项目
         item = self.item_tree.identify_row(event.y)
-        if not item:
+        if item:
+            # 点击了项目，选中并触发选择事件
+            self.item_tree.selection_set(item)
+            # 调用原来的双击回调函数来选择物品
+            if 'item_tree_double_click' in self.callbacks:
+                self.callbacks['item_tree_double_click'](event)
+        else:
             # 点击空白处，取消所有选中
             self.item_tree.selection_remove(self.item_tree.selection())
     

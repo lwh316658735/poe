@@ -1175,6 +1175,8 @@ class TaskManager:
                         self.log_warning(f"   ⚠ 警告：POE坐标 ({poe_x}, {poe_y}) 无效或POE窗口未找到")
                 elif params['type'] == 'item':
                     item_name = params['item_name']
+                    check_quantity = params.get('check_quantity', False)
+                    
                     if item_name in self.item_coordinates:
                         poe_x, poe_y = self.item_coordinates[item_name]
                         # 将POE坐标转换为屏幕坐标
@@ -1183,6 +1185,20 @@ class TaskManager:
                         if screen_x is not None and screen_y is not None:
                             pyautogui.moveTo(screen_x, screen_y)
                             self.log_debug(f"   ✓ 鼠标移动到物品 {item_name} POE坐标 ({poe_x}, {poe_y}) -> 屏幕坐标 ({screen_x}, {screen_y})")
+                            
+                            # 如果需要检测物品数量
+                            if check_quantity:
+                                self.log_debug(f"   → 开始检测物品数量")
+                                quantity_result = self.check_item_quantity_with_subitems(item_name)
+                                if quantity_result is None:
+                                    self.log_error("   ✗ 所有位置都没有检测到物品数量，停止任务")
+                                    return True  # 停止任务
+                                else:
+                                    found_item, quantity = quantity_result
+                                    if found_item != item_name:
+                                        self.log_info(f"   ✓ 在子项 {found_item} 检测到物品数量: {quantity}")
+                                    else:
+                                        self.log_info(f"   ✓ 检测到物品数量: {quantity}")
                         else:
                             self.log_warning(f"   ⚠ 警告：物品 {item_name} POE坐标 ({poe_x}, {poe_y}) 无效或POE窗口未找到")
                     else:
@@ -2121,3 +2137,153 @@ class TaskManager:
                     return i
                 nested_level -= 1
         return -1  # 未找到匹配的loop_end
+    
+    def check_item_quantity_with_subitems(self, item_name):
+        """检测物品数量，支持子项遍历
+        
+        Args:
+            item_name: 主物品名称
+            
+        Returns:
+            tuple: (找到物品的名称, 数量) 如果失败返回None
+        """
+        # 1. 先检测主物品位置
+        self.log_debug(f"   → 检测主物品位置: {item_name}")
+        quantity = self.check_item_quantity()
+        if quantity is not None:
+            return (item_name, quantity)
+        
+        # 2. 如果主物品位置没有物品，检测所有子项
+        subitems = self.get_item_subitems(item_name)
+        if not subitems:
+            self.log_debug(f"   → 物品 {item_name} 没有子项")
+            return None
+        
+        self.log_debug(f"   → 主物品位置无物品，开始检测 {len(subitems)} 个子项")
+        
+        for subitem_name in subitems:
+            self.log_debug(f"   → 检测子项: {subitem_name}")
+            
+            # 移动到子项位置
+            if subitem_name in self.item_coordinates:
+                poe_x, poe_y = self.item_coordinates[subitem_name]
+                screen_x, screen_y = self.window_manager.poe_to_screen_coordinates(poe_x, poe_y)
+                
+                if screen_x is not None and screen_y is not None:
+                    pyautogui.moveTo(screen_x, screen_y)
+                    time.sleep(0.05)  # 短暂延迟确保鼠标移动到位
+                    
+                    # 检测子项数量
+                    quantity = self.check_item_quantity()
+                    if quantity is not None:
+                        # 找到有物品的子项，更新主物品坐标
+                        self.update_item_coordinates(item_name, poe_x, poe_y)
+                        self.log_info(f"   ✓ 更新 {item_name} 坐标为子项 {subitem_name} 的位置 ({poe_x}, {poe_y})")
+                        return (subitem_name, quantity)
+        
+        # 所有位置都没有找到物品
+        return None
+    
+    def get_item_subitems(self, parent_item_name):
+        """获取指定物品的所有子项
+        
+        Args:
+            parent_item_name: 父物品名称
+            
+        Returns:
+            list: 子项名称列表，按数字索引排序
+        """
+        subitems = []
+        for item_name in self.item_coordinates.keys():
+            if item_name.startswith(f"{parent_item_name}-") and item_name != parent_item_name:
+                # 检查是否为数字结尾的子项
+                suffix = item_name[len(parent_item_name)+1:]
+                if suffix.isdigit():
+                    subitems.append((item_name, int(suffix)))
+        
+        # 按数字索引排序
+        subitems.sort(key=lambda x: x[1])
+        return [item[0] for item in subitems]
+    
+    def update_item_coordinates(self, item_name, new_x, new_y):
+        """更新物品坐标
+        
+        Args:
+            item_name: 物品名称
+            new_x: 新的X坐标
+            new_y: 新的Y坐标
+        """
+        self.item_coordinates[item_name] = (new_x, new_y)
+        # 保存到文件
+        self.save_item_coordinates()
+    
+    def check_item_quantity(self):
+        """检测物品数量
+        
+        执行流程:
+        1. 清空剪切板
+        2. 执行Ctrl+C复制
+        3. 获取剪切板数据
+        4. 解析物品数量
+        
+        Returns:
+            int: 物品数量，如果失败返回None
+        """
+        import pyperclip
+        import time
+        
+        try:
+            # 1. 清空剪切板
+            pyperclip.copy("")
+            time.sleep(0.05)  # 短暂延迟确保清空成功
+            
+            # 2. 执行Ctrl+C复制
+            pyautogui.hotkey('ctrl', 'c')
+            time.sleep(0.05)  # 等待复制完成
+            
+            # 3. 获取剪切板数据
+            clipboard_data = pyperclip.paste()
+            
+            if not clipboard_data:
+                self.log_debug("   → 剪切板为空，该位置可能没有物品")
+                return None
+            
+            # 4. 解析物品数量
+            quantity = self.parse_item_quantity(clipboard_data)
+            return quantity
+            
+        except Exception as e:
+            self.log_error(f"   ✗ 检测物品数量时发生错误: {str(e)}")
+            return None
+    
+    def parse_item_quantity(self, clipboard_data):
+        """解析物品数量信息
+        
+        Args:
+            clipboard_data: 剪切板中的物品数据
+            
+        Returns:
+            int: 解析出的物品数量，如果解析失败返回None
+        """
+        import re
+        
+        try:
+            # 查找"堆叠数量: X / Y"或"堆叠数量: X,XXX / Y"格式
+            # 支持数字中的逗号分隔符
+            quantity_pattern = r'堆叠数量:\s*([\d,]+)\s*/\s*\d+'
+            
+            match = re.search(quantity_pattern, clipboard_data)
+            if match:
+                quantity_str = match.group(1)
+                # 移除逗号分隔符并转换为整数
+                quantity = int(quantity_str.replace(',', ''))
+                self.log_debug(f"   → 解析物品数量: {quantity}")
+                return quantity
+            else:
+                self.log_warning("   ⚠ 未找到物品数量信息")
+                self.log_debug(f"   → 剪切板内容: {clipboard_data[:200]}...")  # 只显示前200个字符
+                return None
+                
+        except Exception as e:
+            self.log_error(f"   ✗ 解析物品数量时发生错误: {str(e)}")
+            return None

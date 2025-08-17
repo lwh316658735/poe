@@ -387,6 +387,10 @@ class UIComponents:
         # 绑定左键点击事件，用于取消选中
         self.item_tree.bind('<Button-1>', self.on_item_tree_click)
         
+        # 配置项目样式
+        self.item_tree.tag_configure('parent_item', foreground='#2E86AB', font=('Microsoft YaHei', 9, 'bold'))
+        self.item_tree.tag_configure('child_item', foreground='#666666', font=('Microsoft YaHei', 9))
+        
         # 滚动条
         item_scrollbar = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.item_tree.yview)
         item_scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
@@ -1171,10 +1175,61 @@ class UIComponents:
         item_names = list(items.keys())
         self.item_combobox['values'] = item_names
         
-        # 添加所有物品
+        # 分类和排序物品
+        parent_items = {}  # 父项字典
+        child_items = {}   # 子项字典，key为父项名称，value为子项列表
+        
         for item_name, (x, y) in items.items():
-            coord_text = f"{x}, {y}" if x > 0 or y > 0 else "未设置"
-            self.item_tree.insert('', 'end', values=(item_name, x, y))
+            if '-' in item_name and item_name.split('-')[-1].isdigit():
+                # 这是一个子项
+                parent_name = '-'.join(item_name.split('-')[:-1])
+                if parent_name not in child_items:
+                    child_items[parent_name] = []
+                child_items[parent_name].append((item_name, x, y))
+            else:
+                # 这是一个父项
+                parent_items[item_name] = (x, y)
+        
+        # 对子项进行排序（按数字索引排序）
+        for parent_name in child_items:
+            child_items[parent_name].sort(key=lambda item: int(item[0].split('-')[-1]))
+        
+        # 按名称排序父项
+        sorted_parents = sorted(parent_items.keys())
+        
+        # 添加父项和子项到树形控件
+        for parent_name in sorted_parents:
+            x, y = parent_items[parent_name]
+            
+            # 检查是否有子项
+            has_children = parent_name in child_items
+            
+            # 父项显示
+            if has_children:
+                display_name = f"📁 {parent_name}"
+            else:
+                display_name = f"📄 {parent_name}"
+            
+            parent_id = self.item_tree.insert('', 'end', values=(display_name, x, y), tags=('parent_item',))
+            
+            # 添加子项
+            if has_children:
+                for child_name, child_x, child_y in child_items[parent_name]:
+                    child_index = child_name.split('-')[-1]
+                    child_display_name = f"    └── 📋 {parent_name}-{child_index}"
+                    self.item_tree.insert(parent_id, 'end', values=(child_display_name, child_x, child_y), tags=('child_item',))
+    
+    def extract_real_item_name(self, display_name):
+        """从显示名称中提取真实的物品名称"""
+        if display_name.startswith('📁 ') or display_name.startswith('📄 '):
+            # 父项
+            return display_name[2:]  # 去掉图标和空格
+        elif display_name.startswith('    └── 📋 '):
+            # 子项
+            return display_name[10:]  # 去掉缩进、图标和空格
+        else:
+            # 如果没有特殊格式，直接返回
+            return display_name
     
     def get_selected_task_id(self):
         """获取选中的定时任务ID"""
@@ -1308,12 +1363,27 @@ class UIComponents:
         if item:
             self.item_tree.selection_set(item)
             
+            # 获取选中项的显示名称
+            display_name = self.item_tree.item(item)['values'][0]
+            real_item_name = self.extract_real_item_name(display_name)
+            
+            # 判断是否为子项
+            is_child_item = '-' in real_item_name and real_item_name.split('-')[-1].isdigit()
+            
             # 创建右键菜单
             context_menu = tk.Menu(self.root, tearoff=0)
             context_menu.add_command(
                 label="➕ 添加物品", 
                 command=self.callbacks['add_item_coordinate']
             )
+            
+            # 只有父项才显示"添加子项"选项
+            if not is_child_item:
+                context_menu.add_command(
+                    label="🔗 添加子项", 
+                    command=self.callbacks['add_item_subitem']
+                )
+            
             context_menu.add_separator()
             context_menu.add_command(
                 label="🗑 删除物品", 

@@ -134,6 +134,7 @@ class MouseKeyboardSimulator:
             'export_reforge_task': self.export_reforge_task,
             'import_reforge_task': self.import_reforge_task,
             'add_item_coordinate': self.add_item_coordinate,
+            'add_item_subitem': self.add_item_subitem,
             'delete_selected_item': self.delete_selected_item,
             'create_process': self.create_process,
             'toggle_task_panel': self.toggle_task_panel,
@@ -1459,7 +1460,8 @@ class MouseKeyboardSimulator:
                 return
             
             item = selection[0]
-            item_name = self.ui.item_tree.item(item)['values'][0]
+            display_name = self.ui.item_tree.item(item)['values'][0]
+            item_name = self.ui.extract_real_item_name(display_name)
             
             # 选择物品到下拉框
             self.ui.item_var.set(item_name)
@@ -1506,6 +1508,59 @@ class MouseKeyboardSimulator:
         except Exception as e:
             self.update_status(f"添加物品失败: {str(e)}")
     
+    def add_item_subitem(self):
+        """为选中的物品添加子项"""
+        try:
+            # 获取选中的物品
+            selection = self.ui.item_tree.selection()
+            if not selection:
+                self.update_status("请先选择要添加子项的物品")
+                return
+            
+            item = selection[0]
+            display_name = self.ui.item_tree.item(item)['values'][0]
+            selected_item_name = self.ui.extract_real_item_name(display_name)
+            
+            # 如果选中的是子项，提取其父项名称
+            if '-' in selected_item_name and selected_item_name.split('-')[-1].isdigit():
+                parent_item_name = '-'.join(selected_item_name.split('-')[:-1])
+            else:
+                parent_item_name = selected_item_name
+            
+            # 查找当前父项下已有的子项数量
+            subitem_count = 0
+            for item_name in self.task_manager.item_coordinates.keys():
+                if item_name.startswith(f"{parent_item_name}-") and item_name != parent_item_name:
+                    # 检查是否为数字结尾的子项
+                    suffix = item_name[len(parent_item_name)+1:]
+                    if suffix.isdigit():
+                        subitem_count = max(subitem_count, int(suffix))
+            
+            # 生成新的子项名称
+            new_subitem_name = f"{parent_item_name}-{subitem_count + 1}"
+            
+            # 检查新子项名称是否已存在（理论上不应该存在）
+            if new_subitem_name in self.task_manager.item_coordinates:
+                self.update_status(f"子项 '{new_subitem_name}' 已存在")
+                return
+            
+            # 添加子项到坐标列表，初始坐标为(0, 0)
+            self.task_manager.item_coordinates[new_subitem_name] = (0, 0)
+            
+            # 保存坐标数据
+            self.task_manager.save_item_coordinates()
+            
+            # 刷新物品列表
+            self.load_item_list()
+            
+            # 在下拉框中选择新添加的子项
+            self.ui.item_var.set(new_subitem_name)
+            
+            self.update_status(f"已为 '{parent_item_name}' 添加子项: {new_subitem_name}")
+            
+        except Exception as e:
+            self.update_status(f"添加子项失败: {str(e)}")
+    
     def delete_selected_item(self):
         """删除选中的物品坐标"""
         try:
@@ -1516,7 +1571,8 @@ class MouseKeyboardSimulator:
                 return
             
             item = selection[0]
-            item_name = self.ui.item_tree.item(item)['values'][0]
+            display_name = self.ui.item_tree.item(item)['values'][0]
+            item_name = self.ui.extract_real_item_name(display_name)
             
             # 确认删除
             result = self.show_topmost_messagebox(

@@ -886,12 +886,14 @@ class TaskEditor:
         current_item = ""
         current_x = 0
         current_y = 0
+        current_check_quantity = False
         
         if current_params:
             current_type = current_params.get('type', 'item')
             current_item = current_params.get('item_name', '')
             current_x = current_params.get('x', 0)
             current_y = current_params.get('y', 0)
+            current_check_quantity = current_params.get('check_quantity', False)
         
         move_type_var = tk.StringVar(value=current_type)
         
@@ -916,8 +918,28 @@ class TaskEditor:
         ttk.Label(item_frame, text="物品名称:", font=("Microsoft YaHei", 10)).grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
         item_name_var = tk.StringVar(value=current_item)
         item_combobox = ttk.Combobox(item_frame, textvariable=item_name_var, width=30, font=("Arial", 10))
-        item_combobox['values'] = list(self.task_manager.item_coordinates.keys())
+        
+        # 过滤掉子物品（以"-数字"结尾的物品）
+        all_items = list(self.task_manager.item_coordinates.keys())
+        parent_items = []
+        for item_name in all_items:
+            # 检查是否为子物品
+            if '-' in item_name and item_name.split('-')[-1].isdigit():
+                continue  # 跳过子物品
+            parent_items.append(item_name)
+        
+        item_combobox['values'] = sorted(parent_items)  # 按字母顺序排序
         item_combobox.grid(row=0, column=1, sticky=(tk.W, tk.E))
+        
+        # 添加检测物品数量选项
+        check_quantity_var = tk.BooleanVar(value=current_check_quantity)
+        
+        quantity_check_frame = ttk.Frame(item_frame)
+        quantity_check_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W,), pady=(10, 0))
+        
+        ttk.Checkbutton(quantity_check_frame, text="是否检测物品数量", 
+                       variable=check_quantity_var, 
+                       style="TCheckbutton").pack(side=tk.LEFT)
         
         # 坐标设置框架
         coord_frame = ttk.LabelFrame(main_frame, text="🎯 坐标设置", padding="15")
@@ -958,11 +980,21 @@ class TaskEditor:
                     messagebox.showerror("错误", "请选择物品名称")
                     return
                 
+                # 构建参数字典
+                params = {'type': 'item', 'item_name': item_name}
+                # 添加检测数量选项
+                params['check_quantity'] = check_quantity_var.get()
+                
+                # 构建描述
+                description = f'移动鼠标到物品 {item_name}'
+                if check_quantity_var.get():
+                    description += ' (检测数量)'
+                
                 result[0] = {
                     'step': self.step_counter,
                     'type': 'mouse_move',
-                    'params': {'type': 'item', 'item_name': item_name},
-                    'description': f'移动鼠标到物品 {item_name}'
+                    'params': params,
+                    'description': description
                 }
             else:
                 try:

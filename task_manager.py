@@ -695,8 +695,9 @@ class TaskManager:
             return False
         
         # 检查是否为子任务（以"子任务-"开头的任务不能直接启动）
-        if task.name.startswith("子任务-"):
-            error_msg = f"子任务 '{task.name}' 不能直接启动，只能通过引用任务功能调用"
+        task_name_str = str(task.name)
+        if task_name_str.startswith("子任务-"):
+            error_msg = f"子任务 '{task_name_str}' 不能直接启动，只能通过引用任务功能调用"
             task._last_start_error = error_msg
             self.log_warning(f"⚠ {error_msg}")
             return False

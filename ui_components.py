@@ -1121,9 +1121,10 @@ class UIComponents:
                 task_resolution != '未知' and task_resolution != current_resolution):
                 resolution_display = f"{task_resolution} ⚠️"  # 添加警告标记
             
-            # 检查是否为子任务
-            is_subtask = task.name.startswith("子任务-")
-            display_name = f"🔗 {task.name}" if is_subtask else task.name
+            # 检查是否为子任务（确保任务名称是字符串）
+            task_name_str = str(task.name)
+            is_subtask = task_name_str.startswith("子任务-")
+            display_name = f"🔗 {task_name_str}" if is_subtask else task_name_str
             
             item_id = self.reforge_task_tree.insert('', 'end', values=(
                 display_name,
@@ -1191,10 +1192,13 @@ class UIComponents:
         item = selection[0]
         display_name = self.reforge_task_tree.item(item)['values'][0]
         
+        # 确保display_name是字符串类型
+        display_name_str = str(display_name)
+        
         # 如果是子任务（带🔗前缀），去掉前缀返回原始名称
-        if display_name.startswith("🔗 "):
-            return display_name[2:]  # 去掉"🔗 "前缀
-        return display_name
+        if display_name_str.startswith("🔗 "):
+            return display_name_str[2:]  # 去掉"🔗 "前缀
+        return display_name_str
     
     def on_task_tree_click(self, event):
         """处理定时任务列表点击事件"""

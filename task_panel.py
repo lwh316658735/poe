@@ -315,9 +315,13 @@ class TaskPanel:
             # 清空列表
             self.panel_task_listbox.delete(0, tk.END)
             
-            # 添加任务到列表，根据实际运行状态显示
+            # 添加任务到列表，根据实际运行状态显示（排除子任务）
             for task_id, task in self.task_manager.reforge_tasks.items():
                 task_name = str(task.name)
+                
+                # 跳过子任务（以"子任务-"开头的任务不在面板中显示）
+                if task_name.startswith("子任务-"):
+                    continue
                 
                 # 检查任务是否正在运行
                 is_running = (self.task_manager.current_running_task == task_id and 

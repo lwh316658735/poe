@@ -1662,7 +1662,7 @@ class TaskManager:
                     return False
                 
             elif step_type == "reference_task":
-                # 引用其他任务：执行指定的其他任务
+                # 引用子任务：执行指定的其他任务
                 task_id = params.get('task_id')
                 task_name = params.get('task_name', '未知任务')
                 

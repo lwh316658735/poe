@@ -351,7 +351,7 @@ class TaskEditor:
         ttk.Button(function_frame, text="循环块", command=lambda: self.add_function("loop")).grid(row=4, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="洗练物品", command=lambda: self.add_function("reforge_item")).grid(row=5, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="放置物品", command=lambda: self.add_function("place_item")).grid(row=6, column=0, pady=2, sticky=(tk.W, tk.E))
-        ttk.Button(function_frame, text="引用其他任务", command=lambda: self.add_function("reference_task")).grid(row=7, column=0, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(function_frame, text="引用子任务", command=lambda: self.add_function("reference_task")).grid(row=7, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="物品检测", command=lambda: self.add_function("item_detection")).grid(row=8, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="移动单元格", command=lambda: self.add_function("move_cell")).grid(row=9, column=0, pady=2, sticky=(tk.W, tk.E))
         ttk.Button(function_frame, text="移动到背包索引位置", command=lambda: self.add_function("move_to_bag_index")).grid(row=10, column=0, pady=2, sticky=(tk.W, tk.E))
@@ -836,7 +836,7 @@ class TaskEditor:
             )
             
         elif function_type == "reference_task":
-            # 引用其他任务
+            # 引用子任务
             dialog = self.create_reference_task_dialog()
             if dialog is None:
                 self.step_counter -= 1
@@ -3738,9 +3738,9 @@ class TaskEditor:
         return result[0]
 
     def create_reference_task_dialog(self, current_params=None):
-        """创建引用其他任务对话框"""
+        """创建引用子任务对话框"""
         is_edit_mode = current_params is not None
-        title = "编辑引用任务" if is_edit_mode else "引用其他任务"
+        title = "编辑引用任务" if is_edit_mode else "引用子任务"
         
         dialog = tk.Toplevel(self.edit_window)
         size = "500x420"
@@ -3832,7 +3832,7 @@ class TaskEditor:
             if current_task_resolution:
                 tip_text = f"没有分辨率为 {current_task_resolution} 的可引用任务\n\n只能引用分辨率相同的任务"
             else:
-                tip_text = "当前任务未设置分辨率\n\n请先设置任务分辨率后再引用其他任务"
+                tip_text = "当前任务未设置分辨率\n\n请先设置任务分辨率后再引用子任务"
             
             no_task_label = ttk.Label(list_frame, text=tip_text, 
                                      font=("Microsoft YaHei", 10), foreground="#666666",

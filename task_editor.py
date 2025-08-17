@@ -3780,12 +3780,12 @@ class TaskEditor:
         # 分辨率提示
         if current_task_resolution:
             resolution_tip = ttk.Label(main_frame, 
-                                     text=f"💡 只显示分辨率为 {current_task_resolution} 的任务", 
+                                     text=f"💡 只显示分辨率为 {current_task_resolution} 的子任务（以'子任务-'开头）", 
                                      font=("Microsoft YaHei", 9), foreground="#2E86AB")
             resolution_tip.grid(row=1, column=0, pady=(0, 10))
         
         # 任务列表框架
-        list_frame = ttk.LabelFrame(main_frame, text="可用任务列表", padding="10")
+        list_frame = ttk.LabelFrame(main_frame, text="可用子任务列表", padding="10")
         list_frame.grid(row=2, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 20))
         list_frame.grid_columnconfigure(0, weight=1)
         list_frame.grid_rowconfigure(0, weight=1)
@@ -3810,27 +3810,30 @@ class TaskEditor:
         scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
         task_tree.configure(yscrollcommand=scrollbar.set)
         
-        # 填充任务列表（排除当前正在编辑的任务，且分辨率必须一致）
+        # 填充任务列表（排除当前正在编辑的任务，且分辨率必须一致，只显示子任务）
         available_tasks = []
         for task_id, task in self.task_manager.reforge_tasks.items():
             # 排除当前正在编辑的任务
             if task_id != current_task_id:
-                # 检查分辨率是否一致
-                task_resolution = getattr(task, 'resolution', None)
-                if current_task_resolution and task_resolution and current_task_resolution == task_resolution:
-                    step_count = len(task.execution_steps) if hasattr(task, 'execution_steps') else 0
-                    description = getattr(task, 'description', '') or '无描述'
-                    # 限制描述长度
-                    if len(description) > 30:
-                        description = description[:30] + '...'
-                    
-                    task_tree.insert('', tk.END, values=(task.name, description, step_count))
-                    available_tasks.append((task_id, task))
+                # 检查是否为子任务（只显示以"子任务-"开头的任务）
+                task_name_str = str(task.name)
+                if task_name_str.startswith("子任务-"):
+                    # 检查分辨率是否一致
+                    task_resolution = getattr(task, 'resolution', None)
+                    if current_task_resolution and task_resolution and current_task_resolution == task_resolution:
+                        step_count = len(task.execution_steps) if hasattr(task, 'execution_steps') else 0
+                        description = getattr(task, 'description', '') or '无描述'
+                        # 限制描述长度
+                        if len(description) > 30:
+                            description = description[:30] + '...'
+                        
+                        task_tree.insert('', tk.END, values=(task.name, description, step_count))
+                        available_tasks.append((task_id, task))
         
         if not available_tasks:
             # 如果没有可用任务，显示提示
             if current_task_resolution:
-                tip_text = f"没有分辨率为 {current_task_resolution} 的可引用任务\n\n只能引用分辨率相同的任务"
+                tip_text = f"没有分辨率为 {current_task_resolution} 的可引用子任务\n\n只能引用分辨率相同且以'子任务-'开头的任务"
             else:
                 tip_text = "当前任务未设置分辨率\n\n请先设置任务分辨率后再引用子任务"
             

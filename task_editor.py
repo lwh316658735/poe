@@ -3606,7 +3606,7 @@ class TaskEditor:
         title = "编辑移动单元格" if is_edit_mode else "移动单元格设置"
         
         dialog = tk.Toplevel(self.edit_window)
-        size = "450x420"
+        size = "450x440"
         dialog.title(title)
         dialog.geometry(size)
         dialog.transient(self.edit_window)
@@ -3616,7 +3616,7 @@ class TaskEditor:
         # 居中显示
         dialog.update_idletasks()
         x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 200
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 220
         dialog.geometry(f"{size}+{x}+{y}")
         
         # 主框架
@@ -3743,7 +3743,7 @@ class TaskEditor:
         title = "编辑引用任务" if is_edit_mode else "引用其他任务"
         
         dialog = tk.Toplevel(self.edit_window)
-        size = "500x400"
+        size = "500x420"
         dialog.title(title)
         dialog.geometry(size)
         dialog.transient(self.edit_window)
@@ -3753,7 +3753,7 @@ class TaskEditor:
         # 居中显示
         dialog.update_idletasks()
         x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 250
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 200
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 210
         dialog.geometry(f"{size}+{x}+{y}")
         
         # 主框架

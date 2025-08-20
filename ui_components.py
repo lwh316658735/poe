@@ -354,9 +354,107 @@ class UIComponents:
         ttk.Label(coord_frame, text="在设置页面配置采集快捷键，然后在游戏中按快捷键设置坐标", 
                  font=("Microsoft YaHei", 9), foreground="blue").grid(row=1, column=1, columnspan=3, sticky=tk.W, pady=(5, 0))
         
+        # 背包默认配置区域 - 美化版本
+        bag_config_frame = ttk.LabelFrame(currency_frame, text="🎒 背包默认配置", padding="15")
+        bag_config_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 15))
+        bag_config_frame.columnconfigure(0, weight=1)
+        bag_config_frame.columnconfigure(1, weight=1)
+        
+        # 左侧：背包尺寸设置
+        size_frame = ttk.LabelFrame(bag_config_frame, text="📏 背包尺寸", padding="12")
+        size_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(0, 8))
+        
+        # 每格大小
+        cell_size_frame = ttk.Frame(size_frame)
+        cell_size_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        cell_size_frame.columnconfigure(1, weight=1)
+        
+        ttk.Label(cell_size_frame, text="每格大小:", font=("Microsoft YaHei", 9, "bold")).grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
+        self.default_cell_size_var = tk.StringVar(value="30")
+        self.default_cell_size_spinbox = ttk.Spinbox(cell_size_frame, from_=20, to=100, increment=5,
+                                                    textvariable=self.default_cell_size_var, width=12,
+                                                    font=("Arial", 10))
+        self.default_cell_size_spinbox.grid(row=0, column=1, sticky=(tk.W, tk.E), padx=(0, 5))
+        ttk.Label(cell_size_frame, text="像素", font=("Microsoft YaHei", 9), foreground="#666666").grid(row=0, column=2, sticky=tk.W)
+        
+        # 横向格子数
+        width_frame = ttk.Frame(size_frame)
+        width_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        width_frame.columnconfigure(1, weight=1)
+        
+        ttk.Label(width_frame, text="横向格子数:", font=("Microsoft YaHei", 9, "bold")).grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
+        self.default_bag_width_var = tk.StringVar(value="12")
+        self.default_bag_width_spinbox = ttk.Spinbox(width_frame, from_=1, to=20, increment=1,
+                                                    textvariable=self.default_bag_width_var, width=12,
+                                                    font=("Arial", 10))
+        self.default_bag_width_spinbox.grid(row=0, column=1, sticky=(tk.W, tk.E), padx=(0, 5))
+        ttk.Label(width_frame, text="格", font=("Microsoft YaHei", 9), foreground="#666666").grid(row=0, column=2, sticky=tk.W)
+        
+        # 竖向格子数
+        height_frame = ttk.Frame(size_frame)
+        height_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E))
+        height_frame.columnconfigure(1, weight=1)
+        
+        ttk.Label(height_frame, text="竖向格子数:", font=("Microsoft YaHei", 9, "bold")).grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
+        self.default_bag_height_var = tk.StringVar(value="5")
+        self.default_bag_height_spinbox = ttk.Spinbox(height_frame, from_=1, to=20, increment=1,
+                                                     textvariable=self.default_bag_height_var, width=12,
+                                                     font=("Arial", 10))
+        self.default_bag_height_spinbox.grid(row=0, column=1, sticky=(tk.W, tk.E), padx=(0, 5))
+        ttk.Label(height_frame, text="格", font=("Microsoft YaHei", 9), foreground="#666666").grid(row=0, column=2, sticky=tk.W)
+        
+        # 右侧：坐标设置
+        coord_frame = ttk.LabelFrame(bag_config_frame, text="📍 背包第一格坐标", padding="12")
+        coord_frame.grid(row=0, column=1, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(8, 0))
+        
+        # X坐标
+        x_coord_frame = ttk.Frame(coord_frame)
+        x_coord_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        x_coord_frame.columnconfigure(1, weight=1)
+        
+        ttk.Label(x_coord_frame, text="X坐标:", font=("Microsoft YaHei", 9, "bold")).grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
+        self.default_first_slot_x_var = tk.StringVar(value="-1")
+        self.default_first_slot_x_entry = ttk.Entry(x_coord_frame, textvariable=self.default_first_slot_x_var, 
+                                                   width=12, font=("Arial", 10), justify='center')
+        self.default_first_slot_x_entry.grid(row=0, column=1, sticky=(tk.W, tk.E))
+        
+        # Y坐标
+        y_coord_frame = ttk.Frame(coord_frame)
+        y_coord_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        y_coord_frame.columnconfigure(1, weight=1)
+        
+        ttk.Label(y_coord_frame, text="Y坐标:", font=("Microsoft YaHei", 9, "bold")).grid(row=0, column=0, sticky=tk.W, padx=(0, 10))
+        self.default_first_slot_y_var = tk.StringVar(value="-1")
+        self.default_first_slot_y_entry = ttk.Entry(y_coord_frame, textvariable=self.default_first_slot_y_var, 
+                                                   width=12, font=("Arial", 10), justify='center')
+        self.default_first_slot_y_entry.grid(row=0, column=1, sticky=(tk.W, tk.E))
+        
+        # 坐标状态显示
+        coord_status_frame = ttk.Frame(coord_frame)
+        coord_status_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E))
+        
+        self.coord_status_var = tk.StringVar(value="未设置坐标")
+        coord_status_label = ttk.Label(coord_status_frame, textvariable=self.coord_status_var, 
+                                      font=("Microsoft YaHei", 8), foreground="#666666")
+        coord_status_label.grid(row=0, column=0, sticky=tk.W)
+        
+        # 底部说明
+        info_frame = ttk.Frame(bag_config_frame)
+        info_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(15, 0))
+        
+        ttk.Label(info_frame, text="💡 修改后自动保存，这些默认值将应用于新创建的任务", 
+                 font=("Microsoft YaHei", 9), foreground="#2E86AB").grid(row=0, column=0, sticky=tk.W)
+        
+        # 绑定自动保存事件
+        self.default_cell_size_var.trace('w', lambda *args: self.callbacks.get('auto_save_bag_defaults', lambda: None)())
+        self.default_bag_width_var.trace('w', lambda *args: self.callbacks.get('auto_save_bag_defaults', lambda: None)())
+        self.default_bag_height_var.trace('w', lambda *args: self.callbacks.get('auto_save_bag_defaults', lambda: None)())
+        self.default_first_slot_x_var.trace('w', lambda *args: self.callbacks.get('auto_save_bag_defaults', lambda: None)())
+        self.default_first_slot_y_var.trace('w', lambda *args: self.callbacks.get('auto_save_bag_defaults', lambda: None)())
+        
         # 物品列表显示区域 - 增强填充效果
         list_frame = ttk.LabelFrame(currency_frame, text="📋 物品坐标列表", padding="12")
-        list_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
+        list_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
         
         # 配置列表框架的网格权重，使其能够填充空间
         list_frame.columnconfigure(0, weight=1)
@@ -395,7 +493,7 @@ class UIComponents:
         
         # 配置网格权重
         currency_frame.columnconfigure(0, weight=1)
-        currency_frame.rowconfigure(1, weight=1)
+        currency_frame.rowconfigure(2, weight=1)
     
 
     def create_settings_tab(self):

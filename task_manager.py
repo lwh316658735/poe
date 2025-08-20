@@ -67,7 +67,9 @@ class TaskManager:
         self.default_inventory_config = {
             'cell_size': 30,
             'width': 12,
-            'height': 5
+            'height': 5,
+            'first_slot_x': -1,
+            'first_slot_y': -1
         }
         
         # 移动单元格位置跟踪器
@@ -638,8 +640,8 @@ class TaskManager:
             cell_size=self.default_inventory_config['cell_size'],
             width=self.default_inventory_config['width'],
             height=self.default_inventory_config['height'],
-            first_slot_x=-1,
-            first_slot_y=-1
+            first_slot_x=self.default_inventory_config['first_slot_x'],
+            first_slot_y=self.default_inventory_config['first_slot_y']
         )
         
         # 创建任务对象

@@ -138,6 +138,7 @@ class MouseKeyboardSimulator:
             'delete_selected_item': self.delete_selected_item,
             'create_process': self.create_process,
             'toggle_task_panel': self.toggle_task_panel,
+            'auto_save_bag_defaults': self.auto_save_bag_defaults,
             'sync_task_panel_selection': self.sync_task_panel_selection,
             'clear_task_panel_selection': self.clear_task_panel_selection,
         }
@@ -168,6 +169,9 @@ class MouseKeyboardSimulator:
         
         # 加载数据
         self.load_data()
+        
+        # 加载背包默认配置
+        self.load_bag_defaults()
         
         # 启动窗口监控
         self.start_window_monitoring()
@@ -2082,6 +2086,120 @@ class MouseKeyboardSimulator:
         except Exception as e:
             print(f"程序退出时发生错误: {str(e)}")
             self.root.destroy()
+    
+    def auto_save_bag_defaults(self):
+        """自动保存背包默认配置"""
+        try:
+            # 获取UI中的值
+            cell_size = int(self.ui.default_cell_size_var.get())
+            width = int(self.ui.default_bag_width_var.get())
+            height = int(self.ui.default_bag_height_var.get())
+            first_slot_x = int(self.ui.default_first_slot_x_var.get())
+            first_slot_y = int(self.ui.default_first_slot_y_var.get())
+            
+            # 验证值的合理性（静默验证，不显示错误弹窗）
+            if not (20 <= cell_size <= 100):
+                return
+            
+            if not (1 <= width <= 20):
+                return
+            
+            if not (1 <= height <= 20):
+                return
+            
+            # 保存到任务管理器的默认配置
+            self.task_manager.default_inventory_config = {
+                'cell_size': cell_size,
+                'width': width,
+                'height': height,
+                'first_slot_x': first_slot_x,
+                'first_slot_y': first_slot_y
+            }
+            
+            # 保存到配置文件
+            import json
+            import os
+            
+            config_dir = "./configs"
+            if not os.path.exists(config_dir):
+                os.makedirs(config_dir)
+            
+            config_file = os.path.join(config_dir, "背包默认配置.json")
+            with open(config_file, "w", encoding="utf-8") as f:
+                json.dump(self.task_manager.default_inventory_config, f, ensure_ascii=False, indent=2)
+            
+            # 更新坐标状态显示
+            if hasattr(self.ui, 'coord_status_var'):
+                if first_slot_x == -1 or first_slot_y == -1:
+                    self.ui.coord_status_var.set("未设置坐标")
+                else:
+                    self.ui.coord_status_var.set(f"坐标: ({first_slot_x}, {first_slot_y})")
+            
+            # 静默保存，只在状态栏显示
+            self.update_status("背包默认配置已自动保存")
+            
+        except ValueError:
+            # 输入无效时不做任何操作
+            pass
+        except Exception as e:
+            # 保存失败时在状态栏显示错误
+            self.update_status(f"保存配置失败: {str(e)}")
+    
+    def load_bag_defaults(self):
+        """加载背包默认配置"""
+        try:
+            import json
+            import os
+            
+            config_file = "./configs/背包默认配置.json"
+            if os.path.exists(config_file):
+                with open(config_file, "r", encoding="utf-8") as f:
+                    config = json.load(f)
+                
+                # 更新任务管理器的默认配置
+                self.task_manager.default_inventory_config = config
+                
+                # 更新UI中的值
+                self.ui.default_cell_size_var.set(str(config.get('cell_size', 30)))
+                self.ui.default_bag_width_var.set(str(config.get('width', 12)))
+                self.ui.default_bag_height_var.set(str(config.get('height', 5)))
+                self.ui.default_first_slot_x_var.set(str(config.get('first_slot_x', -1)))
+                self.ui.default_first_slot_y_var.set(str(config.get('first_slot_y', -1)))
+                
+                # 更新坐标状态显示
+                if hasattr(self.ui, 'coord_status_var'):
+                    first_slot_x = config.get('first_slot_x', -1)
+                    first_slot_y = config.get('first_slot_y', -1)
+                    if first_slot_x == -1 or first_slot_y == -1:
+                        self.ui.coord_status_var.set("未设置坐标")
+                    else:
+                        self.ui.coord_status_var.set(f"坐标: ({first_slot_x}, {first_slot_y})")
+                
+                self.update_status("背包默认配置已加载")
+            else:
+                # 如果配置文件不存在，使用默认值
+                self.ui.default_cell_size_var.set("30")
+                self.ui.default_bag_width_var.set("12")
+                self.ui.default_bag_height_var.set("5")
+                self.ui.default_first_slot_x_var.set("-1")
+                self.ui.default_first_slot_y_var.set("-1")
+                
+                # 更新坐标状态显示
+                if hasattr(self.ui, 'coord_status_var'):
+                    self.ui.coord_status_var.set("未设置坐标")
+                
+        except Exception as e:
+            print(f"加载背包默认配置失败: {str(e)}")
+            # 加载失败时使用默认值
+            self.ui.default_cell_size_var.set("30")
+            self.ui.default_bag_width_var.set("12")
+            self.ui.default_bag_height_var.set("5")
+            self.ui.default_first_slot_x_var.set("-1")
+            self.ui.default_first_slot_y_var.set("-1")
+            
+            # 更新坐标状态显示
+            if hasattr(self.ui, 'coord_status_var'):
+                self.ui.coord_status_var.set("未设置坐标")
 
 
 def main():

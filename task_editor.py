@@ -30,6 +30,9 @@ class TaskEditor:
         
         # 剪贴板变量
         self.clipboard_step = None
+        
+        # 循环折叠状态管理 {loop_start_index: collapsed}
+        self.loop_collapsed_states = {}
     
     def get_step_info(self, step):
         """获取步骤信息"""
@@ -2324,11 +2327,15 @@ class TaskEditor:
         for item in self.exec_tree.get_children():
             self.exec_tree.delete(item)
         
-        # 计算每个步骤的循环层级
+        # 计算每个步骤的循环层级和可见性
         loop_levels = self.calculate_loop_levels()
+        visible_steps = self.calculate_visible_steps()
         
-        # 添加所有步骤
+        # 添加可见的步骤
         for i, step in enumerate(self.execution_steps):
+            # 跳过被折叠隐藏的步骤
+            if not visible_steps[i]:
+                continue
             params_str = ""
             
             # 获取步骤信息
@@ -2399,25 +2406,7 @@ class TaskEditor:
             description = self.truncate_text(description, 40)
             
             # 生成层级缩进和视觉效果
-            indent = "  " * loop_level  # 每层缩进2个空格
-            
-            if step_type == 'loop_start':
-                # 循环开始：使用分支符号
-                branch_symbol = "┌─" if loop_level == 0 else "├─"
-                display_type = f"{indent}{branch_symbol}循环开始"
-            elif step_type == 'loop_end':
-                # 循环结束：使用闭合符号
-                close_symbol = "└─" if loop_level == 0 else "└─"
-                display_type = f"{indent}{close_symbol}循环结束"
-            else:
-                # 非循环步骤，根据是否在循环内添加前缀
-                if loop_level > 0:
-                    # 在循环内：使用垂直线连接
-                    connector = "│ " * loop_level
-                    display_type = f"{connector}{step_type}"
-                else:
-                    # 顶层步骤：无缩进
-                    display_type = step_type
+            display_type = self.format_step_display(step_type, loop_level, i)
             
             self.exec_tree.insert('', 'end', values=(
                 step_num,
@@ -2447,12 +2436,140 @@ class TaskEditor:
                 levels[i] = current_level
                 current_level += 1
             elif step_type == 'loop_end':
+                # 循环结束应该与对应的循环开始在同一层级
                 current_level = max(0, current_level - 1)
                 levels[i] = current_level
             else:
                 levels[i] = current_level
                 
         return levels
+    
+    def calculate_visible_steps(self):
+        """计算哪些步骤应该显示（考虑折叠状态）"""
+        visible = {}
+        collapsed_ranges = set()
+        
+        # 找到所有被折叠的循环范围
+        for loop_start_index, is_collapsed in self.loop_collapsed_states.items():
+            if is_collapsed and loop_start_index < len(self.execution_steps):
+                loop_end_index = self.find_matching_loop_end_index(loop_start_index)
+                if loop_end_index != -1:
+                    # 添加被折叠的步骤范围（不包括loop_start，但包括loop_end）
+                    for j in range(loop_start_index + 1, loop_end_index + 1):
+                        collapsed_ranges.add(j)
+        
+        # 设置所有步骤的可见性
+        for i in range(len(self.execution_steps)):
+            visible[i] = i not in collapsed_ranges
+            
+        return visible
+    
+    def toggle_loop_collapse(self, loop_start_index):
+        """切换循环块的折叠状态"""
+        current_state = self.loop_collapsed_states.get(loop_start_index, False)
+        self.loop_collapsed_states[loop_start_index] = not current_state
+        self.refresh_execution_list()
+        
+        # 显示状态信息
+        state_text = "折叠" if not current_state else "展开"
+        step_info = self.get_step_info(self.execution_steps[loop_start_index])
+        self.update_status(f"已{state_text}循环: {step_info['description']}")
+    
+    def format_step_display(self, step_type, loop_level, step_index):
+        """格式化步骤显示文本"""
+        if step_type == 'loop_start':
+            # 循环开始：生成前缀连接线
+            prefix = self.generate_loop_prefix(loop_level, True)
+            
+            # 检查是否有匹配的循环结束，如果有则显示折叠状态
+            loop_end_index = self.find_matching_loop_end_index(step_index)
+            if loop_end_index != -1:
+                # 有完整循环块，显示折叠指示符
+                is_collapsed = self.loop_collapsed_states.get(step_index, False)
+                fold_indicator = "[-]" if is_collapsed else "[+]"
+                return f"{prefix}┌─{fold_indicator}循环开始"
+            else:
+                # 不完整的循环，不显示折叠指示符
+                return f"{prefix}┌─循环开始"
+                
+        elif step_type == 'loop_end':
+            # 循环结束：生成前缀连接线
+            prefix = self.generate_loop_prefix(loop_level, False)
+            return f"{prefix}└─循环结束"
+            
+        else:
+            # 普通步骤：在循环内显示连接线
+            if loop_level > 0:
+                prefix = self.generate_loop_prefix(loop_level, False, is_content=True)
+                return f"{prefix}{step_type}"
+            else:
+                # 顶层步骤：无前缀
+                return step_type
+    
+    def generate_loop_prefix(self, level, is_loop_start, is_content=False):
+        """生成循环前缀连接线"""
+        if level == 0:
+            return ""
+            
+        prefix_parts = []
+        
+        # 为每一层添加连接线
+        for i in range(level):
+            if i < level - 1:
+                # 非最后一层：始终显示垂直连接线
+                prefix_parts.append("│ ")
+            else:
+                # 最后一层：根据类型显示不同连接线
+                if is_content:
+                    prefix_parts.append("│ ")
+                else:
+                    # loop_start 和 loop_end 不需要额外前缀，在后面处理
+                    pass
+        
+        return "".join(prefix_parts)
+    
+    def handle_collapse_click(self, item, click_x):
+        """处理折叠指示符点击"""
+        try:
+            # 获取步骤编号和对应的步骤索引
+            step_num = int(self.exec_tree.item(item)['values'][0])
+            step_index = None
+            for i, step in enumerate(self.execution_steps):
+                step_info = self.get_step_info(step)
+                if step_info['step'] == step_num:
+                    step_index = i
+                    break
+            
+            if step_index is None:
+                return False
+                
+            step_info = self.get_step_info(self.execution_steps[step_index])
+            
+            # 只有循环开始步骤才能折叠
+            if step_info['type'] == 'loop_start':
+                # 检查是否有匹配的循环结束
+                loop_end_index = self.find_matching_loop_end_index(step_index)
+                if loop_end_index != -1:
+                    # 获取功能列的内容，检查是否包含折叠指示符
+                    function_text = self.exec_tree.item(item)['values'][1]
+                    
+                    # 检查点击位置是否在折叠指示符区域
+                    # 这是一个粗略的检查，实际实现可能需要更精确的位置计算
+                    if '[' in function_text and ']' in function_text:
+                        # 找到折叠指示符的大致位置
+                        indicator_start = function_text.find('[')
+                        indicator_end = function_text.find(']') + 1
+                        
+                        # 简化处理：如果点击在功能列的前部，认为点击了折叠指示符
+                        # 可以根据需要调整这个逻辑
+                        if click_x < 100:  # 假设前100像素内点击都算点击折叠指示符
+                            self.toggle_loop_collapse(step_index)
+                            return True
+                            
+        except (ValueError, IndexError, KeyError):
+            pass
+            
+        return False
     
     def edit_execution_step(self, event):
         """编辑执行步骤"""
@@ -3132,10 +3249,14 @@ class TaskEditor:
         self.exec_tree.bind('<ButtonRelease-1>', self.on_drag_release)
     
     def on_drag_start(self, event):
-        """开始拖动"""
+        """开始拖动或处理折叠点击"""
         # 获取点击的项目
         item = self.exec_tree.identify_row(event.y)
         if item:
+            # 检查是否点击了折叠指示符
+            if self.handle_collapse_click(item, event.x):
+                return  # 处理了折叠点击，不执行拖拽
+                
             self.drag_data['source'] = item
             self.drag_data['start_x'] = event.x
             self.drag_data['start_y'] = event.y

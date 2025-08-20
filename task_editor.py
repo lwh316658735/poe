@@ -2324,8 +2324,11 @@ class TaskEditor:
         for item in self.exec_tree.get_children():
             self.exec_tree.delete(item)
         
+        # 计算每个步骤的循环层级
+        loop_levels = self.calculate_loop_levels()
+        
         # 添加所有步骤
-        for step in self.execution_steps:
+        for i, step in enumerate(self.execution_steps):
             params_str = ""
             
             # 获取步骤信息
@@ -2334,6 +2337,9 @@ class TaskEditor:
             params = step_info['params']
             step_num = step_info['step']
             description = step_info['description']
+            
+            # 获取当前步骤的循环层级
+            loop_level = loop_levels.get(i, 0)
             
             # 根据步骤类型生成参数描述
             if step_type == 'delay':
@@ -2392,8 +2398,26 @@ class TaskEditor:
             # 截断描述文本以防止换行
             description = self.truncate_text(description, 40)
             
-            # 直接使用步骤类型名称，不添加图标
-            display_type = step_type
+            # 生成层级缩进和视觉效果
+            indent = "  " * loop_level  # 每层缩进2个空格
+            
+            if step_type == 'loop_start':
+                # 循环开始：使用分支符号
+                branch_symbol = "┌─" if loop_level == 0 else "├─"
+                display_type = f"{indent}{branch_symbol}循环开始"
+            elif step_type == 'loop_end':
+                # 循环结束：使用闭合符号
+                close_symbol = "└─" if loop_level == 0 else "└─"
+                display_type = f"{indent}{close_symbol}循环结束"
+            else:
+                # 非循环步骤，根据是否在循环内添加前缀
+                if loop_level > 0:
+                    # 在循环内：使用垂直线连接
+                    connector = "│ " * loop_level
+                    display_type = f"{connector}{step_type}"
+                else:
+                    # 顶层步骤：无缩进
+                    display_type = step_type
             
             self.exec_tree.insert('', 'end', values=(
                 step_num,
@@ -2409,6 +2433,26 @@ class TaskEditor:
         # 更新背包预览
         if hasattr(self, 'update_bag_preview'):
             self.update_bag_preview()
+    
+    def calculate_loop_levels(self):
+        """计算每个步骤的循环嵌套层级"""
+        levels = {}
+        current_level = 0
+        
+        for i, step in enumerate(self.execution_steps):
+            step_info = self.get_step_info(step)
+            step_type = step_info['type']
+            
+            if step_type == 'loop_start':
+                levels[i] = current_level
+                current_level += 1
+            elif step_type == 'loop_end':
+                current_level = max(0, current_level - 1)
+                levels[i] = current_level
+            else:
+                levels[i] = current_level
+                
+        return levels
     
     def edit_execution_step(self, event):
         """编辑执行步骤"""
@@ -2540,6 +2584,20 @@ class TaskEditor:
             if step_info['type'] == 'loop_start':
                 nested_level += 1
             elif step_info['type'] == 'loop_end':
+                if nested_level == 0:
+                    return i
+                nested_level -= 1
+        return -1
+    
+    def find_matching_loop_start_index(self, loop_end_index):
+        """查找与loop_end匹配的loop_start索引"""
+        nested_level = 0
+        for i in range(loop_end_index - 1, -1, -1):
+            step = self.execution_steps[i]
+            step_info = self.get_step_info(step)
+            if step_info['type'] == 'loop_end':
+                nested_level += 1
+            elif step_info['type'] == 'loop_start':
                 if nested_level == 0:
                     return i
                 nested_level -= 1
@@ -3420,19 +3478,72 @@ class TaskEditor:
         """删除指定位置的步骤"""
         if 0 <= position < len(self.execution_steps):
             step_info = self.get_step_info(self.execution_steps[position])
+            step_type = step_info['type']
             step_desc = step_info['description']
             
-            # 删除步骤
-            self.execution_steps.pop(position)
+            # 检查是否是循环步骤，如果是则成对删除
+            if step_type == 'loop_start':
+                # 删除循环开始，同时删除对应的循环结束
+                loop_end_index = self.find_matching_loop_end_index(position)
+                if loop_end_index != -1:
+                    # 找到匹配的循环结束，成对删除
+                    loop_end_desc = self.get_step_info(self.execution_steps[loop_end_index])['description']
+                    
+                    # 先删除后面的（索引大的）
+                    self.execution_steps.pop(loop_end_index)
+                    # 再删除前面的（索引小的）  
+                    self.execution_steps.pop(position)
+                    
+                    # 重新编号所有步骤
+                    self.renumber_all_steps()
+                    
+                    # 刷新列表
+                    self.refresh_execution_list()
+                    
+                    # 显示状态
+                    self.update_status(f"已删除循环块: {step_desc} 和 {loop_end_desc}")
+                    return
+                else:
+                    # 没有找到匹配的循环结束，单独删除
+                    self.execution_steps.pop(position)
+                    self.update_status(f"已删除步骤: {step_desc} (警告: 未找到匹配的循环结束)")
+                    
+            elif step_type == 'loop_end':
+                # 删除循环结束，同时删除对应的循环开始
+                loop_start_index = self.find_matching_loop_start_index(position)
+                if loop_start_index != -1:
+                    # 找到匹配的循环开始，成对删除
+                    loop_start_desc = self.get_step_info(self.execution_steps[loop_start_index])['description']
+                    
+                    # 先删除后面的（索引大的）
+                    self.execution_steps.pop(position)
+                    # 再删除前面的（索引小的）
+                    self.execution_steps.pop(loop_start_index)
+                    
+                    # 重新编号所有步骤
+                    self.renumber_all_steps()
+                    
+                    # 刷新列表
+                    self.refresh_execution_list()
+                    
+                    # 显示状态
+                    self.update_status(f"已删除循环块: {loop_start_desc} 和 {step_desc}")
+                    return
+                else:
+                    # 没有找到匹配的循环开始，单独删除
+                    self.execution_steps.pop(position)
+                    self.update_status(f"已删除步骤: {step_desc} (警告: 未找到匹配的循环开始)")
+                    
+            else:
+                # 非循环步骤，正常删除
+                self.execution_steps.pop(position)
+                self.update_status(f"已删除步骤: {step_desc}")
             
             # 重新编号所有步骤
             self.renumber_all_steps()
             
             # 刷新列表
             self.refresh_execution_list()
-            
-            # 显示状态
-            self.update_status(f"已删除步骤: {step_desc}")
     
     def copy_step(self, step_index):
         """复制步骤到剪贴板"""

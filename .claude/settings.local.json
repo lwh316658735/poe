@@ -9,7 +9,8 @@
       "Bash(del test_equipment_parsing.py)",
       "Bash(rm:*)",
       "Bash(del test_context_menu.py)",
-      "Bash(del test_multi_condition.py)"
+      "Bash(del test_multi_condition.py)",
+      "Bash(del test_loop_display.py)"
     ],
     "deny": []
   }

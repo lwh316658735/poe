@@ -882,10 +882,10 @@ class MouseKeyboardSimulator:
                 self.set_first_slot_coordinate()
             else:
                 # 在主界面中，设置物品坐标
-                if self.ui.item_var.get():
+                if self.get_selected_item_name():
                     self.set_item_coordinate()
                 else:
-                    self.update_status("⚠️ 请先在位置设置中选择一个物品")
+                    self.update_status("⚠️ 请先在物品坐标列表中选择一个物品")
             
         except Exception as e:
             self.update_status(f"采集快捷键执行失败: {str(e)}")
@@ -1393,11 +1393,24 @@ class MouseKeyboardSimulator:
     
     # =========================== 物品坐标功能 ===========================
     
+    def get_selected_item_name(self):
+        """获取当前选中的物品名称"""
+        try:
+            selection = self.ui.item_tree.selection()
+            if not selection:
+                return None
+            
+            item = selection[0]
+            display_name = self.ui.item_tree.item(item)['values'][0]
+            return self.ui.extract_real_item_name(display_name)
+        except Exception:
+            return None
+    
     def set_item_coordinate(self):
         """设置物品坐标"""
-        item_name = self.ui.item_var.get()
+        item_name = self.get_selected_item_name()
         if not item_name:
-            self.show_topmost_messagebox("warning", "警告", "请先选择物品")
+            self.show_topmost_messagebox("warning", "警告", "请先在物品坐标列表中选择一个物品")
             return
         
         try:
@@ -1448,10 +1461,10 @@ class MouseKeyboardSimulator:
     def on_coord_hotkey_pressed(self, e):
         """处理坐标快捷键按下事件"""
         try:
-            if self.ui.item_var.get():
+            if self.get_selected_item_name():
                 self.set_item_coordinate()
             else:
-                self.update_status("请先选择一个物品")
+                self.update_status("请先在物品坐标列表中选择一个物品")
         except Exception as e:
             self.update_status(f"坐标快捷键执行失败: {str(e)}")
     
@@ -1466,9 +1479,6 @@ class MouseKeyboardSimulator:
             item = selection[0]
             display_name = self.ui.item_tree.item(item)['values'][0]
             item_name = self.ui.extract_real_item_name(display_name)
-            
-            # 选择物品到下拉框
-            self.ui.item_var.set(item_name)
             
             self.update_status(f"已选择物品: {item_name}")
             
@@ -1503,9 +1513,6 @@ class MouseKeyboardSimulator:
             
             # 刷新物品列表
             self.load_item_list()
-            
-            # 在下拉框中选择新添加的物品
-            self.ui.item_var.set(item_name)
             
             self.update_status(f"已添加物品: {item_name}")
             
@@ -1557,9 +1564,6 @@ class MouseKeyboardSimulator:
             # 刷新物品列表
             self.load_item_list()
             
-            # 在下拉框中选择新添加的子项
-            self.ui.item_var.set(new_subitem_name)
-            
             self.update_status(f"已为 '{parent_item_name}' 添加子项: {new_subitem_name}")
             
         except Exception as e:
@@ -1597,10 +1601,6 @@ class MouseKeyboardSimulator:
                 
                 # 刷新物品列表
                 self.load_item_list()
-                
-                # 如果删除的物品正在下拉框中被选中，清空选择
-                if self.ui.item_var.get() == item_name:
-                    self.ui.item_var.set("")
                 
                 self.update_status(f"已删除物品: {item_name}")
             else:

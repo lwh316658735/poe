@@ -338,25 +338,9 @@ class UIComponents:
         currency_frame = ttk.Frame(self.reforge_notebook, padding="10")
         self.reforge_notebook.add(currency_frame, text="位置设置")
         
-        # 物品坐标设置区域
-        coord_frame = ttk.LabelFrame(currency_frame, text="物品坐标设置", padding="10")
-        coord_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
-        
-        # 物品选择
-        ttk.Label(coord_frame, text="选择物品:").grid(row=0, column=0, sticky=tk.W, padx=(0, 3))
-        self.item_var = tk.StringVar()
-        self.item_combobox = ttk.Combobox(coord_frame, textvariable=self.item_var, width=12, state="readonly")
-        self.item_combobox.grid(row=0, column=1, padx=(0, 5))
-        
-        
-        # 使用说明
-        ttk.Label(coord_frame, text="使用说明:", font=("Microsoft YaHei", 9, "bold")).grid(row=1, column=0, sticky=tk.W, padx=(0, 5), pady=(5, 0))
-        ttk.Label(coord_frame, text="在设置页面配置采集快捷键，然后在游戏中按快捷键设置坐标", 
-                 font=("Microsoft YaHei", 9), foreground="blue").grid(row=1, column=1, columnspan=3, sticky=tk.W, pady=(5, 0))
-        
         # 背包默认配置区域 - 美化版本
         bag_config_frame = ttk.LabelFrame(currency_frame, text="🎒 背包默认配置", padding="15")
-        bag_config_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 15))
+        bag_config_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 15))
         bag_config_frame.columnconfigure(0, weight=1)
         bag_config_frame.columnconfigure(1, weight=1)
         
@@ -454,11 +438,19 @@ class UIComponents:
         
         # 物品列表显示区域 - 增强填充效果
         list_frame = ttk.LabelFrame(currency_frame, text="📋 物品坐标列表", padding="12")
-        list_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
+        list_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
         
         # 配置列表框架的网格权重，使其能够填充空间
         list_frame.columnconfigure(0, weight=1)
-        list_frame.rowconfigure(0, weight=1)
+        list_frame.rowconfigure(1, weight=1)
+        
+        # 添加使用说明
+        usage_frame = ttk.Frame(list_frame)
+        usage_frame.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 8))
+        
+        ttk.Label(usage_frame, text="💡 使用方法:", font=("Microsoft YaHei", 9, "bold")).grid(row=0, column=0, sticky=tk.W)
+        ttk.Label(usage_frame, text="点击选中物品，然后在游戏中按采集快捷键设置坐标", 
+                 font=("Microsoft YaHei", 9), foreground="#2E86AB").grid(row=0, column=1, sticky=tk.W, padx=(5, 0))
         
         # 创建Treeview显示物品列表 - 增加高度和美化
         columns = ('物品名称', 'X坐标', 'Y坐标')
@@ -474,7 +466,7 @@ class UIComponents:
         self.item_tree.column('X坐标', width=120, minwidth=80, anchor='center')
         self.item_tree.column('Y坐标', width=120, minwidth=80, anchor='center')
         
-        self.item_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        self.item_tree.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
         # 绑定单击事件（选中物品）
         self.item_tree.bind('<Button-1>', self.on_item_tree_single_click)
@@ -1262,9 +1254,6 @@ class UIComponents:
     
     def refresh_item_list(self, items):
         """刷新物品坐标列表显示 - 增量更新，无闪烁"""
-        # 更新下拉框选项
-        item_names = list(items.keys())
-        self.item_combobox['values'] = item_names
         
         # 分类和排序物品
         parent_items = {}  # 父项字典

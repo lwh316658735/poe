@@ -168,6 +168,7 @@ class ExecutionStep:
     type: str                   # 步骤类型 (StepType的值)
     params: StepParams          # 步骤参数
     description: str            # 步骤描述
+    enabled: bool = True        # 是否激活该步骤，默认激活
 
 
 @dataclass
@@ -410,13 +411,14 @@ KEYBOARD_ACTION_REVERSE_MAPPING = {
 }
 
 
-def create_execution_step(step_num: int, step_type: str, params: dict, description: str) -> ExecutionStep:
+def create_execution_step(step_num: int, step_type: str, params: dict, description: str, enabled: bool = True) -> ExecutionStep:
     """创建执行步骤的工厂函数"""
     return ExecutionStep(
         step=step_num,
         type=step_type,
         params=params,
-        description=description
+        description=description,
+        enabled=enabled
     )
 
 

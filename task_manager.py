@@ -1979,12 +1979,20 @@ class TaskManager:
                 step_type = step_info.type
                 params = step_info.params
                 description = step_info.description
+                enabled = getattr(step_info, 'enabled', True)
             else:
                 # 字典格式
                 step_num = step_info.get('step', 0)
                 step_type = step_info.get('type', '')
                 params = step_info.get('params', {})
                 description = step_info.get('description', '')
+                enabled = step_info.get('enabled', True)
+            
+            # 检查步骤是否激活
+            if not enabled:
+                self.log_info(f"【步骤{step_num}/{total_steps}】{description} - ⏭ 步骤已禁用，跳过")
+                step_index += 1
+                continue
             
             self.log_info(f"【步骤{step_num}/{total_steps}】{description}")
             

@@ -643,21 +643,26 @@ class TaskEditor:
         exec_frame.rowconfigure(0, weight=1)
         
         # 创建Treeview显示执行列表
-        exec_columns = ('步骤', '功能', '参数', '描述')
+        exec_columns = ('激活', '步骤', '功能', '参数', '描述')
         self.exec_tree = ttk.Treeview(exec_frame, columns=exec_columns, show='headings', height=15)
         
         # 设置列标题和宽度
+        self.exec_tree.heading('激活', text='激活')
         self.exec_tree.heading('步骤', text='步骤')
         self.exec_tree.heading('功能', text='功能')
         self.exec_tree.heading('参数', text='参数')
         self.exec_tree.heading('描述', text='描述')
         
-        self.exec_tree.column('步骤', width=60, minwidth=60)
-        self.exec_tree.column('功能', width=120, minwidth=100)
-        self.exec_tree.column('参数', width=180, minwidth=150)
-        self.exec_tree.column('描述', width=280, minwidth=200)
+        self.exec_tree.column('激活', width=50, minwidth=50, anchor='center')
+        self.exec_tree.column('步骤', width=60, minwidth=60, anchor='center')
+        self.exec_tree.column('功能', width=120, minwidth=100, anchor='center')
+        self.exec_tree.column('参数', width=180, minwidth=150, anchor='center')
+        self.exec_tree.column('描述', width=280, minwidth=200, anchor='center')
         
         self.exec_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        
+        # 配置灰色样式标签
+        self.exec_tree.tag_configure('disabled', foreground='gray')
         
         # 绑定双击编辑事件
         self.exec_tree.bind('<Double-1>', self.edit_execution_step)
@@ -2345,6 +2350,9 @@ class TaskEditor:
             step_num = step_info['step']
             description = step_info['description']
             
+            # 获取激活状态
+            enabled = getattr(step, 'enabled', True) if hasattr(step, 'enabled') else step.get('enabled', True)
+            
             # 获取当前步骤的循环层级
             loop_level = loop_levels.get(i, 0)
             
@@ -2408,12 +2416,23 @@ class TaskEditor:
             # 生成层级缩进和视觉效果
             display_type = self.format_step_display(step_type, loop_level, i)
             
-            self.exec_tree.insert('', 'end', values=(
+            # 确定激活状态显示文本
+            enabled_text = "✓" if enabled else "✗"
+            
+            # 插入条目到树形控件
+            item_id = self.exec_tree.insert('', 'end', values=(
+                enabled_text,
                 step_num,
                 display_type,
                 params_str,
                 description
             ))
+            
+            # 为未激活的步骤设置灰色显示
+            if not enabled:
+                self.exec_tree.set(item_id, '激活', '✗')
+                # 使用tag设置灰色样式
+                self.exec_tree.item(item_id, tags=('disabled',))
         
         # 更新统计信息
         if hasattr(self, 'update_task_statistics'):
@@ -2532,7 +2551,7 @@ class TaskEditor:
         """处理折叠指示符点击"""
         try:
             # 获取步骤编号和对应的步骤索引
-            step_num = int(self.exec_tree.item(item)['values'][0])
+            step_num = int(self.exec_tree.item(item)['values'][1])  # 步骤编号现在在第2列
             step_index = None
             for i, step in enumerate(self.execution_steps):
                 step_info = self.get_step_info(step)
@@ -2551,7 +2570,7 @@ class TaskEditor:
                 loop_end_index = self.find_matching_loop_end_index(step_index)
                 if loop_end_index != -1:
                     # 获取功能列的内容，检查是否包含折叠指示符
-                    function_text = self.exec_tree.item(item)['values'][1]
+                    function_text = str(self.exec_tree.item(item)['values'][2])  # 功能列现在是第3列，确保是字符串
                     
                     # 检查点击位置是否在折叠指示符区域
                     # 这是一个粗略的检查，实际实现可能需要更精确的位置计算
@@ -2561,15 +2580,88 @@ class TaskEditor:
                         indicator_end = function_text.find(']') + 1
                         
                         # 简化处理：如果点击在功能列的前部，认为点击了折叠指示符
-                        # 可以根据需要调整这个逻辑
-                        if click_x < 100:  # 假设前100像素内点击都算点击折叠指示符
+                        # 由于添加了激活列(50px)，需要调整点击区域检测
+                        # 激活列(50px) + 步骤列(60px) + 功能列前部区域
+                        if 110 < click_x < 210:  # 在功能列的折叠指示符区域点击
                             self.toggle_loop_collapse(step_index)
                             return True
                             
-        except (ValueError, IndexError, KeyError):
+        except (ValueError, IndexError, KeyError, TypeError) as e:
+            # 添加 TypeError 以处理类型错误
             pass
             
         return False
+    
+    def toggle_step_enabled(self, item):
+        """切换步骤的激活状态"""
+        values = self.exec_tree.item(item)['values']
+        step_num = int(values[1])  # 步骤列现在是第2列
+        
+        # 找到对应的步骤
+        step_index = None
+        for i, step in enumerate(self.execution_steps):
+            step_info = self.get_step_info(step)
+            if step_info['step'] == step_num:
+                step_index = i
+                break
+        
+        if step_index is not None:
+            step = self.execution_steps[step_index]
+            step_info = self.get_step_info(step)
+            step_type = step_info['type']
+            
+            # 获取当前激活状态
+            current_enabled = getattr(step, 'enabled', True) if hasattr(step, 'enabled') else step.get('enabled', True)
+            
+            # 切换激活状态
+            new_enabled = not current_enabled
+            
+            # 检查是否为循环块，需要成对处理
+            steps_to_update = [step_index]
+            status_desc = step_info['description']
+            
+            if step_type == 'loop_start':
+                # 找到对应的loop_end
+                loop_end_index = self.find_matching_loop_end_index(step_index)
+                if loop_end_index != -1:
+                    steps_to_update.append(loop_end_index)
+                    status_desc = f"循环块({step_info['description']})"
+            elif step_type == 'loop_end':
+                # 找到对应的loop_start
+                loop_start_index = self.find_matching_loop_start_index(step_index)
+                if loop_start_index != -1:
+                    steps_to_update.insert(0, loop_start_index)  # 添加到前面
+                    loop_start_info = self.get_step_info(self.execution_steps[loop_start_index])
+                    status_desc = f"循环块({loop_start_info['description']})"
+            
+            # 更新所有相关步骤的激活状态
+            for idx in steps_to_update:
+                target_step = self.execution_steps[idx]
+                if hasattr(target_step, 'enabled'):
+                    target_step.enabled = new_enabled
+                else:
+                    target_step['enabled'] = new_enabled
+            
+            # 刷新显示
+            self.refresh_execution_list()
+            
+            # 更新状态信息
+            status_text = "激活" if new_enabled else "禁用"
+            self.update_status(f"已{status_text}步骤: {status_desc}")
+    
+    def find_matching_loop_start_index(self, loop_end_index):
+        """查找与loop_end匹配的loop_start索引"""
+        nested_level = 0
+        for i in range(loop_end_index - 1, -1, -1):
+            step = self.execution_steps[i]
+            step_info = self.get_step_info(step)
+            if step_info['type'] == 'loop_end':
+                nested_level += 1
+            elif step_info['type'] == 'loop_start':
+                if nested_level == 0:
+                    return i
+                nested_level -= 1
+        return -1
     
     def edit_execution_step(self, event):
         """编辑执行步骤"""
@@ -2578,7 +2670,17 @@ class TaskEditor:
             return
         
         item = selection[0]
-        step_num = int(self.exec_tree.item(item)['values'][0])
+        values = self.exec_tree.item(item)['values']
+        
+        # 检查是否点击了激活列
+        if event and hasattr(event, 'x'):
+            # 获取点击的列
+            column = self.exec_tree.identify_column(event.x)
+            if column == '#1':  # 激活列
+                self.toggle_step_enabled(item)
+                return
+        
+        step_num = int(values[1])  # 步骤列现在是第2列
         
         # 找到对应的步骤
         step_index = None
@@ -3288,8 +3390,8 @@ class TaskEditor:
                 target_item = self.drag_data['target']
                 
                 # 获取源和目标的步骤编号
-                source_step_num = int(self.exec_tree.item(source_item)['values'][0])
-                target_step_num = int(self.exec_tree.item(target_item)['values'][0])
+                source_step_num = int(self.exec_tree.item(source_item)['values'][1])  # 步骤列现在是第2列
+                target_step_num = int(self.exec_tree.item(target_item)['values'][1])  # 步骤列现在是第2列
                 
                 # 找到对应的步骤索引
                 source_index = None
@@ -3366,7 +3468,7 @@ class TaskEditor:
             self.exec_tree.focus(item)
             
             # 获取步骤信息
-            step_num = int(self.exec_tree.item(item)['values'][0])
+            step_num = int(self.exec_tree.item(item)['values'][1])  # 步骤列现在是第2列
             step_index = None
             for i, step in enumerate(self.execution_steps):
                 step_info = self.get_step_info(step)
@@ -3715,7 +3817,7 @@ class TaskEditor:
         selection = self.exec_tree.selection()
         if selection:
             item = selection[0]
-            step_num = int(self.exec_tree.item(item)['values'][0])
+            step_num = int(self.exec_tree.item(item)['values'][1])  # 步骤列现在是第2列
             
             # 找到对应的步骤索引
             for i, step in enumerate(self.execution_steps):
@@ -3730,7 +3832,7 @@ class TaskEditor:
         if selection:
             # 粘贴到选中项目之前
             item = selection[0]
-            step_num = int(self.exec_tree.item(item)['values'][0])
+            step_num = int(self.exec_tree.item(item)['values'][1])  # 步骤列现在是第2列
             
             # 找到对应的步骤索引
             for i, step in enumerate(self.execution_steps):
@@ -4509,7 +4611,7 @@ class TaskEditor:
         backpack_indices = []
         
         for item in selection:
-            step_num = int(self.exec_tree.item(item)['values'][0])
+            step_num = int(self.exec_tree.item(item)['values'][1])  # 步骤列现在是第2列
             # 找到对应的步骤索引
             for i, step in enumerate(self.execution_steps):
                 step_info = self.get_step_info(step)

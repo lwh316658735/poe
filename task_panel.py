@@ -38,10 +38,11 @@ class TaskPanel:
         self.task_panel_window.attributes('-topmost', True)  # 置顶
         self.task_panel_window.attributes('-alpha', 0.9)  # 半透明
         
-        # 设置窗口大小和位置（左上角）
+        # 设置窗口大小和位置（从配置加载或使用默认值）
         panel_width = 300
         panel_height = 200
-        self.task_panel_window.geometry(f"{panel_width}x{panel_height}+10+10")
+        panel_x, panel_y = self.load_panel_position()
+        self.task_panel_window.geometry(f"{panel_width}x{panel_height}+{panel_x}+{panel_y}")
         
         # 设置背景色
         self.task_panel_window.configure(bg='#2b2b2b')
@@ -72,12 +73,6 @@ class TaskPanel:
                              font=('Arial', 12, 'bold'), width=3, height=1,
                              command=self.close_task_panel, relief=tk.FLAT)
         close_btn.pack(side=tk.RIGHT, padx=2, pady=2)
-        
-        # 最小化按钮
-        minimize_btn = tk.Button(title_frame, text="−", bg='#666666', fg='white',
-                               font=('Arial', 12, 'bold'), width=3, height=1,
-                               command=self.minimize_task_panel, relief=tk.FLAT)
-        minimize_btn.pack(side=tk.RIGHT, padx=2, pady=2)
         
         # 绑定拖拽事件
         title_frame.bind('<Button-1>', self.start_drag_task_panel)
@@ -159,23 +154,34 @@ class TaskPanel:
     def hide_task_panel(self):
         """隐藏任务面板"""
         if self.task_panel_window is not None:
+            # 在隐藏前保存当前位置
+            try:
+                x = self.task_panel_window.winfo_x()
+                y = self.task_panel_window.winfo_y()
+                self.save_panel_position(x, y)
+            except Exception as e:
+                print(f"保存任务面板位置失败: {e}")
+            
             self.task_panel_window.withdraw()
     
     def close_task_panel(self):
         """关闭任务面板并取消勾选"""
+        # 保存当前位置
+        if self.task_panel_window is not None:
+            try:
+                x = self.task_panel_window.winfo_x()
+                y = self.task_panel_window.winfo_y()
+                self.save_panel_position(x, y)
+            except Exception as e:
+                print(f"保存任务面板位置失败: {e}")
+        
         self.hide_task_panel()
         self.ui.show_task_panel_var.set(False)
         self.task_manager.app_settings['show_task_panel'] = False
         self.task_manager.save_app_settings()
         self.update_status("任务窗口面板已关闭")
     
-    def minimize_task_panel(self):
-        """最小化任务面板"""
-        self.hide_task_panel()
-        self.ui.show_task_panel_var.set(False)
-        self.task_manager.app_settings['show_task_panel'] = False
-        self.task_manager.save_app_settings()
-        self.update_status("任务窗口面板已最小化")
+
     
     def start_drag_task_panel(self, event):
         """开始拖拽任务面板"""
@@ -190,6 +196,9 @@ class TaskPanel:
             self.task_panel_window.geometry(f"+{x}+{y}")
             self.drag_start_x = event.x_root
             self.drag_start_y = event.y_root
+            
+            # 保存任务面板位置到配置
+            self.save_panel_position(x, y)
     
     def on_panel_task_up(self, e=None):
         """任务面板上键事件（全局快捷键）"""
@@ -381,7 +390,7 @@ class TaskPanel:
                     self.panel_task_listbox.activate(i)
                     self.panel_task_listbox.see(i)
                     
-                    print(f"🔄 任务面板已同步选择: {task_name}")
+                    #print(f"🔄 任务面板已同步选择: {task_name}")
                     break
                     
         except Exception as e:
@@ -394,14 +403,50 @@ class TaskPanel:
                 self.panel_task_listbox.selection_clear(0, tk.END)
                 # 重置选中索引为-1（没有选中）
                 self.panel_selected_index = -1
-                print("🔄 任务面板已清除选择")
+                #print("🔄 任务面板已清除选择")
         except Exception as e:
             print(f"清除任务面板选择失败: {e}")
+    
+    def save_panel_position(self, x, y):
+        """保存任务面板位置到配置"""
+        try:
+            # 保存到任务管理器的应用设置中
+            self.task_manager.app_settings['task_panel_x'] = x
+            self.task_manager.app_settings['task_panel_y'] = y
+            self.task_manager.save_app_settings()
+        except Exception as e:
+            print(f"保存任务面板位置失败: {e}")
+    
+    def load_panel_position(self):
+        """从配置加载任务面板位置"""
+        try:
+            # 从任务管理器的应用设置中加载
+            x = self.task_manager.app_settings.get('task_panel_x', 10)
+            y = self.task_manager.app_settings.get('task_panel_y', 10)
+            
+            # 确保位置在屏幕范围内
+            import tkinter as tk
+            screen_width = self.parent.winfo_screenwidth()
+            screen_height = self.parent.winfo_screenheight()
+            
+            # 限制位置范围，确保窗口不会完全移出屏幕
+            x = max(0, min(x, screen_width - 300))  # 300是面板宽度
+            y = max(0, min(y, screen_height - 200))  # 200是面板高度
+            
+            return x, y
+        except Exception as e:
+            print(f"加载任务面板位置失败: {e}")
+            return 10, 10  # 返回默认位置
     
     def destroy(self):
         """销毁任务面板"""
         if self.task_panel_window is not None:
             try:
+                # 在销毁前保存当前位置
+                x = self.task_panel_window.winfo_x()
+                y = self.task_panel_window.winfo_y()
+                self.save_panel_position(x, y)
+                
                 self.task_panel_window.destroy()
                 self.task_panel_window = None
             except Exception as e:

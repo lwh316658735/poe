@@ -40,7 +40,9 @@ class TaskManager:
             'task_control_hotkey': '',
             'reforge_hotkey': '',
             'coord_hotkey': '',
-            'show_task_panel': True
+            'show_task_panel': True,
+            'task_panel_x': 10,
+            'task_panel_y': 10
         }
         
         # 加载应用设置

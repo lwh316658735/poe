@@ -1333,6 +1333,7 @@ class TaskManager:
                             reforge_criteria = {
                                 'include_affixes': include_affixes,
                                 'exclude_affixes': params.get('exclude_affixes', []),
+                                'exclude_logic': params.get('exclude_logic', 'or'),
                                 'total_affix_count': params.get('total_affix_count', 0)
                             }
                             item_info = self.data_parser.parse_item_data(clipboard_data, reforge_criteria)

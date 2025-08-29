@@ -73,12 +73,13 @@ class DataParser:
                                 print(f"[调试] 完整的reforge_criteria: {reforge_criteria}")
                             include_affixes = reforge_criteria.get('include_affixes', [])
                             exclude_affixes = reforge_criteria.get('exclude_affixes', [])
+                            exclude_logic = reforge_criteria.get('exclude_logic', 'or')
                             total_affix_count = reforge_criteria.get('total_affix_count', 0)
                             if self.log_enabled:
                                 print(f"[调试] 获取到的前后缀总数限制: {total_affix_count}")
-                            comparison_result = self.compare_with_reforge_criteria(data, include_affixes, exclude_affixes, total_affix_count)              
+                            comparison_result = self.compare_with_reforge_criteria(data, include_affixes, exclude_affixes, total_affix_count, exclude_logic)              
                             # 打印对比结果
-                            self.print_comparison_result(comparison_result)                 
+                            self.print_comparison_result(comparison_result, exclude_logic)                 
                             # 转换为字典格式并添加对比结果
                             if hasattr(data, '__dict__'):
                                 # 如果是ItemInfo对象，转换为字典
@@ -620,7 +621,8 @@ class DataParser:
                 data,
                 group_include_affixes,
                 group.get('exclude_affixes', []),
-                group.get('total_affix_count', 0)
+                group.get('total_affix_count', 0),
+                group.get('exclude_logic', 'or')
             )
             
             # 记录条件组结果
@@ -648,7 +650,7 @@ class DataParser:
         
         return result
 
-    def compare_with_reforge_criteria(self, data, include_affixes, exclude_affixes, total_affix_count=0):
+    def compare_with_reforge_criteria(self, data, include_affixes, exclude_affixes, total_affix_count=0, exclude_logic="or"):
         """对比解析结果与洗练物品的包含/排除词缀条件"""
         if not data:
             return {"status": "no_map_data", "message": "没有地图数据"}
@@ -690,7 +692,12 @@ class DataParser:
             result["meet_include_criteria"] = and_satisfied and or_satisfied
         
         # 检查排除词缀条件
-        exclude_results, exclude_satisfied = self._check_regular_affixes(data, exclude_affixes, "exclude")
+        if exclude_logic == "or":
+            # OR逻辑：任何一个排除词缀匹配就不满足条件
+            exclude_results, exclude_satisfied = self._check_regular_affixes(data, exclude_affixes, "exclude")
+        else:
+            # AND逻辑：所有排除词缀都匹配才不满足条件
+            exclude_results, exclude_satisfied = self._check_exclude_affixes_and(data, exclude_affixes)
         result["exclude_results"] = exclude_results
         result["meet_exclude_criteria"] = exclude_satisfied
         
@@ -769,6 +776,33 @@ class DataParser:
                 satisfied = False
             elif condition_type == "exclude" and result["matched"]:
                 satisfied = False
+        
+        return results, satisfied
+    
+    def _check_exclude_affixes_and(self, data, affixes):
+        """检查排除词缀条件（AND逻辑）- 所有排除词缀都匹配才不满足条件"""
+        results = []
+        satisfied = True
+        
+        if not affixes:
+            return results, satisfied
+        
+        matched_count = 0
+        
+        for condition in affixes:
+            # 跳过地图特殊属性
+            if self._is_map_special_attribute(condition):
+                continue
+                
+            result = self.check_affix_condition(data, condition, "exclude")
+            results.append(result)
+            
+            if result["matched"]:
+                matched_count += 1
+        
+        # AND逻辑：只有当所有排除词缀都匹配时，才不满足条件
+        if matched_count == len([a for a in affixes if not self._is_map_special_attribute(a)]):
+            satisfied = False
         
         return results, satisfied
     
@@ -1065,7 +1099,7 @@ class DataParser:
             "matched_effect": matched_effect
         }
 
-    def print_comparison_result(self, comparison_result):
+    def print_comparison_result(self, comparison_result, exclude_logic="or"):
         """打印词缀对比结果"""
         if not comparison_result or not self.log_enabled:
             return
@@ -1084,7 +1118,8 @@ class DataParser:
                 print(f"[词缀对比]   {status} {result['message']}")
         
         # 排除词缀检查结果
-        print(f"[词缀对比] 排除词缀检查:")
+        logic_desc = "任一匹配即排除" if exclude_logic == "or" else "全部匹配才排除"
+        print(f"[词缀对比] 排除词缀检查 ({logic_desc}):")
         exclude_results = comparison_result.get('exclude_results', [])
         if not exclude_results:
             print(f"[词缀对比]   无排除词缀条件")

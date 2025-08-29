@@ -169,6 +169,7 @@ NODE_TEMPLATES = {
         "params": {
             "include_affixes": [],
             "exclude_affixes": [],
+            "exclude_logic": "or",
             "total_affix_count": 0,
             "stop_on_match": True
         },

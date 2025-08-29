@@ -1910,7 +1910,7 @@ class TaskEditor:
         
         dialog = tk.Toplevel(self.edit_window)
         dialog.title(title)
-        size = "800x800"
+        size = "800x830"
         dialog.geometry(size)
         dialog.transient(self.edit_window)
         dialog.grab_set()
@@ -1919,7 +1919,7 @@ class TaskEditor:
         # 居中显示
         dialog.update_idletasks()
         x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 400
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 350
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 415
         dialog.geometry(f"{size}+{x}+{y}")
         
         # 主框架
@@ -1950,6 +1950,7 @@ class TaskEditor:
                     'or_affixes': group.get('or_affixes', []),
                     'or_min_count': group.get('or_min_count', 1),
                     'exclude_affixes': group.get('exclude_affixes', []),
+                    'exclude_logic': group.get('exclude_logic', 'or'),
                     'total_affix_count': group.get('total_affix_count', 0)
                 })
         else:
@@ -1960,6 +1961,7 @@ class TaskEditor:
                 'or_affixes': [],
                 'or_min_count': 1,
                 'exclude_affixes': [],
+                'exclude_logic': 'or',
                 'total_affix_count': 0
             })
         
@@ -2090,10 +2092,25 @@ class TaskEditor:
             exclude_frame = ttk.LabelFrame(content_frame, text="排除词缀 (一行一个)", padding="10")
             exclude_frame.grid(row=2, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
             exclude_frame.grid_columnconfigure(0, weight=1)
-            exclude_frame.grid_rowconfigure(0, weight=1)
+            exclude_frame.grid_rowconfigure(1, weight=1)
+            
+            # 排除词缀逻辑选择
+            exclude_logic_frame = ttk.Frame(exclude_frame)
+            exclude_logic_frame.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 5))
+            
+            ttk.Label(exclude_logic_frame, text="排除逻辑:", font=('Microsoft YaHei', 9)).pack(side=tk.LEFT)
+            
+            exclude_logic_var = tk.StringVar(value=group_data.get('exclude_logic', 'or'))
+            exclude_or_radio = ttk.Radiobutton(exclude_logic_frame, text="或 (任一匹配即排除)", 
+                                             variable=exclude_logic_var, value="or")
+            exclude_or_radio.pack(side=tk.LEFT, padx=(10, 0))
+            
+            exclude_and_radio = ttk.Radiobutton(exclude_logic_frame, text="且 (全部匹配才排除)", 
+                                              variable=exclude_logic_var, value="and")
+            exclude_and_radio.pack(side=tk.LEFT, padx=(10, 0))
             
             exclude_text_frame = ttk.Frame(exclude_frame)
-            exclude_text_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+            exclude_text_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
             exclude_text_frame.grid_columnconfigure(0, weight=1)
             exclude_text_frame.grid_rowconfigure(0, weight=1)
             
@@ -2135,6 +2152,7 @@ class TaskEditor:
                 'or_text': or_text,
                 'or_min_count_var': or_min_count_var,
                 'exclude_text': exclude_text,
+                'exclude_logic_var': exclude_logic_var,
                 'total_affix_count_var': total_affix_count_var
             }
         
@@ -2165,6 +2183,7 @@ class TaskEditor:
                 'or_affixes': [],
                 'or_min_count': 1,
                 'exclude_affixes': [],
+                'exclude_logic': 'or',
                 'total_affix_count': 0
             }
             condition_groups.append(new_group)
@@ -2240,6 +2259,7 @@ class TaskEditor:
                 # 获取排除词缀
                 exclude_lines = tab_widget['exclude_text'].get("1.0", tk.END).strip().split('\n')
                 exclude_affixes = [line.strip() for line in exclude_lines if line.strip()]
+                exclude_logic = tab_widget['exclude_logic_var'].get()
                 
                 # 获取词缀数量总和
                 total_affix_count = tab_widget['total_affix_count_var'].get()
@@ -2252,6 +2272,7 @@ class TaskEditor:
                         'or_affixes': or_affixes,
                         'or_min_count': or_min_count,
                         'exclude_affixes': exclude_affixes,
+                        'exclude_logic': exclude_logic,
                         'total_affix_count': total_affix_count
                     })
             

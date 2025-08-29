@@ -104,6 +104,7 @@ class ConditionGroup:
     or_affixes: List[str] = None   # OR逻辑：只需满足其中一个词缀
     or_min_count: int = 1  # OR词缀最少满足数量
     exclude_affixes: List[str] = None  # 排除词缀列表
+    exclude_logic: str = "or"  # 排除词缀逻辑类型："and"或"or"，默认为"or"
     total_affix_count: int = 0  # 前缀和后缀数量总和限制，0表示不限制
     
     def __post_init__(self):
@@ -131,6 +132,7 @@ class ReforgeItemParams:
     """洗练物品参数"""
     include_affixes: Union[IncludeAffixesParams, MultiConditionParams] = None  # 包含词缀配置
     exclude_affixes: List[str] = None  # 排除词缀列表
+    exclude_logic: str = "or"  # 排除词缀逻辑类型："and"或"or"，默认为"or"
     total_affix_count: int = 0  # 前缀和后缀数量总和限制，0表示不限制
     stop_on_match: bool = True  # 符合条件时是否停止
     

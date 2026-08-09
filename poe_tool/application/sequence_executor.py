@@ -9,6 +9,9 @@ from poe_tool.application.execution_control import StepOutcome
 from poe_tool.domain.step_list import StepLike, StepListModel
 
 
+IGNORED_LOOP_BODY_STEP_TYPES = {"delay", "loop_start", "loop_end"}
+
+
 class RunningTask(Protocol):
     is_running: bool
 
@@ -89,6 +92,9 @@ class StepSequenceExecutor:
         if end_index < 0:
             self.log_warning("   ⚠ 警告：未找到匹配的'停止循环'，跳过此循环")
             return index + 1
+        if not self._has_effective_loop_body(steps, index, end_index):
+            self.log_info("   ⏭ 循环内没有有效步骤，已跳过")
+            return end_index + 1
         params = info["params"]
         frame = LoopFrame(
             start_index=index,
@@ -152,6 +158,18 @@ class StepSequenceExecutor:
                     return index
                 nested -= 1
         return -1
+
+    @staticmethod
+    def _has_effective_loop_body(
+        steps: list[StepLike],
+        start_index: int,
+        end_index: int,
+    ) -> bool:
+        for index in range(start_index + 1, end_index):
+            info = StepListModel.info(steps[index])
+            if info["enabled"] and info["type"] not in IGNORED_LOOP_BODY_STEP_TYPES:
+                return True
+        return False
 
     def _log_loop_start(self, frame: LoopFrame) -> None:
         suffix = "(∞)" if frame.is_infinite else ""

@@ -5,7 +5,7 @@
 """
 import tkinter as tk
 from tkinter import ttk, messagebox
-from typing import Dict, List, Optional, Union
+from typing import Dict, List, Optional, Tuple, Union
 from data_structures import (
     ExecutionStep, ReforgeTask, StepType, ClickType,
     create_execution_step, DEFAULT_CLICK_TYPES,
@@ -719,142 +719,83 @@ class TaskEditor:
         # 更新统计信息
         self.update_task_statistics()
     
-    def add_function(self, function_type):
-        """添加功能到执行列表"""
-        self.step_counter += 1
-        
-        if function_type == "delay":
-            # 延迟功能 - 使用对话框设置
-            dialog_result = self.create_delay_dialog()
-            if dialog_result is None:
-                self.step_counter -= 1
-                return
-            step = dialog_result
-            
-        elif function_type == "mouse_move":
-            # 鼠标移动功能
-            dialog = self.create_mouse_move_dialog()
-            if dialog is None:
-                self.step_counter -= 1
-                return
-            step = dialog
-            
-        elif function_type == "click":
-            # 鼠标点击 - 使用对话框选择点击类型
-            dialog = self.create_click_dialog()
-            if dialog is None:
-                self.step_counter -= 1
-                return
-            step = dialog
-            
-        elif function_type == "keyboard":
-            # 键盘操作
-            dialog = self.create_keyboard_dialog()
-            if dialog is None:
-                self.step_counter -= 1
-                return
-            step = dialog
-            
-        elif function_type == "loop":
-            # 循环块 - 使用新的合并对话框
-            dialog = self.create_loop_dialog()
-            if dialog is None:
-                self.step_counter -= 1
-                return
-            
-            # 添加开始循环步骤
-            loop_start_step = dialog['loop_start']
-            loop_start_step['step'] = self.step_counter
-            self.execution_steps.append(loop_start_step)
-            self.step_counter += 1
-            
-            # 添加结束循环步骤
-            loop_end_step = dialog['loop_end']
-            loop_end_step['step'] = self.step_counter
-            self.execution_steps.append(loop_end_step)
-            
-            # 刷新列表并显示状态
-            self.refresh_execution_list()
-            self.update_status(f"已添加循环块: {loop_start_step['description']}")
-            return
-            
-        elif function_type == "loop_start":
-            # 开始循环
-            dialog = self.create_loop_start_dialog()
-            if dialog is None:
-                self.step_counter -= 1
-                return
-            step = dialog
-            
-        elif function_type == "loop_end":
-            # 停止循环
-            step = {
-                'step': self.step_counter,
-                'type': 'loop_end',
-                'params': {},
-                'description': '停止循环'
-            }
-            
-        elif function_type == "reforge_item":
-            # 洗物品
-            dialog = self.create_reforge_dialog()
-            if dialog is None:
-                self.step_counter -= 1
-                return
-            step = dialog
-            
-        elif function_type == "place_item":
-            # 放置物品
-            step = {
-                'step': self.step_counter,
-                'type': 'place_item',
-                'params': {},
-                'description': '放置物品'
-            }
-            
+    def add_function(self, function_type: str) -> None:
+        """将功能添加到焦点步骤后；没有选择时追加到列表末尾。"""
+        selected_steps, focused_step = self._capture_execution_selection()
+        position = len(self.execution_steps)
+        if focused_step is not None:
+            for index, step in enumerate(self.execution_steps):
+                if step is focused_step:
+                    position = index + 1
+                    break
 
-            
-        elif function_type == "item_detection":
-            # 物品检测
-            dialog = self.create_item_detection_dialog()
-            if dialog is None:
-                self.step_counter -= 1
-                return
-            step = dialog
-            
-        elif function_type == "move_cell":
-            # 移动单元格
-            dialog = self.create_move_cell_dialog()
-            if dialog is None:
-                self.step_counter -= 1
-                return
-            step = dialog
-            
-        elif function_type == "move_to_bag_index":
-            # 移动到背包索引位置 - 不需要参数的简单步骤
-            step = create_execution_step(
-                step_num=self.step_counter,
-                step_type='move_to_bag_index',
-                params={},
-                description='移动到背包索引位置'
-            )
-            
-        elif function_type == "reference_task":
-            # 引用子任务
-            dialog = self.create_reference_task_dialog()
-            if dialog is None:
-                self.step_counter -= 1
-                return
-            step = dialog
-            
-        else:
-            self.step_counter -= 1
-            return
-        
-        self.execution_steps.append(step)
-        self.refresh_execution_list()
-        step_info = self.get_step_info(step)
-        self.update_status(f"已添加功能: {step_info['description']}")
+        if self.insert_step_at_position(position, function_type):
+            self._restore_execution_selection(selected_steps, focused_step)
+
+    def _capture_execution_selection(
+        self
+    ) -> Tuple[List[Union[ExecutionStep, dict]], Optional[Union[ExecutionStep, dict]]]:
+        """保存当前选择，并以焦点行作为插入位置基准。"""
+        selected_items = self.exec_tree.selection()
+        if not selected_items:
+            return [], None
+
+        focused_item = self.exec_tree.focus()
+        if focused_item not in selected_items:
+            focused_item = selected_items[0]
+
+        selected_steps = []
+        focused_step = None
+        for item in selected_items:
+            step = self._get_step_for_tree_item(item)
+            if step is not None:
+                selected_steps.append(step)
+                if item == focused_item:
+                    focused_step = step
+
+        if focused_step is None and selected_steps:
+            focused_step = selected_steps[0]
+        return selected_steps, focused_step
+
+    def _get_step_for_tree_item(
+        self, item: str
+    ) -> Optional[Union[ExecutionStep, dict]]:
+        """取得执行列表条目对应的步骤对象。"""
+        try:
+            step_num = int(self.exec_tree.item(item)['values'][1])
+        except (IndexError, KeyError, TypeError, ValueError, tk.TclError):
+            return None
+
+        for step in self.execution_steps:
+            if self.get_step_info(step)['step'] == step_num:
+                return step
+        return None
+
+    def _restore_execution_selection(
+        self,
+        selected_steps: List[Union[ExecutionStep, dict]],
+        focused_step: Optional[Union[ExecutionStep, dict]]
+    ) -> None:
+        """刷新列表后按步骤对象恢复选择和焦点。"""
+        selected_ids = {id(step) for step in selected_steps}
+        focused_id = id(focused_step) if focused_step is not None else None
+        selected_items = []
+        focused_item = None
+
+        for item in self.exec_tree.get_children():
+            step = self._get_step_for_tree_item(item)
+            if step is None:
+                continue
+            if id(step) in selected_ids:
+                selected_items.append(item)
+            if id(step) == focused_id:
+                focused_item = item
+
+        if selected_items:
+            self.exec_tree.selection_set(*selected_items)
+        if focused_item is not None:
+            self.exec_tree.focus(focused_item)
+            self.exec_tree.see(focused_item)
     
     def create_mouse_move_dialog(self, current_params=None):
         """创建统一的鼠标移动对话框"""
@@ -2554,9 +2495,9 @@ class TaskEditor:
             if loop_end_index != -1:
                 # 有完整循环块，显示折叠指示符
                 is_collapsed = self.loop_collapsed_states.get(step_index, False)
-                # 展开时显示减号，折叠时显示加号，符合常见树形控件语义。
-                fold_indicator = "[+]" if is_collapsed else "[-]"
-                return f"{prefix}┌─{fold_indicator}{description}"
+                if is_collapsed:
+                    return f"[+]{description}"
+                return f"{prefix}┌─[-]{description}"
             else:
                 # 不完整的循环，不显示折叠指示符
                 return f"{prefix}┌─{description}"
@@ -3593,135 +3534,95 @@ class TaskEditor:
         finally:
             context_menu.grab_release()
     
-    def insert_step_at_position(self, position, function_type):
-        """在指定位置插入步骤"""
-        # 保存当前的 step_counter
+    def insert_step_at_position(self, position: int, function_type: str) -> bool:
+        """在指定位置插入功能，返回是否成功创建并插入。"""
+        position = max(0, min(position, len(self.execution_steps)))
         original_counter = self.step_counter
-        
-        # 临时设置 step_counter 为插入位置
         self.step_counter = position + 1
-        
-        # 根据功能类型创建步骤
-        step = None
-        if function_type == "delay":
-            dialog_result = self.create_delay_dialog()
-            if dialog_result is None:
-                self.step_counter = original_counter
-                return
-            step = dialog_result
-            
-        elif function_type == "mouse_move":
-            dialog = self.create_mouse_move_dialog()
-            if dialog is None:
-                self.step_counter = original_counter
-                return
-            step = dialog
-            
-        elif function_type == "click":
-            dialog = self.create_click_dialog()
-            if dialog is None:
-                self.step_counter = original_counter
-                return
-            step = dialog
-            
-        elif function_type == "keyboard":
-            dialog = self.create_keyboard_dialog()
-            if dialog is None:
-                self.step_counter = original_counter
-                return
-            step = dialog
-            
-        elif function_type == "loop":
-            dialog = self.create_loop_dialog()
-            if dialog is None:
-                self.step_counter = original_counter
-                return
-            
-            # 插入循环开始步骤
-            loop_start_step = dialog['loop_start']
-            loop_start_step['step'] = position + 1
-            self.execution_steps.insert(position, loop_start_step)
-            
-            # 插入循环结束步骤
-            loop_end_step = dialog['loop_end']
-            loop_end_step['step'] = position + 2
-            self.execution_steps.insert(position + 1, loop_end_step)
-            
-            # 重新编号所有步骤
-            self.renumber_all_steps()
-            
-            # 刷新列表并显示状态
-            self.refresh_execution_list()
+
+        try:
+            steps = self._create_function_steps(function_type)
+        except Exception:
+            self.step_counter = original_counter
+            raise
+
+        if not steps:
+            self.step_counter = original_counter
+            return False
+
+        for offset, step in enumerate(steps):
+            self.update_step_info(step, step_num=position + offset + 1)
+
+        self._shift_loop_collapsed_states_for_insert(position, len(steps))
+        self.execution_steps[position:position] = steps
+        self.renumber_all_steps()
+        self.refresh_execution_list()
+
+        if function_type == "loop":
             self.update_status(f"已在位置 {position + 1} 插入循环块")
-            return
-            
-        elif function_type == "reforge_item":
-            dialog = self.create_reforge_dialog()
-            if dialog is None:
-                self.step_counter = original_counter
-                return
-            step = dialog
-            
-        elif function_type == "place_item":
-            step = {
-                'step': position + 1,
+        else:
+            description = self.get_step_info(steps[0])['description']
+            self.update_status(f"已在位置 {position + 1} 插入: {description}")
+        return True
+
+    def _create_function_steps(
+        self, function_type: str
+    ) -> List[Union[ExecutionStep, dict]]:
+        """通过统一入口创建一个功能对应的步骤列表。"""
+        dialog_factories = {
+            "delay": self.create_delay_dialog,
+            "mouse_move": self.create_mouse_move_dialog,
+            "click": self.create_click_dialog,
+            "keyboard": self.create_keyboard_dialog,
+            "loop_start": self.create_loop_start_dialog,
+            "reforge_item": self.create_reforge_dialog,
+            "backpack_position": self.create_backpack_position_dialog,
+            "reference_task": self.create_reference_task_dialog,
+            "item_detection": self.create_item_detection_dialog,
+            "move_cell": self.create_move_cell_dialog,
+        }
+        if function_type in dialog_factories:
+            step = dialog_factories[function_type]()
+            return [step] if step is not None else []
+
+        if function_type == "loop":
+            result = self.create_loop_dialog()
+            if result is None:
+                return []
+            return [result['loop_start'], result['loop_end']]
+
+        if function_type == "loop_end":
+            return [{
+                'step': self.step_counter,
+                'type': 'loop_end',
+                'params': {},
+                'description': '停止循环'
+            }]
+
+        if function_type == "place_item":
+            return [{
+                'step': self.step_counter,
                 'type': 'place_item',
                 'params': {},
-                'description': '放置物品到指定位置'
-            }
-            
-        elif function_type == "backpack_position":
-            dialog = self.create_backpack_position_dialog()
-            if dialog is None:
-                self.step_counter = original_counter
-                return
-            step = dialog
-            
-        elif function_type == "item_detection":
-            dialog = self.create_item_detection_dialog()
-            if dialog is None:
-                self.step_counter = original_counter
-                return
-            step = dialog
-            
-        elif function_type == "move_cell":
-            dialog = self.create_move_cell_dialog()
-            if dialog is None:
-                self.step_counter = original_counter
-                return
-            step = dialog
-            
-        elif function_type == "move_to_bag_index":
-            # 移动到背包索引位置 - 不需要参数的简单步骤
-            self.step_counter += 1
-            step = create_execution_step(
+                'description': '放置物品'
+            }]
+
+        if function_type == "move_to_bag_index":
+            return [create_execution_step(
                 step_num=self.step_counter,
                 step_type='move_to_bag_index',
                 params={},
                 description='移动到背包索引位置'
-            )
-        
-        if step:
-            # 设置步骤编号
-            if hasattr(step, 'step'):
-                # ExecutionStep 对象
-                step.step = position + 1
-            else:
-                # 字典格式
-                step['step'] = position + 1
-            
-            # 在指定位置插入步骤
-            self.execution_steps.insert(position, step)
-            
-            # 重新编号所有步骤
-            self.renumber_all_steps()
-            
-            # 刷新列表
-            self.refresh_execution_list()
-            
-            # 显示状态
-            step_info = self.get_step_info(step)
-            self.update_status(f"已在位置 {position + 1} 插入: {step_info['description']}")
+            )]
+
+        return []
+
+    def _shift_loop_collapsed_states_for_insert(self, position: int, count: int) -> None:
+        """插入步骤后保持已有循环折叠状态对应正确的循环开始位置。"""
+        self.loop_collapsed_states = {
+            index + count if index >= position else index: is_collapsed
+            for index, is_collapsed in self.loop_collapsed_states.items()
+        }
     
     def delete_step_at_position(self, position):
         """删除指定位置的步骤"""

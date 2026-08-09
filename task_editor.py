@@ -488,7 +488,7 @@ class TaskEditor:
         ttk.Label(inventory_frame, text="每格大小(像素):", font=("Microsoft YaHei", 9)).grid(
             row=0, column=0, sticky=tk.W, padx=(0, 10), pady=(0, 5))
         self.edit_cell_size_var = tk.StringVar(value=str(cell_size))
-        self.edit_cell_size_var.trace('w', lambda *args: (self.update_bag_preview(), self.update_start_position_label()))
+        self.edit_cell_size_var.trace_add('write', lambda *args: (self.update_bag_preview(), self.update_start_position_label()))
         cell_size_spinbox = ttk.Spinbox(inventory_frame, from_=20, to=100, increment=5, 
                                        textvariable=self.edit_cell_size_var, width=10, 
                                        font=("Arial", 9))
@@ -498,7 +498,7 @@ class TaskEditor:
         ttk.Label(inventory_frame, text="横向格子数:", font=("Microsoft YaHei", 9)).grid(
             row=0, column=2, sticky=tk.W, padx=(0, 10), pady=(0, 5))
         self.edit_bag_width_var = tk.StringVar(value=str(width))
-        self.edit_bag_width_var.trace('w', lambda *args: (self.update_bag_preview(), self.update_start_position_label()))
+        self.edit_bag_width_var.trace_add('write', lambda *args: (self.update_bag_preview(), self.update_start_position_label()))
         width_spinbox = ttk.Spinbox(inventory_frame, from_=1, to=20, increment=1, 
                                    textvariable=self.edit_bag_width_var, width=10, 
                                    font=("Arial", 9))
@@ -508,7 +508,7 @@ class TaskEditor:
         ttk.Label(inventory_frame, text="竖向格子数:", font=("Microsoft YaHei", 9)).grid(
             row=0, column=4, sticky=tk.W, padx=(0, 10), pady=(0, 5))
         self.edit_bag_height_var = tk.StringVar(value=str(height))
-        self.edit_bag_height_var.trace('w', lambda *args: (self.update_bag_preview(), self.update_start_position_label()))
+        self.edit_bag_height_var.trace_add('write', lambda *args: (self.update_bag_preview(), self.update_start_position_label()))
         height_spinbox = ttk.Spinbox(inventory_frame, from_=1, to=20, increment=1, 
                                     textvariable=self.edit_bag_height_var, width=10, 
                                     font=("Arial", 9))
@@ -975,7 +975,7 @@ class TaskEditor:
                 item_frame.grid_remove()
                 coord_frame.grid()
         
-        move_type_var.trace('w', on_type_change)
+        move_type_var.trace_add('write', on_type_change)
         on_type_change()  # 初始化显示
         
         result = [None]
@@ -1107,7 +1107,7 @@ class TaskEditor:
                 check_info.grid_remove()
                 check_item_var.set(False)
         
-        click_type_var.trace('w', update_checkbox_visibility)
+        click_type_var.trace_add('write', update_checkbox_visibility)
         update_checkbox_visibility()
         
         result = [None]
@@ -1582,9 +1582,9 @@ class TaskEditor:
                 pass
         
         # 绑定预览更新
-        loop_count_var.trace('w', lambda *args: update_preview())
-        interval_var.trace('w', lambda *args: update_preview())
-        stop_condition_var.trace('w', lambda *args: update_preview())
+        loop_count_var.trace_add('write', lambda *args: update_preview())
+        interval_var.trace_add('write', lambda *args: update_preview())
+        stop_condition_var.trace_add('write', lambda *args: update_preview())
         
         # 初始更新预览
         update_preview()
@@ -2168,7 +2168,7 @@ class TaskEditor:
                         notebook.tab(tab_index, text=new_name)
                 return update_tab_name
             
-            tab_widget['name_var'].trace('w', lambda *args, idx=i, w=tab_widget: create_name_updater(idx, w)())
+            tab_widget['name_var'].trace_add('write', lambda *args, idx=i, w=tab_widget: create_name_updater(idx, w)())
             tab_widgets.append(tab_widget)
         
         # 标签页管理按钮框架
@@ -2196,7 +2196,7 @@ class TaskEditor:
                 if new_name:
                     notebook.tab(current_tab_index, text=new_name)
             
-            tab_widget['name_var'].trace('w', lambda *args: update_tab_name())
+            tab_widget['name_var'].trace_add('write', lambda *args: update_tab_name())
             tab_widgets.append(tab_widget)
             # 选中新添加的标签页
             notebook.select(len(tab_widgets) - 1)
@@ -3053,7 +3053,7 @@ class TaskEditor:
                 unit_label.config(text="倍")
         
         # 绑定操作类型变化事件
-        operation_var.trace('w', lambda *args: update_unit_label())
+        operation_var.trace_add('write', lambda *args: update_unit_label())
         
         def confirm():
             try:

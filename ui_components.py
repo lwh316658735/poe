@@ -430,11 +430,11 @@ class UIComponents:
                  font=("Microsoft YaHei", 9), foreground="#2E86AB").grid(row=0, column=0, sticky=tk.W)
         
         # 绑定自动保存事件
-        self.default_cell_size_var.trace('w', lambda *args: self.callbacks.get('auto_save_bag_defaults', lambda: None)())
-        self.default_bag_width_var.trace('w', lambda *args: self.callbacks.get('auto_save_bag_defaults', lambda: None)())
-        self.default_bag_height_var.trace('w', lambda *args: self.callbacks.get('auto_save_bag_defaults', lambda: None)())
-        self.default_first_slot_x_var.trace('w', lambda *args: self.callbacks.get('auto_save_bag_defaults', lambda: None)())
-        self.default_first_slot_y_var.trace('w', lambda *args: self.callbacks.get('auto_save_bag_defaults', lambda: None)())
+        self.default_cell_size_var.trace_add('write', lambda *args: self.callbacks.get('auto_save_bag_defaults', lambda: None)())
+        self.default_bag_width_var.trace_add('write', lambda *args: self.callbacks.get('auto_save_bag_defaults', lambda: None)())
+        self.default_bag_height_var.trace_add('write', lambda *args: self.callbacks.get('auto_save_bag_defaults', lambda: None)())
+        self.default_first_slot_x_var.trace_add('write', lambda *args: self.callbacks.get('auto_save_bag_defaults', lambda: None)())
+        self.default_first_slot_y_var.trace_add('write', lambda *args: self.callbacks.get('auto_save_bag_defaults', lambda: None)())
         
         # 物品列表显示区域 - 增强填充效果
         list_frame = ttk.LabelFrame(currency_frame, text="📋 物品坐标列表", padding="12")
@@ -523,7 +523,7 @@ class UIComponents:
                                                      command=self.callbacks.get('update_startup_delay', lambda: None))
         self.task_startup_delay_spinbox.grid(row=0, column=1, padx=(0, 5))
         ttk.Label(delay_frame, text="毫秒", font=("Microsoft YaHei", 9)).grid(row=0, column=2, sticky=tk.W)
-        self.task_startup_delay_var.trace('w', lambda *args: self.callbacks.get('update_startup_delay', lambda: None)())
+        self.task_startup_delay_var.trace_add('write', lambda *args: self.callbacks.get('update_startup_delay', lambda: None)())
         
         # 窗口置顶设置
         topmost_frame = ttk.Frame(app_frame)

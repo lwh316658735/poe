@@ -78,9 +78,9 @@ class ListViewsMixin:
                 task_resolution != '未知' and task_resolution != current_resolution):
                 resolution_display = f"{task_resolution} ⚠️"  # 添加警告标记
             
-            # 检查是否为子任务（确保任务名称是字符串）
+            # 子任务使用独立标记展示，不依赖名称格式
             task_name_str = str(task.name)
-            is_subtask = task_name_str.startswith("子任务-")
+            is_subtask = task.is_subtask
             display_name = f"🔗 {task_name_str}" if is_subtask else task_name_str
             
             item_id = self.reforge_task_tree.insert('', 'end', values=(

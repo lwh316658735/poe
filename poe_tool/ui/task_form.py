@@ -90,6 +90,14 @@ class TaskFormMixin:
             resolution_var.set(current)
             
         ttk.Button(resolution_frame, text="获取当前", command=get_current_resolution, width=10).grid(row=0, column=1)
+
+        # 任务类型
+        is_subtask_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(
+            basic_frame,
+            text="设为子任务（只能通过“引用子任务”步骤执行）",
+            variable=is_subtask_var,
+        ).grid(row=3, column=0, columnspan=2, sticky=tk.W, pady=(2, 0))
         
         # 执行设置框架
         exec_frame = ttk.LabelFrame(main_frame, text="⚙️ 执行设置", padding="15")
@@ -135,7 +143,9 @@ class TaskFormMixin:
   • 鼠标移动和点击 - 定位和交互
   • 键盘操作 - 按键控制
   • 循环控制 - 重复执行部分步骤
-  • 洗练物品操作 - 检查物品词缀条件"""
+  • 洗练物品操作 - 检查物品词缀条件
+
+🔗 子任务由创建选项决定，与任务名称无关"""
         
         info_text.insert(tk.END, info_content)
         info_text.config(state=tk.DISABLED)
@@ -187,7 +197,14 @@ class TaskFormMixin:
             task_description = task_description_text.get(1.0, tk.END).strip()
             
             # 创建任务
-            task_id = self.task_manager.add_reforge_task(task_name, loop_count, interval, [], task_description)
+            task_id = self.task_manager.add_reforge_task(
+                task_name,
+                loop_count,
+                interval,
+                [],
+                task_description,
+                is_subtask=is_subtask_var.get(),
+            )
             
             # 更新任务的分辨率
             if task_id in self.task_manager.reforge_tasks:

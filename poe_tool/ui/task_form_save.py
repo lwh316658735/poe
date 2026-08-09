@@ -10,6 +10,12 @@ from poe_tool.domain.models import InventoryConfig
 class TaskFormSaveMixin:
     def save_current_task(self):
         """保存当前任务"""
+        editable, reason = self.task_manager.can_edit_reforge_task(
+            self.current_edit_task.id
+        )
+        if not editable:
+            messagebox.showwarning("无法编辑", reason)
+            return
         task_name = self.edit_task_name_var.get().strip()
         if not task_name:
             messagebox.showerror("错误", "请输入任务名称")
@@ -21,6 +27,14 @@ class TaskFormSaveMixin:
             return
         resolution = self.edit_resolution_var.get().strip() or "未知"
         description = self.edit_task_description_text.get(1.0, tk.END).strip()
+        try:
+            self.task_manager.set_reforge_task_subtask(
+                self.current_edit_task.id,
+                self.edit_is_subtask_var.get(),
+            )
+        except ValueError as exc:
+            messagebox.showerror("无法修改任务类型", str(exc))
+            return
         self._apply_task_values(
             task_name,
             description,

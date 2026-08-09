@@ -39,6 +39,7 @@ class ConfigRepositoryTests(unittest.TestCase):
             name="兼容任务",
             loop_count=2,
             interval=0.5,
+            is_subtask=True,
             execution_steps=[
                 ExecutionStep(
                     step=1,
@@ -66,6 +67,8 @@ class ConfigRepositoryTests(unittest.TestCase):
         self.assertEqual(saved_step["type"], "reference_task")
         self.assertEqual(saved_step["future_step"], "保留")
         self.assertEqual(saved_task["future_task"], {"value": 1})
+        self.assertTrue(saved_task["is_subtask"])
+        self.assertTrue(loaded["7"].is_subtask)
         self.assertTrue(document["future_root"])
 
     def test_legacy_task_defaults_enabled_to_true(self) -> None:
@@ -91,6 +94,25 @@ class ConfigRepositoryTests(unittest.TestCase):
 
         self.assertTrue(tasks["1"].execution_steps[0].enabled)
         self.assertIsNone(tasks["1"].inventory_config)
+        self.assertFalse(tasks["1"].is_subtask)
+
+    def test_legacy_name_prefix_does_not_imply_subtask(self) -> None:
+        self._write(REFORGE_TASKS_FILE, {
+            "task_counter": 1,
+            "tasks": {
+                "1": {
+                    "id": "1",
+                    "name": "子任务-旧名称",
+                    "loop_count": 1,
+                    "interval": 0,
+                    "execution_steps": [],
+                }
+            },
+        })
+
+        _, tasks = self.repository.load_reforge_tasks()
+
+        self.assertFalse(tasks["1"].is_subtask)
 
     def test_damaged_json_is_reported_and_not_overwritten(self) -> None:
         self.config_dir.mkdir(parents=True)
@@ -141,6 +163,7 @@ class ConfigRepositoryTests(unittest.TestCase):
             name="导出任务",
             loop_count=1,
             interval=0,
+            is_subtask=True,
             execution_steps=[ExecutionStep(1, "delay", {"delay_ms": 5}, "延迟", False)],
         )
         export_path = Path(self.temp_dir.name) / "task.json"
@@ -149,6 +172,7 @@ class ConfigRepositoryTests(unittest.TestCase):
         imported = self.repository.import_reforge_task(export_path)
 
         self.assertEqual(imported.name, task.name)
+        self.assertTrue(imported.is_subtask)
         self.assertFalse(imported.execution_steps[0].enabled)
 
     def test_atomic_save_leaves_no_temporary_file(self) -> None:

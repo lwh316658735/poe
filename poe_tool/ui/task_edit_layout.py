@@ -75,10 +75,18 @@ class TaskEditLayoutMixin:
         interval_ms = int(self.current_edit_task.interval * 1000)
         self.edit_interval_var = tk.StringVar(value=str(interval_ms))
         ttk.Spinbox(info_frame, from_=1, to=60000, increment=1, textvariable=self.edit_interval_var, width=10).grid(row=0, column=5)
+
+        # 任务类型
+        self.edit_is_subtask_var = tk.BooleanVar(value=self.current_edit_task.is_subtask)
+        ttk.Checkbutton(
+            info_frame,
+            text="设为子任务（只能通过“引用子任务”步骤执行）",
+            variable=self.edit_is_subtask_var,
+        ).grid(row=1, column=0, columnspan=6, sticky=tk.W, pady=(10, 0))
         
         # 任务描述区域（独立的LabelFrame）
         description_frame = ttk.LabelFrame(info_frame, text="📝 任务描述", padding="10")
-        description_frame.grid(row=1, column=0, columnspan=6, sticky=(tk.W, tk.E), pady=(10, 0))
+        description_frame.grid(row=2, column=0, columnspan=6, sticky=(tk.W, tk.E), pady=(10, 0))
         description_frame.grid_columnconfigure(0, weight=1)
         description_frame.grid_rowconfigure(0, weight=1)
         
@@ -108,7 +116,7 @@ class TaskEditLayoutMixin:
         
         # 分辨率配置区域（独立的LabelFrame）
         resolution_frame = ttk.LabelFrame(info_frame, text="📐 分辨率设置", padding="10")
-        resolution_frame.grid(row=2, column=0, columnspan=6, sticky=(tk.W, tk.E), pady=(15, 0))
+        resolution_frame.grid(row=3, column=0, columnspan=6, sticky=(tk.W, tk.E), pady=(15, 0))
         resolution_frame.grid_columnconfigure(1, weight=1)
         
         # 分辨率标签和输入框
@@ -145,7 +153,7 @@ class TaskEditLayoutMixin:
         
         # 背包配置区域（独立的LabelFrame）
         inventory_frame = ttk.LabelFrame(info_frame, text="🎒 背包配置", padding="10")
-        inventory_frame.grid(row=3, column=0, columnspan=6, sticky=(tk.W, tk.E), pady=(10, 0))
+        inventory_frame.grid(row=4, column=0, columnspan=6, sticky=(tk.W, tk.E), pady=(10, 0))
         inventory_frame.grid_columnconfigure(1, weight=1)
         inventory_frame.grid_columnconfigure(3, weight=1)
         inventory_frame.grid_columnconfigure(5, weight=1)

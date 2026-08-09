@@ -201,6 +201,10 @@ class ReforgeController:
     
     def open_task_edit_window(self, task_id):
         """打开任务编辑窗口"""
+        editable, reason = self.task_manager.can_edit_reforge_task(task_id)
+        if not editable:
+            self.show_topmost_messagebox("warning", "无法编辑", reason)
+            return
         self.task_editor.open_task_edit_window(task_id)
     
     def edit_reforge_task_double_click(self, event):

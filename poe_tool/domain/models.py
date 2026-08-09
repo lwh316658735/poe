@@ -107,6 +107,7 @@ class ReforgeTask:
     inventory_config: InventoryConfig | None = None
     start_position: tuple[int, int] | None = None
     last_start_error: str | None = None
+    is_subtask: bool = False
     extra_fields: dict[str, Any] = field(default_factory=dict, repr=False)
 
 
@@ -242,7 +243,7 @@ INVENTORY_FIELDS = {
 REFORGE_TASK_FIELDS = {
     "id", "name", "loop_count", "interval", "execution_steps", "description",
     "created_time", "modified_time", "status", "running", "resolution",
-    "inventory_config", "start_position",
+    "inventory_config", "start_position", "is_subtask",
 }
 TIMING_TASK_FIELDS = {"id", "key", "interval", "active", "status", "running"}
 
@@ -318,6 +319,7 @@ def create_reforge_task(
     description: str = "",
     resolution: str | None = None,
     inventory_config: InventoryConfig | None = None,
+    is_subtask: bool = False,
 ) -> ReforgeTask:
     return ReforgeTask(
         id=task_id,
@@ -326,6 +328,7 @@ def create_reforge_task(
         interval=interval,
         execution_steps=execution_steps or [],
         description=description,
+        is_subtask=is_subtask,
         resolution=resolution,
         inventory_config=inventory_config,
     )
@@ -346,6 +349,7 @@ def reforge_task_from_dict(data: dict[str, Any], fallback_id: str) -> ReforgeTas
             if isinstance(step, dict)
         ],
         description=str(data.get("description", "")),
+        is_subtask=bool(data.get("is_subtask", False)),
         created_time=data.get("created_time"),
         modified_time=data.get("modified_time"),
         resolution=data.get("resolution"),
@@ -361,6 +365,7 @@ def reforge_task_to_dict(task: ReforgeTask) -> dict[str, Any]:
         "id": task.id,
         "name": task.name,
         "description": task.description,
+        "is_subtask": task.is_subtask,
         "loop_count": task.loop_count,
         "interval": task.interval,
         "status": "已停止",

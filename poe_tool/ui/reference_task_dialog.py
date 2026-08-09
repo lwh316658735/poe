@@ -49,7 +49,7 @@ class ReferenceTaskDialogMixin:
         # 分辨率提示
         if current_task_resolution:
             resolution_tip = ttk.Label(main_frame, 
-                                     text=f"💡 只显示分辨率为 {current_task_resolution} 的子任务（以'子任务-'开头）", 
+                                     text=f"💡 只显示分辨率为 {current_task_resolution} 的子任务",
                                      font=("Microsoft YaHei", 9), foreground="#2E86AB")
             resolution_tip.grid(row=1, column=0, pady=(0, 10))
         
@@ -84,9 +84,8 @@ class ReferenceTaskDialogMixin:
         for task_id, task in self.task_manager.reforge_tasks.items():
             # 排除当前正在编辑的任务
             if task_id != current_task_id:
-                # 检查是否为子任务（只显示以"子任务-"开头的任务）
-                task_name_str = str(task.name)
-                if task_name_str.startswith("子任务-"):
+                # 只显示创建或编辑时明确标记的子任务
+                if task.is_subtask:
                     # 检查分辨率是否一致
                     task_resolution = getattr(task, 'resolution', None)
                     if current_task_resolution and task_resolution and current_task_resolution == task_resolution:
@@ -102,7 +101,7 @@ class ReferenceTaskDialogMixin:
         if not available_tasks:
             # 如果没有可用任务，显示提示
             if current_task_resolution:
-                tip_text = f"没有分辨率为 {current_task_resolution} 的可引用子任务\n\n只能引用分辨率相同且以'子任务-'开头的任务"
+                tip_text = f"没有分辨率为 {current_task_resolution} 的可引用子任务\n\n只能引用分辨率相同且已标记为子任务的任务"
             else:
                 tip_text = "当前任务未设置分辨率\n\n请先设置任务分辨率后再引用子任务"
             

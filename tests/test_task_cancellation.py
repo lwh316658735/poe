@@ -190,6 +190,67 @@ class TaskCancellationTests(unittest.TestCase):
         self.assertFalse(task.is_running)
         self.assertTrue(any("步骤执行失败" in message for message in self.messages))
 
+    def test_explicit_subtask_cannot_start_directly(self):
+        task = ReforgeTask(
+            id="1",
+            name="辅助动作",
+            loop_count=1,
+            interval=0,
+            is_subtask=True,
+            execution_steps=[],
+        )
+        self.manager.reforge_tasks[task.id] = task
+
+        self.assertFalse(self.manager.start_reforge_task(task.id))
+        self.assertIn("不能直接启动", task.last_start_error)
+
+    def test_name_prefix_does_not_block_regular_task(self):
+        task = ReforgeTask(
+            id="1",
+            name="子任务-只是名称",
+            loop_count=1,
+            interval=0,
+            execution_steps=[],
+        )
+        self.manager.reforge_tasks[task.id] = task
+
+        self.assertTrue(self.manager.start_reforge_task(task.id))
+        thread = self.manager._reforge_thread
+        if thread is not None:
+            thread.join(timeout=1)
+
+        self.assertIsNone(task.last_start_error)
+
+    def test_reference_step_rejects_regular_task_target(self):
+        regular_target = ReforgeTask(
+            id="2",
+            name="普通目标",
+            loop_count=1,
+            interval=0,
+            execution_steps=[ExecutionStep(1, "keyboard", {"key": "a"}, "按键")],
+        )
+        parent = ReforgeTask(
+            id="1",
+            name="父任务",
+            loop_count=1,
+            interval=0,
+            execution_steps=[ExecutionStep(
+                1,
+                "reference_task",
+                {"task_id": regular_target.id},
+                "引用",
+            )],
+        )
+        self.manager.reforge_tasks = {parent.id: parent, regular_target.id: regular_target}
+
+        self.assertTrue(self.manager.start_reforge_task(parent.id))
+        thread = self.manager._reforge_thread
+        if thread is not None:
+            thread.join(timeout=1)
+
+        self.assertFalse(self.input.press_event.is_set())
+        self.assertTrue(any("引用目标不是子任务" in message for message in self.messages))
+
     def test_reference_task_does_not_mutate_saved_child_state(self):
         parent_inventory = InventoryConfig(first_slot_x=1, first_slot_y=2)
         child_inventory = InventoryConfig(first_slot_x=10, first_slot_y=20)
@@ -198,6 +259,7 @@ class TaskCancellationTests(unittest.TestCase):
             name="子任务-测试",
             loop_count=1,
             interval=0,
+            is_subtask=True,
             resolution="1920x1080",
             inventory_config=child_inventory,
             execution_steps=[ExecutionStep(1, "keyboard", {"action": "press", "key": "a"}, "按键")],
@@ -240,6 +302,7 @@ class TaskCancellationTests(unittest.TestCase):
             name="子任务-循环",
             loop_count=1,
             interval=0,
+            is_subtask=True,
             resolution="1920x1080",
             execution_steps=[ExecutionStep(1, "reference_task", {"task_id": "1"}, "引用1")],
         )

@@ -50,6 +50,9 @@ class ExecutionRuntime(ManagerBoundService):
             self.log_error(f"   ✗ 检测到任务循环引用: {chain}")
             return True
         referenced = self.reforge_tasks[task_id]
+        if not referenced.is_subtask:
+            self.log_error(f"   ✗ 引用目标不是子任务: {referenced.name}")
+            return True
         if not self._reference_resolution_matches(referenced):
             return True
         runtime_task = self._create_reference_runtime(referenced)

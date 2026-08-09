@@ -3,6 +3,9 @@
 
 from poe_tool.application.manager_service import ManagerBoundService
 from poe_tool.domain.models import (
+    ExecutionStep,
+    InventoryConfig,
+    StepType,
     create_reforge_task,
     execution_step_from_dict,
 )
@@ -10,7 +13,15 @@ from poe_tool.application.ports import ConfigError
 
 
 class ReforgeTaskCatalog(ManagerBoundService):
-    def add_reforge_task(self, name: str, loop_count: int, interval: float, execution_steps: list[dict], description: str = "") -> str:
+    def add_reforge_task(
+        self,
+        name: str,
+        loop_count: int,
+        interval: float,
+        execution_steps: list[dict],
+        description: str = "",
+        is_subtask: bool = False,
+    ) -> str:
         """添加洗练任务"""
         if not name.strip():
             raise ValueError("任务名称不能为空")
@@ -34,15 +45,6 @@ class ReforgeTaskCatalog(ManagerBoundService):
             if isinstance(step_data, dict)
         ]
         
-        # 创建默认背包配置
-        default_inventory = InventoryConfig(
-            cell_size=self.default_inventory_config['cell_size'],
-            width=self.default_inventory_config['width'],
-            height=self.default_inventory_config['height'],
-            first_slot_x=self.default_inventory_config['first_slot_x'],
-            first_slot_y=self.default_inventory_config['first_slot_y']
-        )
-        
         # 创建任务对象
         task = create_reforge_task(
             task_id=task_id,
@@ -52,12 +54,90 @@ class ReforgeTaskCatalog(ManagerBoundService):
             interval=interval,
             execution_steps=steps,
             resolution=current_resolution,
-            inventory_config=default_inventory
+            inventory_config=self._copy_default_inventory(),
+            is_subtask=is_subtask,
         )
         
         self.reforge_tasks[task_id] = task
         self.save_reforge_tasks()
         return task_id
+
+    def _copy_default_inventory(self) -> InventoryConfig:
+        default = self.default_inventory_config
+        return InventoryConfig(
+            cell_size=default.cell_size,
+            width=default.width,
+            height=default.height,
+            first_slot_x=default.first_slot_x,
+            first_slot_y=default.first_slot_y,
+            extra_fields=dict(default.extra_fields),
+        )
+
+    def set_reforge_task_subtask(self, task_id: str, is_subtask: bool) -> bool:
+        """修改任务类型，并保护仍被引用的子任务。"""
+        task_id = str(task_id)
+        task = self.reforge_tasks.get(task_id)
+        if task is None:
+            raise ValueError("任务不存在")
+        target_value = bool(is_subtask)
+        if task.is_subtask and not target_value:
+            referring_names = self._find_referring_task_names(task_id)
+            if referring_names:
+                names = "、".join(referring_names)
+                raise ValueError(f"该子任务仍被以下任务引用：{names}")
+        task.is_subtask = target_value
+        return task.is_subtask
+
+    def can_edit_reforge_task(self, task_id: str) -> tuple[bool, str | None]:
+        """运行期间禁止编辑主任务及其启用的递归引用链。"""
+        task_id = str(task_id)
+        if task_id not in self.reforge_tasks:
+            return False, "任务不存在"
+        running_id = self.current_running_task
+        if running_id is None:
+            return True, None
+        running_id = str(running_id)
+        if task_id not in self._collect_active_reference_chain(running_id):
+            return True, None
+        running_name = self.reforge_tasks.get(running_id)
+        display_name = running_name.name if running_name else running_id
+        if task_id == running_id:
+            return False, f"任务“{display_name}”正在运行，请先停止任务后再编辑"
+        return False, f"该任务位于运行任务“{display_name}”的引用链中，请先停止任务后再编辑"
+
+    def _find_referring_task_names(self, target_id: str) -> list[str]:
+        referring_names = []
+        for task in self.reforge_tasks.values():
+            if any(self._step_references_task(step, target_id) for step in task.execution_steps):
+                referring_names.append(task.name)
+        return referring_names
+
+    def _collect_active_reference_chain(self, root_id: str) -> set[str]:
+        reachable = set()
+        pending = [root_id]
+        while pending:
+            task_id = pending.pop()
+            if task_id in reachable:
+                continue
+            reachable.add(task_id)
+            task = self.reforge_tasks.get(task_id)
+            if task is None:
+                continue
+            pending.extend(
+                str(step.params.get("task_id"))
+                for step in task.execution_steps
+                if step.enabled
+                and step.type == StepType.REFERENCE_TASK.value
+                and str(step.params.get("task_id", "")) in self.reforge_tasks
+            )
+        return reachable
+
+    @staticmethod
+    def _step_references_task(step: ExecutionStep, target_id: str) -> bool:
+        return (
+            step.type == StepType.REFERENCE_TASK.value
+            and str(step.params.get("task_id", "")) == target_id
+        )
     
     def delete_reforge_task(self, task_id):
         """删除洗练任务"""

@@ -150,8 +150,8 @@ class TaskPanelInteractionsMixin:
             for task_id, task in self.task_manager.reforge_tasks.items():
                 task_name = str(task.name)
                 
-                # 跳过子任务（以"子任务-"开头的任务不在面板中显示）
-                if task_name.startswith("子任务-"):
+                # 子任务只能被引用，不在快捷任务面板中显示
+                if task.is_subtask:
                     continue
                 
                 # 检查任务是否正在运行

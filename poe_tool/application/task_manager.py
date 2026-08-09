@@ -167,10 +167,29 @@ class TaskManager:
 
     def load_tasks(self):
         return self.timing_service.load_tasks()
-    def add_reforge_task(self, name, loop_count, interval, execution_steps, description=""):
+    def add_reforge_task(
+        self,
+        name: str,
+        loop_count: int,
+        interval: float,
+        execution_steps: list[dict],
+        description: str = "",
+        is_subtask: bool = False,
+    ) -> str:
         return self.reforge_catalog.add_reforge_task(
-            name, loop_count, interval, execution_steps, description
+            name,
+            loop_count,
+            interval,
+            execution_steps,
+            description,
+            is_subtask,
         )
+
+    def set_reforge_task_subtask(self, task_id: str, is_subtask: bool) -> bool:
+        return self.reforge_catalog.set_reforge_task_subtask(task_id, is_subtask)
+
+    def can_edit_reforge_task(self, task_id: str) -> tuple[bool, str | None]:
+        return self.reforge_catalog.can_edit_reforge_task(task_id)
 
     def delete_reforge_task(self, task_id):
         return self.reforge_catalog.delete_reforge_task(task_id)

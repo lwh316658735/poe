@@ -5,12 +5,14 @@
 支持多个Python文件和资源文件
 """
 
-import os
-import sys
-import subprocess
-import shutil
+import argparse
 import json
-import concurrent.futures
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime
 from pathlib import Path
 from typing import List, Dict, Optional
 
@@ -24,8 +26,8 @@ class BuildConfig:
         """加载配置文件"""
         default_config = {
             "app_name": "流放之路工具",
-            "target_dir": "D:/流放之路工具",
-            "exclude_dirs": [".git", ".claude", "build", "dist", "__pycache__", ".vscode", ".idea"],
+            "target_dir": "release",
+            "data_dirs": [],
             "exclude_modules": [
                 "matplotlib", "numpy", "scipy", "pandas", "PIL.ImageQt", "PIL.ImageTk",
                 "tkinter.test", "unittest", "test", "distutils", "setuptools",
@@ -35,7 +37,7 @@ class BuildConfig:
                 "multiprocessing.heap", "multiprocessing.queues", "multiprocessing.sharedctypes"
             ],
             "hidden_imports": [
-                "keyboard", "pyautogui", "psutil", "ctypes", "win32api", "win32gui", "win32process"
+                "keyboard", "pyautogui", "pyperclip", "psutil"
             ],
             "icon_file": "game.ico",
             "main_file": "main.py"
@@ -60,23 +62,20 @@ class BuildConfig:
             print(f"配置文件保存失败: {e}")
 
 def get_python_files(exclude_files: List[str] = None) -> List[str]:
-    """获取所有Python文件（优化版）"""
+    """获取入口和正式包中的 Python 文件，用于构建报告。"""
     if exclude_files is None:
         exclude_files = ['build_multi_file.py']
     
-    return [
-        f.name for f in Path('.').glob('*.py') 
-        if f.name not in exclude_files
-    ]
+    files = [Path("main.py")]
+    files.extend(Path("poe_tool").rglob("*.py"))
+    return [str(path) for path in files if path.name not in exclude_files]
 
-def get_data_directories(exclude_dirs: List[str] = None) -> List[str]:
-    """获取数据目录（优化版）"""
-    if exclude_dirs is None:
-        exclude_dirs = ['.git', '.claude', 'build', 'dist', '__pycache__']
-    
+def get_data_directories(configured_dirs: List[str] | None = None) -> List[str]:
+    """仅返回配置中明确声明且存在的静态资源目录。"""
     return [
-        item.name for item in Path('.').iterdir()
-        if item.is_dir() and item.name not in exclude_dirs
+        directory
+        for directory in configured_dirs or []
+        if Path(directory).is_dir()
     ]
 
 def copy_exe_to_target(exe_path: str, target_dir: str = "release") -> Optional[str]:
@@ -89,6 +88,9 @@ def copy_exe_to_target(exe_path: str, target_dir: str = "release") -> Optional[s
         
         exe_file = Path(exe_path)
         target_file = target_path / exe_file.name
+        if target_file.exists():
+            timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            target_file = target_path / f"{exe_file.stem}-{timestamp}{exe_file.suffix}"
         
         shutil.copy2(exe_file, target_file)
         print(f"已复制到: {target_file}")
@@ -102,21 +104,14 @@ def copy_exe_to_target(exe_path: str, target_dir: str = "release") -> Optional[s
         print(f"复制文件失败: {e}")
         return None
 
-def clean_build_dirs(dirs_to_clean: List[str] = None) -> None:
-    """清理构建目录（优化版）"""
-    if dirs_to_clean is None:
-        dirs_to_clean = ["build", "dist", "__pycache__"]
-    
-    def clean_dir(dir_name: str):
-        dir_path = Path(dir_name)
-        if dir_path.exists():
-            shutil.rmtree(dir_path)
-            print(f"已删除目录: {dir_name}")
-    
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as executor:
-        executor.map(clean_dir, dirs_to_clean)
-
-def build_pyinstaller_command(config: BuildConfig, python_files: List[str], data_dirs: List[str]) -> List[str]:
+def build_pyinstaller_command(
+    config: BuildConfig,
+    python_files: List[str],
+    data_dirs: List[str],
+    work_dir: Path | None = None,
+    dist_dir: Path | None = None,
+    spec_dir: Path | None = None,
+) -> List[str]:
     """构建PyInstaller命令（优化版）"""
     cmd = [
         sys.executable, "-m", "PyInstaller",
@@ -125,14 +120,19 @@ def build_pyinstaller_command(config: BuildConfig, python_files: List[str], data
         f"--name={config.config['app_name']}",
         "--clean",
         "--noconfirm",
-        "--strip",
         "--optimize=2",
     ]
+    if work_dir is not None:
+        cmd.append(f"--workpath={work_dir}")
+    if dist_dir is not None:
+        cmd.append(f"--distpath={dist_dir}")
+    if spec_dir is not None:
+        cmd.append(f"--specpath={spec_dir}")
     
     # 添加图标
     icon_file = config.config.get('icon_file')
     if icon_file and Path(icon_file).exists():
-        cmd.append(f"--icon={icon_file}")
+        cmd.append(f"--icon={Path(icon_file).resolve()}")
         print(f"使用图标: {icon_file}")
     
     # 排除模块
@@ -154,86 +154,85 @@ def build_pyinstaller_command(config: BuildConfig, python_files: List[str], data
     
     return cmd
 
-def main():
-    """优化后的主函数"""
-    print("=== 流放之路工具多文件打包程序（优化版）===")
-    
-    try:
-        # 检查Python版本
-        if sys.version_info < (3, 7):
-            raise RuntimeError("需要Python 3.7或更高版本")
-        
-        # 加载配置
-        config = BuildConfig()
-        print(f"配置已加载: {config.config_file}")
-        
-        # 清理之前的构建目录
-        print("清理之前的构建文件...")
-        clean_build_dirs()
-        
-        # 获取文件列表
-        python_files = get_python_files()
-        data_dirs = get_data_directories(config.config.get('exclude_dirs'))
-        
-        print(f"发现Python文件: {', '.join(python_files)}")
-        print(f"发现数据目录: {', '.join(data_dirs)}")
-        
-        # 构建PyInstaller命令
-        cmd = build_pyinstaller_command(config, python_files, data_dirs)
-        
+def _report_build_contents(config, python_files, data_dirs):
+    print("\n包含的文件:")
+    main_file = config.config.get('main_file', 'main.py')
+    print(f"主程序: {main_file}")
+    for py_file in python_files:
+        if py_file != main_file:
+            print(f"模块: {py_file}")
+    for data_dir in data_dirs:
+        print(f"数据: {data_dir}/")
+
+
+def _report_optimizations():
+    print("\n优化效果:")
+    messages = (
+        "使用配置文件管理参数",
+        "优化文件扫描性能",
+        "使用隔离临时目录，不清理或覆盖既有构建产物",
+        "支持多Python文件",
+        "仅包含显式声明的静态资源目录",
+        "移除了不必要的模块",
+        "优化了Python字节码",
+        "去除了调试信息",
+    )
+    for message in messages:
+        print(f"[OK] {message}")
+
+
+def _publish_executable(exe_path, config, target_dir_override):
+    print("\n=== 复制文件到发布目录 ===")
+    target_dir = target_dir_override or config.config.get('target_dir', 'release')
+    target_path = copy_exe_to_target(str(exe_path), target_dir)
+    if target_path:
+        print("[OK] 文件已成功复制到发布目录")
+        print(f"发布路径: {Path(target_path).absolute()}")
+    else:
+        print("[WARN] 文件复制失败，临时构建产物不会保留")
+
+
+def _run_isolated_build(config, python_files, data_dirs, target_dir_override):
+    with tempfile.TemporaryDirectory(prefix=".poe-build-", dir=Path.cwd()) as temp:
+        build_root = Path(temp)
+        work_dir = build_root / "work"
+        dist_dir = build_root / "dist"
+        spec_dir = build_root / "spec"
+        spec_dir.mkdir()
+        cmd = build_pyinstaller_command(
+            config, python_files, data_dirs, work_dir, dist_dir, spec_dir
+        )
         print("开始多文件打包程序...")
-        print(f"执行命令: {' '.join(cmd)}")
-        
-        # 执行打包
+        print(f"执行命令: {' '.join(str(part) for part in cmd)}")
         subprocess.check_call(cmd)
         print("\n=== 多文件打包成功！ ===")
-        
-        # 处理生成的文件
         app_name = config.config.get('app_name', '流放之路工具')
-        exe_path = f"dist/{app_name}.exe"
-        
-        if Path(exe_path).exists():
-            file_size = Path(exe_path).stat().st_size / (1024 * 1024)
-            print(f"可执行文件: {exe_path}")
-            print(f"文件大小: {file_size:.1f} MB")
-            
-            print(f"\n包含的文件:")
-            print(f"主程序: {config.config.get('main_file', 'main.py')}")
-            for py_file in python_files:
-                if py_file != config.config.get('main_file', 'main.py'):
-                    print(f"模块: {py_file}")
-            for data_dir in data_dirs:
-                print(f"数据: {data_dir}/")
-            
-            print("\n优化效果:")
-            print("✅ 使用配置文件管理参数")
-            print("✅ 优化文件扫描性能")
-            print("✅ 并行清理构建目录")
-            print("✅ 支持多Python文件")
-            print("✅ 自动包含数据目录")
-            print("✅ 移除了不必要的模块")
-            print("✅ 优化了Python字节码")
-            print("✅ 去除了调试信息")
-            
-            # 复制exe文件到指定目录
-            print("\n=== 复制文件到发布目录 ===")
-            target_dir = config.config.get('target_dir', 'release')
-            target_path = copy_exe_to_target(exe_path, target_dir)
-            
-            if target_path:
-                print(f"✅ 文件已成功复制到发布目录")
-                print(f"发布路径: {Path(target_path).absolute()}")
-            else:
-                print("⚠️  文件复制失败，但主程序仍在 dist 目录中")
-            
-            # 保存配置文件（如果不存在）
-            if not Path(config.config_file).exists():
-                config.save_config()
-                print(f"已生成配置文件: {config.config_file}")
-                
-        else:
-            print("警告: 可执行文件未找到")
-            
+        exe_path = dist_dir / f"{app_name}.exe"
+        if not exe_path.exists():
+            raise FileNotFoundError(f"可执行文件未找到: {exe_path}")
+        print(f"可执行文件: {exe_path}")
+        print(f"文件大小: {exe_path.stat().st_size / (1024 * 1024):.1f} MB")
+        _report_build_contents(config, python_files, data_dirs)
+        _report_optimizations()
+        _publish_executable(exe_path, config, target_dir_override)
+
+
+def main(target_dir_override: str | None = None):
+    """验证构建环境并在隔离目录完成发布。"""
+    print("=== 流放之路工具多文件打包程序（优化版）===")
+    try:
+        if sys.version_info[:2] != (3, 14):
+            raise RuntimeError("构建环境必须使用 Python 3.14.x")
+        config = BuildConfig()
+        print(f"配置已加载: {config.config_file}")
+        python_files = get_python_files()
+        data_dirs = get_data_directories(config.config.get('data_dirs'))
+        print(f"发现Python文件: {', '.join(python_files)}")
+        print(f"发现数据目录: {', '.join(data_dirs)}")
+        _run_isolated_build(config, python_files, data_dirs, target_dir_override)
+        if not Path(config.config_file).exists():
+            config.save_config()
+            print(f"已生成配置文件: {config.config_file}")
     except subprocess.CalledProcessError as e:
         print(f"\n=== 打包失败: {e} ===")
         print("请检查错误信息并重试")
@@ -243,4 +242,7 @@ def main():
         sys.exit(1)
 
 if __name__ == "__main__":
-    main() 
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--target-dir", help="覆盖发布输出目录")
+    args = parser.parse_args()
+    main(args.target_dir)

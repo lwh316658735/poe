@@ -6,16 +6,17 @@
 
 ## 项目概览
 
-这是一个面向 Windows 的 Python/tkinter《流放之路》(Path of Exile) 自动化工具，提供鼠标连点、定时任务、物品洗练、流程编辑、窗口检测和全局快捷键等功能。应用入口是 `main.py`，主类是 `MouseKeyboardSimulator`。
+这是一个面向 Windows + Python 3.14.x 的 Python/tkinter《流放之路》(Path of Exile) 自动化工具，提供鼠标连点、定时任务、物品洗练、窗口检测和全局快捷键等功能。根目录 `main.py` 是兼容启动入口，应用组装位于 `poe_tool.app`。
 
 主要模块职责：
 
-- `main.py`：程序入口和各模块协调。
-- `task_manager.py`：任务持久化、执行、停止与状态管理。
-- `data_parser.py`、`data_structures.py`：物品文本解析、词缀匹配和核心数据结构。
-- `process_structures.py`、`process_editor.py`：流程模型、流程图编辑和路径逻辑。
-- `ui_components.py`、`task_editor.py`、`task_panel.py`：主界面、任务编辑器和任务面板。
-- `window_manager.py`、`hotkey_manager.py`：Windows/POE 窗口交互和全局快捷键。
+- `main.py`、`poe_tool/app.py`：兼容入口、依赖组装和应用生命周期。
+- `poe_tool/domain/`：唯一领域模型、步骤列表、物品解析和词缀匹配纯逻辑。
+- `poe_tool/application/`：任务门面、定时/洗练服务、序列执行器、步骤处理器和平台端口。
+- `poe_tool/infrastructure/`：JSON Repository、输入/剪贴板、Windows 窗口和全局快捷键适配器。
+- `poe_tool/ui/`：tkinter 标签页、控制器、任务表单、分组步骤对话框和任务面板。
+- `poe_tool/experimental/flow/`：延迟加载的实验流程编辑器、流程模型和寻路代码；不属于稳定主链。
+- `tests/`：基于 `unittest` 的配置兼容、解析、步骤编辑和执行特征测试。
 - `build_multi_file.py`、`main.spec`、`流放之路工具.spec`：PyInstaller 打包入口。
 
 ## 开发命令
@@ -24,6 +25,7 @@
 
 ```powershell
 python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
 python main.py
 ```
 

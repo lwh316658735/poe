@@ -1,15 +1,7 @@
 {
   "app_name": "流放之路工具",
-  "target_dir": "D:/流放之路工具",
-  "exclude_dirs": [
-    ".git",
-    ".claude",
-    "build",
-    "dist",
-    "__pycache__",
-    ".vscode",
-    ".idea"
-  ],
+  "target_dir": "release",
+  "data_dirs": [],
   "exclude_modules": [
     "matplotlib",
     "numpy",
@@ -41,11 +33,8 @@
   "hidden_imports": [
     "keyboard",
     "pyautogui",
-    "psutil",
-    "ctypes",
-    "win32api",
-    "win32gui",
-    "win32process"
+    "pyperclip",
+    "psutil"
   ],
   "icon_file": "game.ico",
   "main_file": "main.py"

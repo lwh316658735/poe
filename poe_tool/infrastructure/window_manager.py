@@ -5,8 +5,13 @@
 """
 import ctypes
 from ctypes import wintypes
-import psutil
-import tkinter as tk
+
+from poe_tool.infrastructure.lazy_module import LazyModule
+from poe_tool.infrastructure.window_locator import WindowLocator
+from poe_tool.infrastructure.window_monitor import WindowMonitor
+
+
+psutil = LazyModule("psutil")
 
 
 class WindowManager:
@@ -21,57 +26,12 @@ class WindowManager:
         # 窗口状态监控相关
         self._last_window_state = None  # 上次的窗口状态 (hwnd, width, height, x, y)
         self._window_change_callbacks = []  # 窗口变化回调函数列表
-        
+        self.monitor = WindowMonitor(self)
+        self.locator = WindowLocator(self)
+
     def find_poe_window(self):
-        """查找POE窗口"""
-        try:
-            found_hwnd = None
-            
-            # 首先通过进程名查找
-            for proc in psutil.process_iter(['pid', 'name']):
-                try:
-                    if proc.info['name'] == self.target_process_name:
-                        pid = proc.info['pid']
-                        
-                        # 定义枚举窗口的回调函数
-                        def enum_windows_callback(hwnd, lParam):
-                            nonlocal found_hwnd
-                            try:
-                                # 获取窗口对应的进程ID
-                                window_pid = wintypes.DWORD()
-                                ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(window_pid))
-                                
-                                if window_pid.value == pid:
-                                    # 检查窗口是否可见
-                                    if ctypes.windll.user32.IsWindowVisible(hwnd):
-                                        # 获取窗口标题长度
-                                        title_length = ctypes.windll.user32.GetWindowTextLengthW(hwnd)
-                                        if title_length > 0:
-                                            found_hwnd = hwnd
-                                            return False  # 停止枚举
-                            except:
-                                pass
-                            return True
-                        
-                        # 枚举所有窗口找到对应进程的窗口
-                        enum_func = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
-                        ctypes.windll.user32.EnumWindows(enum_func(enum_windows_callback), 0)
-                        
-                        if found_hwnd:
-                            self.poe_hwnd = found_hwnd
-                            return True
-                
-                except (psutil.NoSuchProcess, psutil.AccessDenied):
-                    continue
-            
-            self.poe_hwnd = None
-            return False
-            
-        except Exception as e:
-            print(f"find_poe_window error: {e}")  # 调试用
-            self.poe_hwnd = None
-            return False
-    
+        return self.locator.find_poe_window()
+        
     def get_window_rect(self, hwnd):
         """获取窗口位置和大小"""
         try:
@@ -209,7 +169,7 @@ class WindowManager:
                     ctypes.windll.user32.GetWindowTextW(foreground_hwnd, title_buffer, 256)
                     foreground_title = title_buffer.value
                     return False, f"其他窗口在前台: {foreground_title}"
-                except:
+                except OSError:
                     return False, "其他窗口在前台"
             
         except Exception as e:
@@ -223,9 +183,11 @@ class WindowManager:
             if not window_available:
                 return False, "POE窗口不可用"
             
-            # 获取当前鼠标位置
-            import pyautogui
-            mouse_x, mouse_y = pyautogui.position()
+            # 使用 Win32 查询位置，避免窗口基础设施绕过输入端口。
+            cursor = wintypes.POINT()
+            if not ctypes.windll.user32.GetCursorPos(ctypes.byref(cursor)):
+                return False, "无法获取鼠标位置"
+            mouse_x, mouse_y = cursor.x, cursor.y
             
             # 获取窗口客户区位置
             client_rect = self.get_client_rect(self.poe_hwnd)
@@ -300,77 +262,15 @@ class WindowManager:
         else:
             # 坐标超出客户区范围，返回None表示无效
             return None, None
-    
-    
+
     def register_window_change_callback(self, callback):
-        """注册窗口变化回调函数"""
-        if callback not in self._window_change_callbacks:
-            self._window_change_callbacks.append(callback)
-    
+        return self.monitor.register_window_change_callback(callback)
+
     def unregister_window_change_callback(self, callback):
-        """取消注册窗口变化回调函数"""
-        if callback in self._window_change_callbacks:
-            self._window_change_callbacks.remove(callback)
-    
+        return self.monitor.unregister_window_change_callback(callback)
+
     def get_current_window_state(self):
-        """获取当前POE窗口状态"""
-        if not self.find_poe_window():
-            return None
-        
-        if self.poe_hwnd:
-            client_rect = self.get_client_rect(self.poe_hwnd)
-            if client_rect:
-                x, y, width, height = client_rect
-                return (self.poe_hwnd, width, height, x, y)
-        
-        return None
-    
+        return self.monitor.get_current_window_state()
+
     def check_window_changes(self):
-        """检查窗口状态是否发生变化"""
-        current_state = self.get_current_window_state()
-        
-        # 检查是否有变化
-        changed = False
-        change_info = {}
-        
-        if self._last_window_state != current_state:
-            changed = True
-            
-            # 分析变化类型
-            if self._last_window_state is None and current_state is not None:
-                change_info['type'] = 'window_found'
-                change_info['message'] = 'POE窗口已找到'
-            elif self._last_window_state is not None and current_state is None:
-                change_info['type'] = 'window_lost'
-                change_info['message'] = 'POE窗口已丢失'
-            elif self._last_window_state is not None and current_state is not None:
-                last_hwnd, last_width, last_height, last_x, last_y = self._last_window_state
-                curr_hwnd, curr_width, curr_height, curr_x, curr_y = current_state
-                
-                if last_hwnd != curr_hwnd:
-                    change_info['type'] = 'window_changed'
-                    change_info['message'] = 'POE窗口句柄已改变'
-                elif (last_width, last_height) != (curr_width, curr_height):
-                    change_info['type'] = 'size_changed'
-                    change_info['message'] = f'窗口大小已改变: {last_width}x{last_height} → {curr_width}x{curr_height}'
-                    change_info['old_size'] = (last_width, last_height)
-                    change_info['new_size'] = (curr_width, curr_height)
-                elif (last_x, last_y) != (curr_x, curr_y):
-                    change_info['type'] = 'position_changed'
-                    change_info['message'] = f'窗口位置已改变: ({last_x},{last_y}) → ({curr_x},{curr_y})'
-                    change_info['old_position'] = (last_x, last_y)
-                    change_info['new_position'] = (curr_x, curr_y)
-            
-            # 更新状态
-            self._last_window_state = current_state
-            
-            # 触发回调函数
-            if changed and self._window_change_callbacks:
-                change_info['current_state'] = current_state
-                for callback in self._window_change_callbacks:
-                    try:
-                        callback(change_info)
-                    except Exception as e:
-                        print(f"窗口变化回调函数执行错误: {e}")
-        
-        return changed, change_info
+        return self.monitor.check_window_changes()

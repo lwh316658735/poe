@@ -19,6 +19,7 @@ class StepType(str, Enum):
     PLACE_ITEM = "place_item"
     BACKPACK_POSITION = "backpack_position"
     ITEM_DETECTION = "item_detection"
+    ITEM_DETECTION_END = "item_detection_end"
     MOVE_CELL = "move_cell"
     MOVE_TO_BAG_INDEX = "move_to_bag_index"
     REFERENCE_TASK = "reference_task"
@@ -52,6 +53,8 @@ KEYBOARD_ACTION_MAPPING = {
 KEYBOARD_ACTION_REVERSE_MAPPING = {
     value: key for key, value in KEYBOARD_ACTION_MAPPING.items()
 }
+ITEM_DETECTION_BLOCK_VERSION_KEY = "item_detection_block_version"
+ITEM_DETECTION_BLOCK_VERSION = 1
 
 
 @dataclass(slots=True)
@@ -109,6 +112,14 @@ class ReforgeTask:
     last_start_error: str | None = None
     is_subtask: bool = False
     extra_fields: dict[str, Any] = field(default_factory=dict, repr=False)
+
+
+@dataclass(slots=True)
+class ReforgeTasksLoadResult:
+    counter: int
+    tasks: dict[str, ReforgeTask]
+    migrated_item_detection_count: int = 0
+    migration_backup_path: str | None = None
 
 
 @dataclass(slots=True)
@@ -332,6 +343,39 @@ def create_reforge_task(
         resolution=resolution,
         inventory_config=inventory_config,
     )
+
+
+def normalize_item_detection_blocks(task: ReforgeTask) -> int:
+    """将旧单步物品检测转换为不包含子步骤的条件块。"""
+    normalized: list[ExecutionStep] = []
+    migrated_count = 0
+    for step in task.execution_steps:
+        normalized.append(step)
+        if not _is_legacy_item_detection(step):
+            continue
+        step.params = dict(step.params)
+        step.params[ITEM_DETECTION_BLOCK_VERSION_KEY] = ITEM_DETECTION_BLOCK_VERSION
+        step.description = "物品检测（检测到物品时执行内部步骤）"
+        normalized.append(ExecutionStep(
+            step=0,
+            type=StepType.ITEM_DETECTION_END.value,
+            params={},
+            description="结束物品检测",
+            enabled=step.enabled,
+        ))
+        migrated_count += 1
+    if migrated_count:
+        task.execution_steps = normalized
+        for step_number, step in enumerate(task.execution_steps, start=1):
+            step.step = step_number
+    return migrated_count
+
+
+def _is_legacy_item_detection(step: ExecutionStep) -> bool:
+    if step.type != StepType.ITEM_DETECTION.value:
+        return False
+    version = _safe_int(step.params.get(ITEM_DETECTION_BLOCK_VERSION_KEY), 0)
+    return version < ITEM_DETECTION_BLOCK_VERSION
 
 
 def reforge_task_from_dict(data: dict[str, Any], fallback_id: str) -> ReforgeTask:

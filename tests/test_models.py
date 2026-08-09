@@ -19,6 +19,15 @@ class ExecutionStepModelTests(unittest.TestCase):
             "description": "引用",
         }))
 
+    def test_item_detection_end_is_a_supported_structural_step(self) -> None:
+        self.assertIn("item_detection_end", DEFAULT_STEP_TYPES)
+        self.assertTrue(validate_execution_step({
+            "step": 2,
+            "type": "item_detection_end",
+            "params": {},
+            "description": "结束物品检测",
+        }))
+
     def test_step_codec_preserves_enabled_and_extra_fields(self) -> None:
         step = execution_step_from_dict({
             "step": 3,

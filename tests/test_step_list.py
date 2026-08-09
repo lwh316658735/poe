@@ -30,6 +30,29 @@ class StepListModelTests(unittest.TestCase):
         self.assertEqual(model.find_loop_start(5), 0)
         self.assertEqual(model.loop_levels(), {0: 0, 1: 1, 2: 1, 3: 2, 4: 1, 5: 0})
 
+    def test_mixed_blocks_match_and_share_nested_levels(self) -> None:
+        model = StepListModel([
+            step("loop_start"),
+            step("item_detection"),
+            step("click"),
+            step("item_detection_end"),
+            step("loop_end"),
+        ])
+
+        self.assertEqual(model.find_matching_end(0), 4)
+        self.assertEqual(model.find_matching_end(1), 3)
+        self.assertEqual(model.find_matching_start(3), 1)
+        self.assertEqual(model.block_levels(), {0: 0, 1: 1, 2: 2, 3: 1, 4: 0})
+
+    def test_collapsed_detection_hides_children_and_end(self) -> None:
+        model = StepListModel([
+            step("item_detection"),
+            step("click"),
+            step("item_detection_end"),
+        ], {0: True})
+
+        self.assertEqual(model.visible_steps(), {0: True, 1: False, 2: False})
+
     def test_collapsed_loop_hides_body_and_loop_end(self) -> None:
         model = StepListModel([step("loop_start"), step("delay"), step("loop_end")])
         model.collapsed_states[0] = True
@@ -62,6 +85,59 @@ class StepListModelTests(unittest.TestCase):
         self.assertEqual(indexes, [0, 2])
         self.assertFalse(model.steps[0]["enabled"])
         self.assertFalse(model.steps[2]["enabled"])
+
+    def test_detection_block_toggle_preserves_child_state(self) -> None:
+        model = StepListModel([
+            step("item_detection"),
+            step("click", enabled=False),
+            step("item_detection_end"),
+        ])
+
+        enabled, indexes = model.toggle_enabled(0)
+
+        self.assertFalse(enabled)
+        self.assertEqual(indexes, [0, 2])
+        self.assertFalse(model.steps[1]["enabled"])
+
+    def test_detection_block_delete_removes_children(self) -> None:
+        model = StepListModel([
+            step("before"),
+            step("item_detection"),
+            step("click"),
+            step("item_detection_end"),
+            step("after"),
+        ])
+
+        removed = model.delete(3)
+
+        self.assertEqual(
+            [item["type"] for item in removed],
+            ["item_detection", "click", "item_detection_end"],
+        )
+        self.assertEqual([item["type"] for item in model.steps], ["before", "after"])
+
+    def test_detection_block_copy_and_move_are_atomic(self) -> None:
+        model = StepListModel([
+            step("before"),
+            step("item_detection"),
+            step("click"),
+            step("item_detection_end"),
+            step("after"),
+        ], {1: True})
+
+        copied = model.copy_group(1)
+        moved_to = model.move_group(1, 4)
+
+        self.assertEqual(
+            [item["type"] for item in copied],
+            ["item_detection", "click", "item_detection_end"],
+        )
+        self.assertEqual(
+            [item["type"] for item in model.steps],
+            ["before", "after", "item_detection", "click", "item_detection_end"],
+        )
+        self.assertEqual(moved_to, 2)
+        self.assertEqual(model.collapsed_states, {2: True})
 
     def test_copy_and_paste_are_independent_and_renumbered(self) -> None:
         original = step("click", 1)

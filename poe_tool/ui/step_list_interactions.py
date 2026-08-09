@@ -97,30 +97,17 @@ class StepListInteractionsMixin:
         """移动步骤"""
         if from_index == to_index:
             return
-        
-        # 获取要移动的步骤
-        step_to_move = self.execution_steps.pop(from_index)
-        
-        # 插入到新位置
-        self.execution_steps.insert(to_index, step_to_move)
-        
-        # 重新编号所有步骤
-        for i, step in enumerate(self.execution_steps):
-            self.update_step_info(step, step_num=i + 1)
-        
-        # 刷新显示
+        moved_to = self.step_model.move_group(from_index, to_index)
+        self.step_counter = len(self.execution_steps)
         self.refresh_execution_list()
-        
-        # 选中移动后的项目
         try:
-            # 找到移动后的步骤在Treeview中的位置
             for item in self.exec_tree.get_children():
-                if int(self.exec_tree.item(item)['values'][1]) == to_index + 1:
+                if int(self.exec_tree.item(item)['values'][1]) == moved_to + 1:
                     self.exec_tree.selection_set(item)
                     self.exec_tree.focus(item)
                     break
         except (IndexError, KeyError, tk.TclError, TypeError, ValueError) as exc:
             print(f"恢复移动后步骤选择失败: {exc}")
             
-        self.update_status(f"已移动步骤到位置 {to_index + 1}")
+        self.update_status(f"已移动步骤到位置 {moved_to + 1}")
     

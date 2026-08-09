@@ -3,25 +3,50 @@
 
 import tkinter as tk
 
+from poe_tool.domain.models import (
+    ITEM_DETECTION_BLOCK_VERSION,
+    ITEM_DETECTION_BLOCK_VERSION_KEY,
+)
+
 
 class SpecialStepDialogsMixin:
+    def edit_item_detection_step(self, step_index):
+        """显示并确认物品检测块的执行规则。"""
+        step = self.execution_steps[step_index]
+        current_params = self.get_step_info(step)['params']
+        result = self.create_item_detection_dialog(current_params)
+        if not result:
+            return False
+        self.update_step_info(
+            step,
+            params=result['params'],
+            description=result['description'],
+        )
+        self.refresh_execution_list()
+        self.update_status("已更新物品检测块")
+        return True
+
     def create_item_detection_dialog(self, current_params=None):
         """创建物品检测对话框"""
+        dialog_width = 500
+        dialog_height = 550
         is_edit_mode = current_params is not None
+        block_params = dict(current_params or {})
+        block_params[ITEM_DETECTION_BLOCK_VERSION_KEY] = ITEM_DETECTION_BLOCK_VERSION
         title = "编辑物品检测" if is_edit_mode else "物品检测设置"
         
         dialog = tk.Toplevel(self.edit_window)
         dialog.title(f"🔍 {title}")
-        dialog.geometry("500x500")
+        dialog.geometry(f"{dialog_width}x{dialog_height}")
         dialog.transient(self.edit_window)
         dialog.grab_set()
         dialog.resizable(False, False)
         
         # 居中显示
         dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 250
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 250
-        dialog.geometry(f"500x500+{x}+{y}")
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() - dialog_width) // 2
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() - dialog_height) // 2
+        dialog.geometry(f"{dialog_width}x{dialog_height}+{x}+{y}")
         
         # 标题
         title_label = tk.Label(dialog, text="🔍 物品检测设置", 
@@ -57,10 +82,11 @@ class SpecialStepDialogsMixin:
                                    bg="#f0f0f0", padx=20, pady=10)
         logic_frame.pack(fill=tk.X, padx=20, pady=(0, 15))
         
-        logic_text = """✓ 检测到物品：继续执行后续步骤
-⏭ 未检测到物品：跳过当前步骤，进入下一次循环
+        logic_text = """✓ 检测到物品：执行块内的子步骤
+⏭ 未检测到物品：跳过子步骤，继续块后的步骤
+⚠ 检测异常：安全跳过子步骤
 
-💡 物品检测用于自动跳过空位置，提高任务执行效率"""
+💡 没有有效子步骤或父步骤被禁用时，不会发送检测按键"""
         
         logic_label = tk.Label(logic_frame, text=logic_text, 
                               font=("Microsoft YaHei", 10),
@@ -73,15 +99,15 @@ class SpecialStepDialogsMixin:
         def confirm():
             if is_edit_mode:
                 result[0] = {
-                    'params': {},
-                    'description': '物品检测 (无物品时跳过当前步骤)'
+                    'params': dict(block_params),
+                    'description': '物品检测（检测到物品时执行内部步骤）'
                 }
             else:
                 result[0] = {
                     'step': self.step_counter,
                     'type': 'item_detection',
-                    'params': {},
-                    'description': '物品检测 (无物品时跳过当前步骤)'
+                    'params': dict(block_params),
+                    'description': '物品检测（检测到物品时执行内部步骤）'
                 }
             dialog.destroy()
         

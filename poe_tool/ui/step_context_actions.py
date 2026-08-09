@@ -128,13 +128,13 @@ class StepContextActionsMixin:
         for offset, step in enumerate(steps):
             self.update_step_info(step, step_num=position + offset + 1)
 
-        self._shift_loop_collapsed_states_for_insert(position, len(steps))
-        self.execution_steps[position:position] = steps
+        self.step_model.insert(position, steps)
         self.renumber_all_steps()
         self.refresh_execution_list()
 
-        if function_type == "loop":
-            self.update_status(f"已在位置 {position + 1} 插入循环块")
+        if function_type in {"loop", "item_detection"}:
+            block_name = "循环块" if function_type == "loop" else "物品检测块"
+            self.update_status(f"已在位置 {position + 1} 插入{block_name}")
         else:
             description = self.get_step_info(steps[0])['description']
             self.update_status(f"已在位置 {position + 1} 插入: {description}")
@@ -153,7 +153,6 @@ class StepContextActionsMixin:
             "reforge_item": self.create_reforge_dialog,
             "backpack_position": self.create_backpack_position_dialog,
             "reference_task": self.create_reference_task_dialog,
-            "item_detection": self.create_item_detection_dialog,
             "move_cell": self.create_move_cell_dialog,
         }
         if function_type in dialog_factories:
@@ -165,6 +164,18 @@ class StepContextActionsMixin:
             if result is None:
                 return []
             return [result['loop_start'], result['loop_end']]
+
+        if function_type == "item_detection":
+            start = self.create_item_detection_dialog()
+            if start is None:
+                return []
+            end = {
+                'step': self.step_counter + 1,
+                'type': 'item_detection_end',
+                'params': {},
+                'description': '结束物品检测',
+            }
+            return [start, end]
 
         if function_type == "loop_end":
             return [{
@@ -191,8 +202,3 @@ class StepContextActionsMixin:
             )]
 
         return []
-
-    def _shift_loop_collapsed_states_for_insert(self, position: int, count: int) -> None:
-        """插入步骤后保持已有循环折叠状态对应正确的循环开始位置。"""
-        self.step_model.shift_collapsed_for_insert(position, count)
-    

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -31,6 +32,9 @@ class ConfigRepositoryTests(unittest.TestCase):
         self.repository = ConfigRepository(self.config_dir)
 
     def tearDown(self) -> None:
+        if self.config_dir.exists():
+            for backup in self.config_dir.glob("*.bak.json"):
+                os.chmod(backup, stat.S_IWRITE)
         self.temp_dir.cleanup()
 
     def test_reforge_round_trip_preserves_disabled_and_unknown_fields(self) -> None:
@@ -56,19 +60,19 @@ class ConfigRepositoryTests(unittest.TestCase):
         self.repository._reforge_extras = {"future_root": True}
 
         self.repository.save_reforge_tasks(7, {"7": task})
-        counter, loaded = self.repository.load_reforge_tasks()
-        self.repository.save_reforge_tasks(counter, loaded)
+        result = self.repository.load_reforge_tasks()
+        self.repository.save_reforge_tasks(result.counter, result.tasks)
 
         document = self._read(REFORGE_TASKS_FILE)
         saved_task = document["tasks"]["7"]
         saved_step = saved_task["execution_steps"][0]
-        self.assertEqual(counter, 7)
+        self.assertEqual(result.counter, 7)
         self.assertFalse(saved_step["enabled"])
         self.assertEqual(saved_step["type"], "reference_task")
         self.assertEqual(saved_step["future_step"], "保留")
         self.assertEqual(saved_task["future_task"], {"value": 1})
         self.assertTrue(saved_task["is_subtask"])
-        self.assertTrue(loaded["7"].is_subtask)
+        self.assertTrue(result.tasks["7"].is_subtask)
         self.assertTrue(document["future_root"])
 
     def test_legacy_task_defaults_enabled_to_true(self) -> None:
@@ -90,7 +94,7 @@ class ConfigRepositoryTests(unittest.TestCase):
             },
         })
 
-        _, tasks = self.repository.load_reforge_tasks()
+        tasks = self.repository.load_reforge_tasks().tasks
 
         self.assertTrue(tasks["1"].execution_steps[0].enabled)
         self.assertIsNone(tasks["1"].inventory_config)
@@ -110,9 +114,83 @@ class ConfigRepositoryTests(unittest.TestCase):
             },
         })
 
-        _, tasks = self.repository.load_reforge_tasks()
+        tasks = self.repository.load_reforge_tasks().tasks
 
         self.assertFalse(tasks["1"].is_subtask)
+
+    def test_legacy_detection_migrates_to_empty_block_with_backup(self) -> None:
+        self._write(REFORGE_TASKS_FILE, {
+            "task_counter": 1,
+            "tasks": {
+                "1": {
+                    "id": "1",
+                    "name": "旧检测任务",
+                    "loop_count": 1,
+                    "interval": 0,
+                    "execution_steps": [
+                        {
+                            "step": 1,
+                            "type": "item_detection",
+                            "params": {"future_param": 42},
+                            "description": "旧物品检测",
+                            "future_step": "保留",
+                        },
+                        {
+                            "step": 2,
+                            "type": "click",
+                            "params": {},
+                            "description": "后续点击",
+                        },
+                    ],
+                }
+            },
+        })
+        original = (self.config_dir / REFORGE_TASKS_FILE).read_bytes()
+
+        result = self.repository.load_reforge_tasks()
+
+        task = result.tasks["1"]
+        self.assertEqual(result.migrated_item_detection_count, 1)
+        self.assertEqual(
+            [step.type for step in task.execution_steps],
+            ["item_detection", "item_detection_end", "click"],
+        )
+        self.assertEqual([step.step for step in task.execution_steps], [1, 2, 3])
+        self.assertEqual(task.execution_steps[0].params["future_param"], 42)
+        self.assertEqual(task.execution_steps[0].extra_fields["future_step"], "保留")
+        backup = Path(result.migration_backup_path)
+        self.assertEqual(backup.read_bytes(), original)
+        self.assertFalse(backup.stat().st_mode & stat.S_IWRITE)
+
+        self.repository.save_reforge_tasks(result.counter, result.tasks)
+        reloaded = self.repository.load_reforge_tasks()
+        self.assertEqual(reloaded.migrated_item_detection_count, 0)
+        self.assertIsNone(reloaded.migration_backup_path)
+
+    def test_import_migrates_detection_without_modifying_source(self) -> None:
+        source = Path(self.temp_dir.name) / "legacy-task.json"
+        document = {
+            "id": "imported",
+            "name": "导入旧检测",
+            "loop_count": 1,
+            "interval": 0,
+            "execution_steps": [{
+                "step": 1,
+                "type": "item_detection",
+                "params": {},
+                "description": "旧检测",
+            }],
+        }
+        source.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        original = source.read_bytes()
+
+        task = self.repository.import_reforge_task(source)
+
+        self.assertEqual(
+            [step.type for step in task.execution_steps],
+            ["item_detection", "item_detection_end"],
+        )
+        self.assertEqual(source.read_bytes(), original)
 
     def test_damaged_json_is_reported_and_not_overwritten(self) -> None:
         self.config_dir.mkdir(parents=True)

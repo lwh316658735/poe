@@ -8,6 +8,7 @@ from threading import Event
 
 class StepOutcome(Enum):
     CONTINUE = auto()
+    SKIP_BLOCK = auto()
     BREAK_LOOP = auto()
     NEXT_LOOP = auto()
     NEXT_TASK_CYCLE = auto()

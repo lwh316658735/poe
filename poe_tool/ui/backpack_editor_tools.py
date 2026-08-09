@@ -156,6 +156,7 @@ class BackpackEditorToolsMixin:
         delay_steps = 0
         click_steps = 0
         loop_steps = 0
+        detection_blocks = 0
         
         for step in self.execution_steps:
             step_info = self.get_step_info(step)
@@ -167,12 +168,16 @@ class BackpackEditorToolsMixin:
                 click_steps += 1
             elif step_type in ['loop_start', 'loop_end']:
                 loop_steps += 1
+            elif step_type == 'item_detection':
+                detection_blocks += 1
         
         # 更新统计标签
         self.stats_steps_label.config(text=f"总步骤: {total_steps}")
         self.stats_delays_label.config(text=f"延迟步骤: {delay_steps}")
         self.stats_clicks_label.config(text=f"点击步骤: {click_steps}")
         self.stats_loops_label.config(text=f"循环步骤: {loop_steps}")
+        if hasattr(self, 'stats_detection_label'):
+            self.stats_detection_label.config(text=f"物品检测块: {detection_blocks}")
     
     
     def calculate_bag_position_coordinates(self, position, row, col):

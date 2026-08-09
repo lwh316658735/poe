@@ -322,6 +322,13 @@ class TaskEditLayoutMixin:
         
         self.stats_loops_label = ttk.Label(stats_frame, text="循环步骤: 0", font=("Microsoft YaHei", 9))
         self.stats_loops_label.grid(row=1, column=1, sticky=tk.W)
+
+        self.stats_detection_label = ttk.Label(
+            stats_frame,
+            text="物品检测块: 0",
+            font=("Microsoft YaHei", 9),
+        )
+        self.stats_detection_label.grid(row=2, column=0, sticky=tk.W, padx=(0, 10))
         
         # 中部：执行列表
         exec_frame = ttk.LabelFrame(right_frame, text="📋 执行列表", padding="10")

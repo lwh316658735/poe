@@ -5,6 +5,12 @@ from tkinter import messagebox
 
 
 class StepEditActionsMixin:
+    def find_matching_block_end_index(self, block_start_index):
+        return self.step_model.find_matching_end(block_start_index)
+
+    def find_matching_block_start_index(self, block_end_index):
+        return self.step_model.find_matching_start(block_end_index)
+
     def find_matching_loop_start_index(self, loop_end_index):
         """查找与loop_end匹配的loop_start索引"""
         return self.step_model.find_loop_start(loop_end_index)
@@ -65,6 +71,14 @@ class StepEditActionsMixin:
             messagebox.showinfo("提示", "移动到背包索引位置功能无需配置参数")
         elif step_type == 'reference_task':
             self.edit_reference_task_step(step_index)
+        elif step_type == 'item_detection':
+            self.edit_item_detection_step(step_index)
+        elif step_type == 'item_detection_end':
+            start_index = self.find_matching_block_start_index(step_index)
+            if start_index >= 0:
+                self.edit_item_detection_step(start_index)
+            else:
+                messagebox.showwarning("结构错误", "未找到物品检测块的开始边界")
         else:
             messagebox.showinfo("提示", f"步骤类型 '{step_type}' 暂不支持编辑")
     
@@ -287,4 +301,3 @@ class StepEditActionsMixin:
             return True
         
         return False
-    

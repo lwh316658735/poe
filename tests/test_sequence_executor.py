@@ -2,6 +2,15 @@ import unittest
 
 from poe_tool.application.execution_control import StepOutcome
 from poe_tool.application.sequence_executor import StepSequenceExecutor
+from poe_tool.domain.models import (
+    ITEM_DETECTION_BLOCK_VERSION,
+    ITEM_DETECTION_BLOCK_VERSION_KEY,
+)
+
+
+DETECTION_PARAMS = {
+    ITEM_DETECTION_BLOCK_VERSION_KEY: ITEM_DETECTION_BLOCK_VERSION,
+}
 
 
 class Task:
@@ -137,6 +146,145 @@ class SequenceExecutorTests(unittest.TestCase):
         )
 
         self.assertEqual(visited, ["delay"])
+
+    def test_detected_item_executes_children_and_following_steps(self):
+        visited = []
+        steps = [
+            step(1, "item_detection", DETECTION_PARAMS),
+            step(2, "click"),
+            step(3, "item_detection_end"),
+            step(4, "after"),
+        ]
+
+        self.executor.execute(
+            steps,
+            Task(),
+            lambda kind, _params, _in_loop: visited.append(kind) or StepOutcome.CONTINUE,
+        )
+
+        self.assertEqual(visited, ["item_detection", "click", "after"])
+
+    def test_missing_item_skips_only_detection_children(self):
+        visited = []
+        steps = [
+            step(1, "item_detection", DETECTION_PARAMS),
+            step(2, "click"),
+            step(3, "item_detection_end"),
+            step(4, "after"),
+        ]
+
+        def handle(kind, _params, _in_loop):
+            visited.append(kind)
+            if kind == "item_detection":
+                return StepOutcome.SKIP_BLOCK
+            return StepOutcome.CONTINUE
+
+        self.executor.execute(steps, Task(), handle)
+
+        self.assertEqual(visited, ["item_detection", "after"])
+
+    def test_missing_item_inside_loop_continues_same_iteration(self):
+        visited = []
+        steps = [
+            step(1, "loop_start", {"loop_count": 2}),
+            step(2, "item_detection", DETECTION_PARAMS),
+            step(3, "click"),
+            step(4, "item_detection_end"),
+            step(5, "after_block"),
+            step(6, "loop_end"),
+        ]
+
+        def handle(kind, _params, _in_loop):
+            visited.append(kind)
+            if kind == "item_detection":
+                return StepOutcome.SKIP_BLOCK
+            return StepOutcome.CONTINUE
+
+        self.executor.execute(steps, Task(), handle)
+
+        self.assertEqual(
+            visited,
+            ["item_detection", "after_block"] * 2,
+        )
+
+    def test_empty_or_disabled_detection_block_does_not_call_handler(self):
+        visited = []
+        steps = [
+            step(1, "item_detection", DETECTION_PARAMS),
+            step(2, "click", enabled=False),
+            step(3, "item_detection_end"),
+            step(4, "item_detection", DETECTION_PARAMS, enabled=False),
+            step(5, "click"),
+            step(6, "item_detection_end", enabled=False),
+            step(7, "after"),
+        ]
+
+        self.executor.execute(
+            steps,
+            Task(),
+            lambda kind, _params, _in_loop: visited.append(kind) or StepOutcome.CONTINUE,
+        )
+
+        self.assertEqual(visited, ["after"])
+
+    def test_empty_detection_does_not_keep_infinite_loop_active(self):
+        visited = []
+        steps = [
+            step(1, "loop_start", {"loop_count": 0}),
+            step(2, "item_detection", DETECTION_PARAMS),
+            step(3, "item_detection_end"),
+            step(4, "loop_end"),
+            step(5, "after"),
+        ]
+
+        self.executor.execute(
+            steps,
+            Task(),
+            lambda kind, _params, _in_loop: visited.append(kind) or StepOutcome.CONTINUE,
+        )
+
+        self.assertEqual(visited, ["after"])
+
+    def test_detection_with_delay_keeps_loop_active(self):
+        visited = []
+        steps = [
+            step(1, "loop_start", {"loop_count": 2}),
+            step(2, "item_detection", DETECTION_PARAMS),
+            step(3, "delay", {"delay_ms": 1}),
+            step(4, "item_detection_end"),
+            step(5, "loop_end"),
+        ]
+
+        self.executor.execute(
+            steps,
+            Task(),
+            lambda kind, _params, _in_loop: visited.append(kind) or StepOutcome.CONTINUE,
+        )
+
+        self.assertEqual(visited, ["item_detection", "delay"] * 2)
+
+    def test_malformed_detection_block_stops_task(self):
+        task = Task()
+
+        outcome = self.executor.execute(
+            [step(1, "item_detection", DETECTION_PARAMS), step(2, "click")],
+            task,
+            lambda *_args: StepOutcome.CONTINUE,
+        )
+
+        self.assertIs(outcome, StepOutcome.STOP_TASK)
+        self.assertFalse(task.is_running)
+
+    def test_legacy_detection_is_treated_as_empty_block(self):
+        visited = []
+
+        self.executor.execute(
+            [step(1, "item_detection"), step(2, "after")],
+            Task(),
+            lambda kind, _params, _in_loop: visited.append(kind) or StepOutcome.CONTINUE,
+        )
+
+        self.assertEqual(visited, ["after"])
 
     def test_break_loop_skips_remaining_body(self):
         visited = []

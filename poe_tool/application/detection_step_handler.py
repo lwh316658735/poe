@@ -17,20 +17,19 @@ class DetectionStepHandler:
         self,
         step_type: str,
         params: dict[str, Any],
-        in_loop: bool,
     ) -> StepOutcome:
         del step_type, params
         self.manager.log_info("   → 开始物品检测...")
         try:
             clipboard_data = self._copy_item_data()
         except Exception as exc:
-            self.manager.log_warning(f"   ⚠ 物品检测异常: {exc}，跳过当前循环")
-            return self._skip_outcome(in_loop)
+            self.manager.log_warning(f"   ⚠ 物品检测异常: {exc}，跳过内部步骤")
+            return StepOutcome.SKIP_BLOCK
         if clipboard_data and clipboard_data.strip():
-            self.manager.log_info("   ✓ 检测到物品，继续执行后续步骤")
+            self.manager.log_info("   ✓ 检测到物品，开始执行内部步骤")
             return StepOutcome.CONTINUE
-        self.manager.log_info("   ⏭ 未检测到物品，跳过当前循环")
-        return self._skip_outcome(in_loop)
+        self.manager.log_info("   ⏭ 未检测到物品，跳过内部步骤")
+        return StepOutcome.SKIP_BLOCK
 
     def _copy_item_data(self) -> str:
         self.manager.clipboard_backend.copy("")
@@ -43,9 +42,3 @@ class DetectionStepHandler:
             self.manager.input_backend.key_up("ctrl")
         self.manager.wait_interruptibly(0.05)
         return self.manager.clipboard_backend.paste()
-
-    @staticmethod
-    def _skip_outcome(in_loop: bool) -> StepOutcome:
-        if in_loop:
-            return StepOutcome.NEXT_LOOP
-        return StepOutcome.NEXT_TASK_CYCLE

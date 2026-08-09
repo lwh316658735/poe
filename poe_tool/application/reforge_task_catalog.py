@@ -180,7 +180,9 @@ class ReforgeTaskCatalog(ManagerBoundService):
     def load_reforge_tasks(self):
         """加载洗练任务，并为旧任务补充内存默认值。"""
         try:
-            counter, tasks = self.config_repository.load_reforge_tasks()
+            result = self.config_repository.load_reforge_tasks()
+            counter = result.counter
+            tasks = result.tasks
             for task in tasks.values():
                 if task.inventory_config is None:
                     task.inventory_config = InventoryConfig(
@@ -190,6 +192,14 @@ class ReforgeTaskCatalog(ManagerBoundService):
                     )
             self.reforge_task_counter = counter
             self.reforge_tasks = tasks
+            if result.migrated_item_detection_count:
+                self.log_info(
+                    "已将 "
+                    f"{result.migrated_item_detection_count} 个旧物品检测步骤"
+                    "转换为空条件块"
+                )
+                if result.migration_backup_path:
+                    self.log_info(f"原任务配置已备份到: {result.migration_backup_path}")
             return len(self.reforge_tasks)
         except ConfigError as e:
             self.log_error(f"加载洗练任务失败: {str(e)}")

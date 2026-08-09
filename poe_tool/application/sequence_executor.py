@@ -6,10 +6,14 @@ from dataclasses import dataclass
 from typing import Any, Callable, Protocol
 
 from poe_tool.application.execution_control import StepOutcome
+from poe_tool.domain.models import (
+    ITEM_DETECTION_BLOCK_VERSION,
+    ITEM_DETECTION_BLOCK_VERSION_KEY,
+)
 from poe_tool.domain.step_list import StepLike, StepListModel
 
 
-IGNORED_LOOP_BODY_STEP_TYPES = {"delay", "loop_start", "loop_end"}
+BLOCK_END_STEP_TYPES = {"loop_end", "item_detection_end"}
 
 
 class RunningTask(Protocol):
@@ -53,46 +57,69 @@ class StepSequenceExecutor:
         task: RunningTask,
         handler: Callable[[str, dict[str, Any], bool], StepOutcome],
     ) -> StepOutcome:
+        step_model = StepListModel(steps)
         loop_stack: list[LoopFrame] = []
         step_index = 0
         total_steps = len(steps)
         while step_index < total_steps and task.is_running:
             info = StepListModel.info(steps[step_index])
-            if not info["enabled"]:
-                self._log_disabled(info, total_steps)
-                step_index += 1
-                continue
-            self.log_info(f"【步骤{info['step']}/{total_steps}】{info['description']}")
-            step_type = info["type"]
-            if step_type == "loop_start":
-                step_index = self._start_loop(steps, step_index, info, loop_stack)
-                continue
-            if step_type == "loop_end":
-                step_index = self._finish_loop(step_index, loop_stack)
-                continue
-            outcome = handler(step_type, info["params"], bool(loop_stack))
-            step_index, terminal = self._apply_outcome(
-                outcome,
+            step_index, terminal = self._execute_current_step(
+                step_model,
                 step_index,
+                info,
                 loop_stack,
                 task,
+                handler,
             )
             if terminal is not None:
                 return terminal
         return StepOutcome.CONTINUE
 
+    def _execute_current_step(
+        self,
+        step_model: StepListModel,
+        index: int,
+        info: dict[str, Any],
+        stack: list[LoopFrame],
+        task: RunningTask,
+        handler: Callable[[str, dict[str, Any], bool], StepOutcome],
+    ) -> tuple[int, StepOutcome | None]:
+        if not info["enabled"]:
+            if info["type"] == "item_detection":
+                return self._skip_disabled_detection(step_model, index, info, task)
+            self._log_disabled(info, len(step_model.steps))
+            return index + 1, None
+        self.log_info(
+            f"【步骤{info['step']}/{len(step_model.steps)}】{info['description']}"
+        )
+        step_type = info["type"]
+        if step_type == "loop_start":
+            return self._start_loop(step_model, index, info, stack), None
+        if step_type == "loop_end":
+            return self._finish_loop(index, stack), None
+        if step_type == "item_detection":
+            return self._execute_detection_block(
+                step_model, index, info, stack, task, handler
+            )
+        if step_type == "item_detection_end":
+            if step_model.find_matching_start(index) < 0:
+                self.log_warning("   ⚠ 找到物品检测结束边界，但没有对应的开始边界")
+            return index + 1, None
+        outcome = handler(step_type, info["params"], bool(stack))
+        return self._apply_outcome(outcome, index, stack, task)
+
     def _start_loop(
         self,
-        steps: list[StepLike],
+        step_model: StepListModel,
         index: int,
         info: dict[str, Any],
         stack: list[LoopFrame],
     ) -> int:
-        end_index = self.find_loop_end(steps, index)
+        end_index = step_model.find_loop_end(index)
         if end_index < 0:
             self.log_warning("   ⚠ 警告：未找到匹配的'停止循环'，跳过此循环")
             return index + 1
-        if not self._has_effective_loop_body(steps, index, end_index):
+        if not self._has_effective_loop_body(step_model, index, end_index):
             self.log_info("   ⏭ 循环内没有有效步骤，已跳过")
             return end_index + 1
         params = info["params"]
@@ -106,6 +133,49 @@ class StepSequenceExecutor:
         stack.append(frame)
         self._log_loop_start(frame)
         return index + 1
+
+    def _execute_detection_block(
+        self,
+        step_model: StepListModel,
+        index: int,
+        info: dict[str, Any],
+        stack: list[LoopFrame],
+        task: RunningTask,
+        handler: Callable[[str, dict[str, Any], bool], StepOutcome],
+    ) -> tuple[int, StepOutcome | None]:
+        if not self._is_detection_block(info):
+            self.log_info("   ⏭ 旧物品检测已转换为空条件块，跳过")
+            return index + 1, None
+        end_index = step_model.find_matching_end(index)
+        if end_index < 0:
+            self.log_warning("   ✗ 物品检测块缺少结束边界，任务已停止")
+            task.is_running = False
+            return index, StepOutcome.STOP_TASK
+        if not self._has_effective_detection_body(step_model, index, end_index):
+            self.log_info("   ⏭ 物品检测块没有有效子步骤，已跳过")
+            return end_index + 1, None
+        outcome = handler(info["type"], info["params"], bool(stack))
+        if outcome is StepOutcome.SKIP_BLOCK:
+            return end_index + 1, None
+        return self._apply_outcome(outcome, index, stack, task)
+
+    def _skip_disabled_detection(
+        self,
+        step_model: StepListModel,
+        index: int,
+        info: dict[str, Any],
+        task: RunningTask,
+    ) -> tuple[int, StepOutcome | None]:
+        if not self._is_detection_block(info):
+            self._log_disabled(info, len(step_model.steps))
+            return index + 1, None
+        end_index = step_model.find_matching_end(index)
+        if end_index < 0:
+            self.log_warning("   ✗ 已禁用的物品检测块缺少结束边界，任务已停止")
+            task.is_running = False
+            return index, StepOutcome.STOP_TASK
+        self._log_disabled(info, len(step_model.steps))
+        return end_index + 1, None
 
     def _finish_loop(
         self,
@@ -148,28 +218,71 @@ class StepSequenceExecutor:
 
     @staticmethod
     def find_loop_end(steps: list[StepLike], start_index: int) -> int:
-        nested = 0
-        for index in range(start_index + 1, len(steps)):
-            step_type = StepListModel.info(steps[index])["type"]
-            if step_type == "loop_start":
-                nested += 1
-            elif step_type == "loop_end":
-                if nested == 0:
-                    return index
-                nested -= 1
-        return -1
+        return StepListModel(steps).find_loop_end(start_index)
 
-    @staticmethod
     def _has_effective_loop_body(
-        steps: list[StepLike],
+        self,
+        step_model: StepListModel,
         start_index: int,
         end_index: int,
     ) -> bool:
-        for index in range(start_index + 1, end_index):
-            info = StepListModel.info(steps[index])
-            if info["enabled"] and info["type"] not in IGNORED_LOOP_BODY_STEP_TYPES:
-                return True
+        return self._range_has_effective_step(
+            step_model, start_index + 1, end_index, ignore_delay=True
+        )
+
+    def _has_effective_detection_body(
+        self,
+        step_model: StepListModel,
+        start_index: int,
+        end_index: int,
+    ) -> bool:
+        return self._range_has_effective_step(
+            step_model, start_index + 1, end_index, ignore_delay=False
+        )
+
+    def _range_has_effective_step(
+        self,
+        step_model: StepListModel,
+        index: int,
+        end_index: int,
+        *,
+        ignore_delay: bool,
+    ) -> bool:
+        while index < end_index:
+            info = StepListModel.info(step_model.steps[index])
+            step_type = info["type"]
+            if step_type == "item_detection":
+                matched_end = step_model.find_matching_end(index)
+                if not info["enabled"] or not self._is_detection_block(info):
+                    index = matched_end + 1 if matched_end >= 0 else index + 1
+                    continue
+                if matched_end < 0:
+                    return True
+                if self._has_effective_detection_body(step_model, index, matched_end):
+                    return True
+                index = matched_end + 1
+                continue
+            if step_type == "loop_start" and info["enabled"]:
+                matched_end = step_model.find_matching_end(index)
+                if matched_end < 0:
+                    return True
+                if self._has_effective_loop_body(step_model, index, matched_end):
+                    return True
+                index = matched_end + 1
+                continue
+            if info["enabled"] and step_type not in BLOCK_END_STEP_TYPES:
+                if step_type != "loop_start" and not (ignore_delay and step_type == "delay"):
+                    return True
+            index += 1
         return False
+
+    @staticmethod
+    def _is_detection_block(info: dict[str, Any]) -> bool:
+        try:
+            version = int(info["params"].get(ITEM_DETECTION_BLOCK_VERSION_KEY, 0))
+        except (TypeError, ValueError):
+            return False
+        return version >= ITEM_DETECTION_BLOCK_VERSION
 
     def _log_loop_start(self, frame: LoopFrame) -> None:
         suffix = "(∞)" if frame.is_infinite else ""

@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import stat
 import sys
 import tempfile
 from pathlib import Path
@@ -16,11 +18,13 @@ from poe_tool.domain.models import (
     InventoryConfig,
     PoeCoordinate,
     ReforgeTask,
+    ReforgeTasksLoadResult,
     TimingTask,
     app_settings_from_dict,
     app_settings_to_dict,
     inventory_config_from_dict,
     inventory_config_to_dict,
+    normalize_item_detection_blocks,
     reforge_task_from_dict,
     reforge_task_to_dict,
     timing_task_from_dict,
@@ -141,7 +145,7 @@ class ConfigRepository:
         })
         self._write_json(TIMING_TASKS_FILE, data)
 
-    def load_reforge_tasks(self) -> tuple[int, dict[str, ReforgeTask]]:
+    def load_reforge_tasks(self) -> ReforgeTasksLoadResult:
         data = self._read_json(REFORGE_TASKS_FILE, dict)
         self._reforge_extras = {
             key: value for key, value in data.items()
@@ -150,12 +154,23 @@ class ConfigRepository:
         raw_tasks = data.get("tasks", {})
         if not isinstance(raw_tasks, dict):
             raise ConfigReadError(f"{REFORGE_TASKS_FILE} 的 tasks 必须是对象")
-        tasks = {
-            str(task_id): reforge_task_from_dict(raw_task, str(task_id))
-            for task_id, raw_task in raw_tasks.items()
-            if isinstance(raw_task, dict)
-        }
-        return _safe_counter(data.get("task_counter")), tasks
+        tasks: dict[str, ReforgeTask] = {}
+        migrated_count = 0
+        for task_id, raw_task in raw_tasks.items():
+            if not isinstance(raw_task, dict):
+                continue
+            task = reforge_task_from_dict(raw_task, str(task_id))
+            migrated_count += normalize_item_detection_blocks(task)
+            tasks[str(task_id)] = task
+        backup_path = None
+        if migrated_count:
+            backup_path = self._backup_for_migration(REFORGE_TASKS_FILE)
+        return ReforgeTasksLoadResult(
+            counter=_safe_counter(data.get("task_counter")),
+            tasks=tasks,
+            migrated_item_detection_count=migrated_count,
+            migration_backup_path=backup_path,
+        )
 
     def save_reforge_tasks(self, counter: int, tasks: dict[str, ReforgeTask]) -> None:
         data = dict(self._reforge_extras)
@@ -183,7 +198,27 @@ class ConfigRepository:
         data = self._read_path(source)
         if not validate_reforge_task(data):
             raise ConfigReadError(f"{source.name} 不是有效的洗练任务文件")
-        return reforge_task_from_dict(data, str(data.get("id", "imported")))
+        task = reforge_task_from_dict(data, str(data.get("id", "imported")))
+        normalize_item_detection_blocks(task)
+        return task
+
+    def _backup_for_migration(self, filename: str) -> str:
+        source = self.config_dir / filename
+        try:
+            payload = source.read_bytes()
+            digest = hashlib.sha256(payload).hexdigest()[:12]
+            backup = source.with_name(
+                f"{source.stem}.物品检测块迁移前.{digest}.bak{source.suffix}"
+            )
+            if not backup.exists():
+                with backup.open("xb") as handle:
+                    handle.write(payload)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.chmod(backup, stat.S_IREAD)
+            return str(backup)
+        except OSError as exc:
+            raise ConfigReadError(f"创建迁移备份失败 {source}: {exc}") from exc
 
     def _get_coordinate_document(self) -> dict[str, Any]:
         if self._coordinate_document is None:

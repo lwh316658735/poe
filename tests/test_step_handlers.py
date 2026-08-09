@@ -103,7 +103,12 @@ class StepHandlerTests(unittest.TestCase):
 
     def test_every_declared_step_type_has_an_execution_path(self):
         registered = set(self.registry._handlers)
-        registered.update({"loop_start", "loop_end", "reference_task"})
+        registered.update({
+            "loop_start",
+            "loop_end",
+            "item_detection_end",
+            "reference_task",
+        })
 
         self.assertEqual(registered, set(DEFAULT_STEP_TYPES))
 
@@ -133,16 +138,29 @@ class StepHandlerTests(unittest.TestCase):
             StepOutcome.CONTINUE,
         )
 
-    def test_detection_uses_explicit_skip_outcomes(self):
+    def test_detection_uses_block_skip_outcome(self):
         self.manager.clipboard_backend.paste = lambda: ""
         self.assertIs(
             self.execute("item_detection", in_loop=True),
-            StepOutcome.NEXT_LOOP,
+            StepOutcome.SKIP_BLOCK,
         )
         self.assertIs(
             self.execute("item_detection", in_loop=False),
-            StepOutcome.NEXT_TASK_CYCLE,
+            StepOutcome.SKIP_BLOCK,
         )
+
+    def test_detection_exception_releases_modifiers_and_skips_block(self):
+        def fail_press(_key):
+            raise RuntimeError("copy failed")
+
+        self.manager.input_backend.press = fail_press
+
+        outcome = self.execute("item_detection")
+
+        self.assertIs(outcome, StepOutcome.SKIP_BLOCK)
+        action_names = [name for name, _args, _kwargs in self.manager.input_backend.actions]
+        self.assertEqual(action_names[-2:], ["key_up", "key_up"])
+        self.assertTrue(any("跳过内部步骤" in message for message in self.manager.logs))
 
     def test_reforge_match_breaks_loop_or_stops_task(self):
         self.manager.data_parser.matched = True

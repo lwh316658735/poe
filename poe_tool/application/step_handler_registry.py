@@ -39,6 +39,6 @@ class StepHandlerRegistry:
         if handler is None:
             self.manager.log_warning(f"   ⚠ 未知步骤类型: {step_type}")
             return StepOutcome.STOP_TASK
-        if step_type in {"reforge_item", "item_detection"}:
+        if step_type == "reforge_item":
             return handler.execute(step_type, params, in_loop)
         return handler.execute(step_type, params)

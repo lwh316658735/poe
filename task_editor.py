@@ -643,21 +643,17 @@ class TaskEditor:
         exec_frame.rowconfigure(0, weight=1)
         
         # 创建Treeview显示执行列表
-        exec_columns = ('激活', '步骤', '功能', '参数', '描述')
+        exec_columns = ('激活', '步骤', '描述')
         self.exec_tree = ttk.Treeview(exec_frame, columns=exec_columns, show='headings', height=15)
         
         # 设置列标题和宽度
         self.exec_tree.heading('激活', text='激活')
         self.exec_tree.heading('步骤', text='步骤')
-        self.exec_tree.heading('功能', text='功能')
-        self.exec_tree.heading('参数', text='参数')
         self.exec_tree.heading('描述', text='描述')
         
-        self.exec_tree.column('激活', width=50, minwidth=50, anchor='center')
-        self.exec_tree.column('步骤', width=60, minwidth=60, anchor='center')
-        self.exec_tree.column('功能', width=120, minwidth=100, anchor='center')
-        self.exec_tree.column('参数', width=180, minwidth=150, anchor='center')
-        self.exec_tree.column('描述', width=280, minwidth=200, anchor='center')
+        self.exec_tree.column('激活', width=50, minwidth=50, anchor='center', stretch=False)
+        self.exec_tree.column('步骤', width=60, minwidth=60, anchor='center', stretch=False)
+        self.exec_tree.column('描述', width=650, minwidth=240, anchor='w', stretch=True)
         
         self.exec_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
@@ -1281,19 +1277,19 @@ class TaskEditor:
                 messagebox.showerror("错误", "请设置按键")
                 return
             
-            action_desc_map = {"press": "按键", "keydown": "按下", "keyup": "松开"}
+            description = self.format_keyboard_description(action, key)
             
             if is_edit_mode:
                 result[0] = {
                     'params': {'action': action, 'key': key},
-                    'description': f'{action_desc_map[action]} {key.upper()}'
+                    'description': description
                 }
             else:
                 result[0] = {
                     'step': self.step_counter,
                     'type': 'keyboard',
                     'params': {'action': action, 'key': key},
-                    'description': f'{action_desc_map[action]} {key.upper()}'
+                    'description': description
                 }
             dialog.destroy()
         
@@ -2346,6 +2342,88 @@ class TaskEditor:
         if len(text) <= max_length:
             return text
         return text[:max_length-3] + "..."
+
+    @staticmethod
+    def format_key_display_name(key):
+        """将Tk键名转换为适合用户阅读的名称。"""
+        normalized_key = str(key or '').strip().lower()
+        key_names = {
+            'control_l': '左 Ctrl 键',
+            'control_r': '右 Ctrl 键',
+            'ctrl_l': '左 Ctrl 键',
+            'ctrl_r': '右 Ctrl 键',
+            'ctrl': 'Ctrl 键',
+            'shift_l': '左 Shift 键',
+            'shift_r': '右 Shift 键',
+            'shift': 'Shift 键',
+            'alt_l': '左 Alt 键',
+            'alt_r': '右 Alt 键',
+            'alt': 'Alt 键',
+            'win_l': '左 Win 键',
+            'win_r': '右 Win 键',
+            'super_l': '左 Win 键',
+            'super_r': '右 Win 键',
+            'return': 'Enter 键',
+            'kp_enter': '小键盘 Enter 键',
+            'escape': 'Esc 键',
+            'space': '空格键',
+            'backspace': '退格键',
+            'tab': 'Tab 键',
+            'delete': '删除键',
+            'insert': '插入键',
+            'home': 'Home 键',
+            'end': 'End 键',
+            'prior': 'Page Up 键',
+            'next': 'Page Down 键',
+            'up': '上方向键',
+            'down': '下方向键',
+            'left': '左方向键',
+            'right': '右方向键',
+            'caps_lock': 'Caps Lock 键',
+            'num_lock': 'Num Lock 键',
+            'scroll_lock': 'Scroll Lock 键',
+            'print': 'Print Screen 键',
+            'snapshot': 'Print Screen 键',
+            'pause': 'Pause 键',
+            'comma': '逗号键',
+            'period': '句号键',
+            'minus': '减号键',
+            'equal': '等号键',
+            'semicolon': '分号键',
+            'apostrophe': '单引号键',
+            'slash': '斜杠键',
+            'backslash': '反斜杠键',
+            'grave': '反引号键',
+            'bracketleft': '左方括号键',
+            'bracketright': '右方括号键',
+        }
+
+        if not normalized_key:
+            return '未设置按键'
+        if normalized_key in key_names:
+            return key_names[normalized_key]
+        if len(normalized_key) == 1:
+            return f'{normalized_key.upper()} 键'
+        if normalized_key.startswith('f') and normalized_key[1:].isdigit():
+            return f'{normalized_key.upper()} 键'
+        if normalized_key.startswith('kp_'):
+            keypad_key = normalized_key[3:].replace('_', ' ').upper()
+            return f'小键盘 {keypad_key} 键'
+
+        readable_key = normalized_key.replace('_', ' ').title()
+        return f'{readable_key} 键'
+
+    @classmethod
+    def format_keyboard_description(cls, action, key):
+        """生成自然、统一的键盘操作描述。"""
+        key_name = cls.format_key_display_name(key)
+        if action == 'press':
+            return f'按一下 {key_name}'
+        if action == 'keydown':
+            return f'按住{key_name}'
+        if action == 'keyup':
+            return f'松开{key_name}'
+        return f'操作{key_name}'
     
     def refresh_execution_list(self):
         """刷新执行列表显示"""
@@ -2362,7 +2440,6 @@ class TaskEditor:
             # 跳过被折叠隐藏的步骤
             if not visible_steps[i]:
                 continue
-            params_str = ""
             
             # 获取步骤信息
             step_info = self.get_step_info(step)
@@ -2377,65 +2454,17 @@ class TaskEditor:
             # 获取当前步骤的循环层级
             loop_level = loop_levels.get(i, 0)
             
-            # 根据步骤类型生成参数描述
-            if step_type == 'delay':
-                params_str = f"{params.get('delay_ms', 0)}ms"
-            elif step_type == 'mouse_move':
-                if params.get('type') == 'coordinate':
-                    params_str = f"({params.get('x', 0)}, {params.get('y', 0)})"
-                else:
-                    item_name = params.get('item_name', '')
-                    params_str = self.truncate_text(item_name, 15)
-            elif step_type == 'click':
-                params_str = params.get('click_type', '')
-            elif step_type == 'keyboard':
-                action = params.get('action', '')
-                key = params.get('key', '')
-                params_str = f"{action}: {key.upper()}"
-            elif step_type == 'loop_start':
-                loop_count = params.get('loop_count', 0)
-                interval = params.get('interval', 0)
-                count_desc = "无限次" if loop_count == 0 else f"{loop_count}次"
-                params_str = f"{count_desc}, {interval}秒"
-            elif step_type == 'loop_end':
-                params_str = ""
-            elif step_type == 'reforge_item':
-                include_affixes = params.get('include_affixes', [])
-                exclude_count = len(params.get('exclude_affixes', []))
-                
-                if isinstance(include_affixes, dict) and 'condition_groups' in include_affixes:
-                    # 多条件组格式
-                    group_count = len(include_affixes.get('condition_groups', []))
-                    params_str = f"多条件组({group_count}组)"
-                elif isinstance(include_affixes, dict):
-                    # 单条件组新格式：IncludeAffixesParams结构
-                    and_count = len(include_affixes.get('and_affixes', []))
-                    or_count = len(include_affixes.get('or_affixes', []))
-                    params_str = f"AND:{and_count} OR:{or_count} 排除:{exclude_count}"
-                else:
-                    # 简单列表格式
-                    include_count = len(include_affixes) if isinstance(include_affixes, list) else 0
-                    params_str = f"包含:{include_count} 排除:{exclude_count}"
-            elif step_type == 'backpack_position':
-                grid_position = params.get('grid_position', params.get('position', 1))
-                params_str = f"+{grid_position-1}格 (第{grid_position}格参数)"
-            elif step_type == 'move_cell':
-                rows = params.get('rows', 0)
-                cols = params.get('cols', 0)
-                if rows == 0 and cols == 0:
-                    params_str = "移动到上次背包位置(行0 列0)"
-                else:
-                    params_str = f"行{rows:+d} 列{cols:+d}"
-            elif step_type == 'move_to_bag_index':
-                params_str = "移动到当前索引位置"
-            else:
-                params_str = ""
+            # 旧任务仍保留原始数据，但键盘步骤始终使用新的自然描述。
+            if step_type == 'keyboard':
+                description = self.format_keyboard_description(
+                    params.get('action', ''),
+                    params.get('key', '')
+                )
             
-            # 截断描述文本以防止换行
-            description = self.truncate_text(description, 40)
-            
-            # 生成层级缩进和视觉效果
-            display_type = self.format_step_display(step_type, loop_level, i)
+            # 将循环层级和折叠状态合并到描述列。
+            display_description = self.format_step_description(
+                step_type, loop_level, i, description
+            )
             
             # 确定激活状态显示文本
             enabled_text = "✓" if enabled else "✗"
@@ -2444,9 +2473,7 @@ class TaskEditor:
             item_id = self.exec_tree.insert('', 'end', values=(
                 enabled_text,
                 step_num,
-                display_type,
-                params_str,
-                description
+                display_description
             ))
             
             # 为未激活的步骤设置灰色显示
@@ -2515,58 +2542,42 @@ class TaskEditor:
         step_info = self.get_step_info(self.execution_steps[loop_start_index])
         self.update_status(f"已{state_text}循环: {step_info['description']}")
     
-    def format_step_display(self, step_type, loop_level, step_index):
-        """格式化步骤显示文本"""
+    def format_step_description(self, step_type, loop_level, step_index, description):
+        """将循环层级和折叠标记合并到步骤描述中。"""
+        description = str(description or step_type)
         if step_type == 'loop_start':
             # 循环开始：生成前缀连接线
-            prefix = self.generate_loop_prefix(loop_level, True)
+            prefix = self.generate_loop_prefix(loop_level)
             
             # 检查是否有匹配的循环结束，如果有则显示折叠状态
             loop_end_index = self.find_matching_loop_end_index(step_index)
             if loop_end_index != -1:
                 # 有完整循环块，显示折叠指示符
                 is_collapsed = self.loop_collapsed_states.get(step_index, False)
-                fold_indicator = "[-]" if is_collapsed else "[+]"
-                return f"{prefix}┌─{fold_indicator}循环开始"
+                # 展开时显示减号，折叠时显示加号，符合常见树形控件语义。
+                fold_indicator = "[+]" if is_collapsed else "[-]"
+                return f"{prefix}┌─{fold_indicator}{description}"
             else:
                 # 不完整的循环，不显示折叠指示符
-                return f"{prefix}┌─循环开始"
+                return f"{prefix}┌─{description}"
                 
         elif step_type == 'loop_end':
             # 循环结束：生成前缀连接线
-            prefix = self.generate_loop_prefix(loop_level, False)
-            return f"{prefix}└─循环结束"
+            prefix = self.generate_loop_prefix(loop_level)
+            return f"{prefix}└─{description}"
             
         else:
             # 普通步骤：在循环内显示连接线
             if loop_level > 0:
-                prefix = self.generate_loop_prefix(loop_level, False, is_content=True)
-                return f"{prefix}{step_type}"
+                prefix = self.generate_loop_prefix(loop_level)
+                return f"{prefix}{description}"
             else:
                 # 顶层步骤：无前缀
-                return step_type
+                return description
     
-    def generate_loop_prefix(self, level, is_loop_start, is_content=False):
-        """生成循环前缀连接线"""
-        if level == 0:
-            return ""
-            
-        prefix_parts = []
-        
-        # 为每一层添加连接线
-        for i in range(level):
-            if i < level - 1:
-                # 非最后一层：始终显示垂直连接线
-                prefix_parts.append("│ ")
-            else:
-                # 最后一层：根据类型显示不同连接线
-                if is_content:
-                    prefix_parts.append("│ ")
-                else:
-                    # loop_start 和 loop_end 不需要额外前缀，在后面处理
-                    pass
-        
-        return "".join(prefix_parts)
+    def generate_loop_prefix(self, level):
+        """为每一层外部循环生成一段竖向连接线。"""
+        return "│ " * max(0, level)
     
     def handle_collapse_click(self, item, click_x):
         """处理折叠指示符点击"""
@@ -2590,22 +2601,19 @@ class TaskEditor:
                 # 检查是否有匹配的循环结束
                 loop_end_index = self.find_matching_loop_end_index(step_index)
                 if loop_end_index != -1:
-                    # 获取功能列的内容，检查是否包含折叠指示符
-                    function_text = str(self.exec_tree.item(item)['values'][2])  # 功能列现在是第3列，确保是字符串
+                    # 折叠标记现在位于第3列（描述列）。
+                    if self.exec_tree.identify_column(click_x) != '#3':
+                        return False
+                    description_text = str(self.exec_tree.item(item)['values'][2])
                     
-                    # 检查点击位置是否在折叠指示符区域
-                    # 这是一个粗略的检查，实际实现可能需要更精确的位置计算
-                    if '[' in function_text and ']' in function_text:
-                        # 找到折叠指示符的大致位置
-                        indicator_start = function_text.find('[')
-                        indicator_end = function_text.find(']') + 1
-                        
-                        # 简化处理：如果点击在功能列的前部，认为点击了折叠指示符
-                        # 由于添加了激活列(50px)，需要调整点击区域检测
-                        # 激活列(50px) + 步骤列(60px) + 功能列前部区域
-                        if 110 < click_x < 210:  # 在功能列的折叠指示符区域点击
-                            self.toggle_loop_collapse(step_index)
-                            return True
+                    if '[' in description_text and ']' in description_text:
+                        cell_bbox = self.exec_tree.bbox(item, '描述')
+                        if cell_bbox:
+                            cell_x, _, cell_width, _ = cell_bbox
+                            indicator_area_end = min(cell_x + 160, cell_x + cell_width)
+                            if cell_x <= click_x <= indicator_area_end:
+                                self.toggle_loop_collapse(step_index)
+                                return True
                             
         except (ValueError, IndexError, KeyError, TypeError) as e:
             # 添加 TypeError 以处理类型错误
@@ -2960,10 +2968,7 @@ class TaskEditor:
                                 description=result['description'])
             self.refresh_execution_list()
             
-            action = result['params']['action']
-            key = result['params']['key']
-            action_desc_map = {"press": "按键", "keydown": "按下", "keyup": "松开"}
-            self.update_status(f"已修改键盘操作为 {action_desc_map[action]} {key.upper()}")
+            self.update_status(f"已修改键盘操作为 {result['description']}")
             return True
         
         return False
@@ -3466,7 +3471,7 @@ class TaskEditor:
         try:
             # 找到移动后的步骤在Treeview中的位置
             for item in self.exec_tree.get_children():
-                if int(self.exec_tree.item(item)['values'][0]) == to_index + 1:
+                if int(self.exec_tree.item(item)['values'][1]) == to_index + 1:
                     self.exec_tree.selection_set(item)
                     self.exec_tree.focus(item)
                     break
@@ -4480,74 +4485,6 @@ class TaskEditor:
         self.stats_clicks_label.config(text=f"点击步骤: {click_steps}")
         self.stats_loops_label.config(text=f"循环步骤: {loop_steps}")
     
-    
-    def format_params_for_display(self, step_type, params):
-        """格式化参数用于显示"""
-        if step_type == 'delay':
-            delay_ms = params.get('delay_ms', params.get('delay', 0) * 1000)
-            return f"{int(delay_ms)}ms"
-        elif step_type == 'mouse_move':
-            if params.get('type') == 'coordinate':
-                return f"({params.get('x', 0)}, {params.get('y', 0)})"
-            else:
-                item_name = params.get('item_name', '')
-                return self.truncate_text(item_name, 15)
-        elif step_type == 'click':
-            return params.get('click_type', '')
-        elif step_type == 'keyboard':
-            action = params.get('action', '')
-            key = params.get('key', '')
-            return f"{action}: {key.upper()}"
-        elif step_type == 'loop_start':
-            loop_count = params.get('loop_count', 0)
-            interval = params.get('interval', 0)
-            count_desc = "无限次" if loop_count == 0 else f"{loop_count}次"
-            return f"{count_desc}, {interval}秒"
-        elif step_type == 'loop_end':
-            return ""
-        elif step_type == 'reforge_item':
-            include_affixes = params.get('include_affixes', [])
-            exclude_count = len(params.get('exclude_affixes', []))
-            
-            if isinstance(include_affixes, dict) and 'condition_groups' in include_affixes:
-                # 多条件组格式
-                group_count = len(include_affixes.get('condition_groups', []))
-                return f"多条件组({group_count}组)"
-            elif isinstance(include_affixes, dict):
-                # 单条件组新格式：IncludeAffixesParams结构
-                and_count = len(include_affixes.get('and_affixes', []))
-                or_count = len(include_affixes.get('or_affixes', []))
-                return f"AND:{and_count} OR:{or_count} 排除:{exclude_count}"
-            else:
-                # 简单列表格式
-                include_count = len(include_affixes) if isinstance(include_affixes, list) else 0
-                return f"包含:{include_count} 排除:{exclude_count}"
-        elif step_type == 'backpack_position':
-            position = params.get('position', params.get('grid_position', 1))
-            row = params.get('row')
-            col = params.get('col')
-            poe_x = params.get('poe_x')
-            poe_y = params.get('poe_y')
-            
-            if row is not None and col is not None:
-                coord_info = f"({row+1},{col+1})"
-                if poe_x is not None and poe_y is not None:
-                    coord_info += f" POE({poe_x},{poe_y})"
-                return f"+{position-1}格 {coord_info} (第{position}格参数)"
-            else:
-                return f"+{position-1}格 (第{position}格参数)"
-        elif step_type == 'item_detection':
-            return "检测物品存在"
-        elif step_type == 'move_cell':
-            rows = params.get('rows', 0)
-            cols = params.get('cols', 0)
-            if rows == 0 and cols == 0:
-                return "移动到上次背包位置(行0 列0)"
-            return f"行{rows:+d} 列{cols:+d}"
-        elif step_type == 'move_to_bag_index':
-            return "移动到当前索引位置"
-        else:
-            return ""
     
     def calculate_bag_position_coordinates(self, position, row, col):
         """计算背包位置的POE坐标"""

@@ -4,6 +4,8 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+from poe_tool.domain.models import DEFAULT_START_POSITION
+
 
 class TaskFormMixin:
     def open_task_create_window(self):
@@ -264,12 +266,11 @@ class TaskFormMixin:
         y = (self.edit_window.winfo_screenheight() // 2) - (1080 // 2)
         self.edit_window.geometry(f"{size}+{x}+{y}")
         
-        # 初始化背包起始位置选择
-        self.selected_start_position = None  # 选中的起始位置 (row, col)
-        
-        # 如果任务已有起始位置，加载它
-        if hasattr(self.current_edit_task, 'start_position') and self.current_edit_task.start_position:
-            self.selected_start_position = self.current_edit_task.start_position
+        # 旧任务未保存起始位置时也统一从背包第1格开始。
+        self.selected_start_position = (
+            getattr(self.current_edit_task, "start_position", None)
+            or DEFAULT_START_POSITION
+        )
         
         # 创建编辑窗口内容
         self.create_edit_window_content()

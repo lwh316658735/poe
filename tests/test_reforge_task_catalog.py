@@ -51,6 +51,7 @@ class ReforgeTaskCatalogTests(unittest.TestCase):
         self.assertTrue(subtask.is_subtask)
         self.assertIsNot(regular.inventory_config, self.manager.default_inventory_config)
         self.assertEqual(regular.inventory_config.width, 12)
+        self.assertEqual(regular.start_position, (0, 0))
 
     def test_referenced_subtask_cannot_be_demoted(self) -> None:
         child = self._task("2", "辅助动作", is_subtask=True)

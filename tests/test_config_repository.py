@@ -73,6 +73,7 @@ class ConfigRepositoryTests(unittest.TestCase):
         self.assertEqual(saved_task["future_task"], {"value": 1})
         self.assertTrue(saved_task["is_subtask"])
         self.assertTrue(result.tasks["7"].is_subtask)
+        self.assertEqual(saved_task["start_position"], [0, 0])
         self.assertTrue(document["future_root"])
 
     def test_legacy_task_defaults_enabled_to_true(self) -> None:
@@ -98,7 +99,26 @@ class ConfigRepositoryTests(unittest.TestCase):
 
         self.assertTrue(tasks["1"].execution_steps[0].enabled)
         self.assertIsNone(tasks["1"].inventory_config)
+        self.assertEqual(tasks["1"].start_position, (0, 0))
         self.assertFalse(tasks["1"].is_subtask)
+
+    def test_reforge_positions_normalize_null_and_preserve_valid_value(self) -> None:
+        self._write(REFORGE_TASKS_FILE, {
+            "task_counter": 2,
+            "tasks": {
+                "1": {"id": "1", "start_position": None},
+                "2": {"id": "2", "start_position": [2, 3]},
+            },
+        })
+
+        result = self.repository.load_reforge_tasks()
+        self.repository.save_reforge_tasks(result.counter, result.tasks)
+
+        saved = self._read(REFORGE_TASKS_FILE)["tasks"]
+        self.assertEqual(result.tasks["1"].start_position, (0, 0))
+        self.assertEqual(result.tasks["2"].start_position, (2, 3))
+        self.assertEqual(saved["1"]["start_position"], [0, 0])
+        self.assertEqual(saved["2"]["start_position"], [2, 3])
 
     def test_legacy_name_prefix_does_not_imply_subtask(self) -> None:
         self._write(REFORGE_TASKS_FILE, {

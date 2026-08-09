@@ -285,21 +285,16 @@ class TaskEditLayoutMixin:
                                font=("Microsoft YaHei", 8), foreground="#666666")
         preview_info.grid(row=1, column=0, sticky=tk.W)
         
-        # 当前选中位置显示和重置按钮
+        # 当前选中位置显示
         position_control_frame = ttk.Frame(preview_frame)
         position_control_frame.grid(row=2, column=0, sticky=(tk.W, tk.E), pady=(5, 0))
         position_control_frame.columnconfigure(0, weight=1)
         
         self.start_position_label = ttk.Label(position_control_frame, 
-                                            text="当前起始位置: 未设置", 
+                                            text="当前起始位置: 第1格 (第1行第1列)",
                                             font=("Microsoft YaHei", 9, "bold"), 
                                             foreground="#2E7D32")
         self.start_position_label.grid(row=0, column=0, sticky=tk.W)
-        
-        # 重置起始位置按钮
-        reset_btn = ttk.Button(position_control_frame, text="重置", 
-                              command=self.reset_start_position, width=8)
-        reset_btn.grid(row=0, column=1, sticky=tk.E, padx=(10, 0))
         
         # 绑定画布点击事件
         self.bag_preview_canvas.bind('<Button-1>', self.on_bag_preview_click)

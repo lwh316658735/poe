@@ -2,6 +2,7 @@
 """TaskEditor 的分组界面职责。"""
 
 import tkinter as tk
+from tkinter import ttk
 
 from poe_tool.domain.models import (
     ITEM_DETECTION_BLOCK_VERSION,
@@ -29,7 +30,7 @@ class SpecialStepDialogsMixin:
     def create_item_detection_dialog(self, current_params=None):
         """创建物品检测对话框"""
         dialog_width = 500
-        dialog_height = 550
+        dialog_height = 500
         is_edit_mode = current_params is not None
         block_params = dict(current_params or {})
         block_params[ITEM_DETECTION_BLOCK_VERSION_KEY] = ITEM_DETECTION_BLOCK_VERSION
@@ -111,29 +112,25 @@ class SpecialStepDialogsMixin:
                 }
             dialog.destroy()
         
-        # 按钮区域 - 使用最简单的方式
-        button_frame = tk.Frame(dialog, bg="#f0f0f0")
-        button_frame.pack(fill=tk.X, pady=30, padx=20)
-        
-        # 确定按钮
-        confirm_btn = tk.Button(button_frame, 
-                               text="✓ 确定", 
-                               command=confirm,
-                               font=('Microsoft YaHei', 10, 'bold'),
-                               bg="#3498db", fg="white",
-                               width=12, height=2,
-                               relief=tk.RAISED)
-        confirm_btn.pack(side=tk.RIGHT, padx=(10, 0))
-        
-        # 取消按钮
-        cancel_btn = tk.Button(button_frame, 
-                              text="✕ 取消", 
-                              command=dialog.destroy,
-                              font=('Microsoft YaHei', 10),
-                              bg="#95a5a6", fg="white", 
-                              width=12, height=2,
-                              relief=tk.RAISED)
-        cancel_btn.pack(side=tk.RIGHT, padx=(0, 10))
+        # 按钮区域与其他步骤对话框保持一致
+        button_frame = ttk.Frame(dialog)
+        button_frame.pack(pady=(10, 0))
+
+        confirm_btn = ttk.Button(
+            button_frame,
+            text="确定",
+            command=confirm,
+            width=12,
+        )
+        cancel_btn = ttk.Button(
+            button_frame,
+            text="取消",
+            command=dialog.destroy,
+            width=12,
+        )
+
+        confirm_btn.pack(side=tk.LEFT, padx=(0, 10))
+        cancel_btn.pack(side=tk.LEFT)
         
         # 绑定快捷键
         dialog.bind('<Return>', lambda e: confirm())

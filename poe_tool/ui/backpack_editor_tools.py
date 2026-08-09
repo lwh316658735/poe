@@ -122,30 +122,14 @@ class BackpackEditorToolsMixin:
         """更新起始位置标签显示"""
         if not hasattr(self, 'start_position_label'):
             return
-            
-        if self.selected_start_position:
-            row, col = self.selected_start_position
-            try:
-                height = int(self.edit_bag_height_var.get())
-                position = col * height + row + 1
-                self.start_position_label.config(text=f"当前起始位置: 第{position}格 (第{row+1}行第{col+1}列)")
-            except (ValueError, AttributeError):
-                self.start_position_label.config(text=f"当前起始位置: 第{row+1}行第{col+1}列")
-        else:
-            self.start_position_label.config(text="当前起始位置: 未设置")
-    
-    def reset_start_position(self):
-        """重置起始位置"""
-        self.selected_start_position = None
-        
-        # 更新任务的起始位置
-        if hasattr(self, 'current_edit_task') and self.current_edit_task:
-            self.current_edit_task.start_position = None
-        
-        # 更新显示
-        self.update_bag_preview()
-        self.update_start_position_label()
-        self.update_status("已重置背包操作起始位置")
+
+        row, col = self.selected_start_position
+        try:
+            height = int(self.edit_bag_height_var.get())
+            position = col * height + row + 1
+            self.start_position_label.config(text=f"当前起始位置: 第{position}格 (第{row+1}行第{col+1}列)")
+        except (ValueError, AttributeError):
+            self.start_position_label.config(text=f"当前起始位置: 第{row+1}行第{col+1}列")
     
     def update_task_statistics(self):
         """更新任务统计信息"""

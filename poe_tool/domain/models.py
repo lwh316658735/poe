@@ -55,6 +55,7 @@ KEYBOARD_ACTION_REVERSE_MAPPING = {
 }
 ITEM_DETECTION_BLOCK_VERSION_KEY = "item_detection_block_version"
 ITEM_DETECTION_BLOCK_VERSION = 1
+DEFAULT_START_POSITION = (0, 0)
 
 
 @dataclass(slots=True)
@@ -108,7 +109,7 @@ class ReforgeTask:
     is_running: bool = False
     resolution: str | None = None
     inventory_config: InventoryConfig | None = None
-    start_position: tuple[int, int] | None = None
+    start_position: tuple[int, int] = DEFAULT_START_POSITION
     last_start_error: str | None = None
     is_subtask: bool = False
     extra_fields: dict[str, Any] = field(default_factory=dict, repr=False)
@@ -380,8 +381,7 @@ def _is_legacy_item_detection(step: ExecutionStep) -> bool:
 
 def reforge_task_from_dict(data: dict[str, Any], fallback_id: str) -> ReforgeTask:
     task_id = str(data.get("id", fallback_id))
-    position = data.get("start_position")
-    start_position = tuple(position[:2]) if isinstance(position, (list, tuple)) and len(position) >= 2 else None
+    start_position = _start_position_from_value(data.get("start_position"))
     return ReforgeTask(
         id=task_id,
         name=str(data.get("name", "")),
@@ -420,13 +420,22 @@ def reforge_task_to_dict(task: ReforgeTask) -> dict[str, Any]:
             inventory_config_to_dict(task.inventory_config)
             if task.inventory_config else None
         ),
-        "start_position": list(task.start_position) if task.start_position else None,
+        "start_position": list(task.start_position or DEFAULT_START_POSITION),
     })
     if task.created_time is not None:
         data["created_time"] = task.created_time
     if task.modified_time is not None:
         data["modified_time"] = task.modified_time
     return data
+
+
+def _start_position_from_value(value: Any) -> tuple[int, int]:
+    if not isinstance(value, (list, tuple)) or len(value) < 2:
+        return DEFAULT_START_POSITION
+    try:
+        return int(value[0]), int(value[1])
+    except (TypeError, ValueError):
+        return DEFAULT_START_POSITION
 
 
 def timing_task_from_dict(data: dict[str, Any], fallback_id: int) -> TimingTask:

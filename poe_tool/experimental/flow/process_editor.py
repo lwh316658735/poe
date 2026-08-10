@@ -9,6 +9,11 @@ from tkinter import Canvas
 import random
 import math
 
+from poe_tool.ui.window_display import (
+    create_hidden_toplevel,
+    show_window_when_ready,
+)
+
 
 class ProcessEditor:
     """流程编辑器窗口类"""
@@ -31,7 +36,7 @@ class ProcessEditor:
             return
             
         # 创建新窗口
-        self.window = tk.Toplevel(self.parent)
+        self.window = create_hidden_toplevel(self.parent)
         self.window.title("流程编辑器")
         self.window.geometry("1000x700")
         self.window.minsize(800, 600)
@@ -58,6 +63,7 @@ class ProcessEditor:
         
         # 创建底部工具栏
         self.create_toolbar()
+        show_window_when_ready(self.window)
     
     def create_node_panel(self):
         """创建左侧节点面板"""
@@ -1600,7 +1606,7 @@ class ProcessEditor:
         
         # 如果幽灵节点不存在，创建一个
         if not self.drag_ghost:
-            self.drag_ghost = tk.Toplevel(self.window)
+            self.drag_ghost = create_hidden_toplevel(self.window)
             self.drag_ghost.wm_overrideredirect(True)  # 去掉窗口装饰
             self.drag_ghost.configure(bg='')
             self.drag_ghost.attributes('-alpha', 0.7)  # 设置透明度
@@ -1612,7 +1618,9 @@ class ProcessEditor:
                            fg='black', font=('Microsoft YaHei', 8, 'bold'),
                            relief='solid', bd=1, padx=5, pady=2)
             label.pack()
-        
+            show_window_when_ready(self.drag_ghost, f'+{x+10}+{y+10}')
+            return
+
         # 更新幽灵节点位置
         self.drag_ghost.geometry(f'+{x+10}+{y+10}')
     

@@ -8,6 +8,10 @@ from poe_tool.domain.models import (
     ITEM_DETECTION_BLOCK_VERSION,
     ITEM_DETECTION_BLOCK_VERSION_KEY,
 )
+from poe_tool.ui.window_display import (
+    create_hidden_toplevel,
+    show_window_when_ready,
+)
 
 
 class SpecialStepDialogsMixin:
@@ -36,18 +40,10 @@ class SpecialStepDialogsMixin:
         block_params[ITEM_DETECTION_BLOCK_VERSION_KEY] = ITEM_DETECTION_BLOCK_VERSION
         title = "编辑物品检测" if is_edit_mode else "物品检测设置"
         
-        dialog = tk.Toplevel(self.edit_window)
+        dialog = create_hidden_toplevel(self.edit_window)
         dialog.title(f"🔍 {title}")
-        dialog.geometry(f"{dialog_width}x{dialog_height}")
         dialog.transient(self.edit_window)
-        dialog.grab_set()
         dialog.resizable(False, False)
-        
-        # 居中显示
-        dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() - dialog_width) // 2
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() - dialog_height) // 2
-        dialog.geometry(f"{dialog_width}x{dialog_height}+{x}+{y}")
         
         # 标题
         title_label = tk.Label(dialog, text="🔍 物品检测设置", 
@@ -135,7 +131,15 @@ class SpecialStepDialogsMixin:
         # 绑定快捷键
         dialog.bind('<Return>', lambda e: confirm())
         dialog.bind('<Escape>', lambda e: dialog.destroy())
-        
+
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() - dialog_width) // 2
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() - dialog_height) // 2
+        show_window_when_ready(
+            dialog,
+            f"{dialog_width}x{dialog_height}+{x}+{y}",
+        )
+        dialog.grab_set()
+
         # 焦点设置
         confirm_btn.focus_set()
         

@@ -6,6 +6,10 @@
 import tkinter as tk
 
 from poe_tool.ui.task_panel_interactions import TaskPanelInteractionsMixin
+from poe_tool.ui.window_display import (
+    create_hidden_toplevel,
+    show_window_when_ready,
+)
 
 
 class TaskPanel(TaskPanelInteractionsMixin):
@@ -34,7 +38,7 @@ class TaskPanel(TaskPanelInteractionsMixin):
             return
         
         # 创建无边框的置顶窗口
-        self.task_panel_window = tk.Toplevel(self.parent)
+        self.task_panel_window = create_hidden_toplevel(self.parent)
         self.task_panel_window.title("任务面板")
         self.task_panel_window.overrideredirect(True)  # 无边框
         self.task_panel_window.attributes('-topmost', True)  # 置顶
@@ -52,7 +56,8 @@ class TaskPanel(TaskPanelInteractionsMixin):
         self._create_panel_content()
         
         # 同步当前运行任务状态和任务列表
-        self.sync_task_panel_status()    
+        self.sync_task_panel_status()
+        show_window_when_ready(self.task_panel_window)
 
     def _create_panel_content(self):
         """创建面板内容"""

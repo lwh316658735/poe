@@ -57,6 +57,21 @@ class SettingsController:
             self.update_status(f"任务启动延迟已设置为 {delay} 毫秒")
         except Exception as e:
             self.update_status(f"设置启动延迟失败: {e}")
+
+    def toggle_timing_task_poe_guard(self):
+        """切换定时任务的 POE 前台窗口限制。"""
+        try:
+            required = self.ui.timing_task_requires_poe_foreground_var.get()
+            self.task_manager.app_settings[
+                'timing_task_requires_poe_foreground'
+            ] = required
+            if self.task_manager.save_app_settings():
+                status = "已开启" if required else "已关闭"
+                self.update_status(f"定时任务 POE 前台限制{status}")
+            else:
+                self.update_status("定时任务 POE 前台限制保存失败")
+        except Exception as e:
+            self.update_status(f"设置定时任务 POE 前台限制失败: {e}")
     
     def load_item_list(self):
         """加载物品列表"""
@@ -98,6 +113,15 @@ class SettingsController:
             # 从TaskManager的app_settings中获取启动延迟设置
             startup_delay = getattr(self.task_manager, 'app_settings', {}).get('task_startup_delay', 500)
             self.ui.task_startup_delay_var.set(str(startup_delay))
+
+            timing_task_requires_poe_foreground = getattr(
+                self.task_manager,
+                'app_settings',
+                {},
+            ).get('timing_task_requires_poe_foreground', True)
+            self.ui.timing_task_requires_poe_foreground_var.set(
+                bool(timing_task_requires_poe_foreground)
+            )
             
             # 从TaskManager的app_settings中获取任务面板显示设置
             show_task_panel = getattr(self.task_manager, 'app_settings', {}).get('show_task_panel', True)

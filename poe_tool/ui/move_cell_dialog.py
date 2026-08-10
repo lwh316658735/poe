@@ -4,6 +4,11 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+from poe_tool.ui.window_display import (
+    create_hidden_toplevel,
+    show_window_when_ready,
+)
+
 
 class MoveCellDialogMixin:
     def create_move_cell_dialog(self, current_params=None):
@@ -11,19 +16,11 @@ class MoveCellDialogMixin:
         is_edit_mode = current_params is not None
         title = "编辑移动单元格" if is_edit_mode else "移动单元格设置"
         
-        dialog = tk.Toplevel(self.edit_window)
+        dialog = create_hidden_toplevel(self.edit_window)
         size = "450x440"
         dialog.title(title)
-        dialog.geometry(size)
         dialog.transient(self.edit_window)
-        dialog.grab_set()
         dialog.resizable(False, False)
-        
-        # 居中显示
-        dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 220
-        dialog.geometry(f"{size}+{x}+{y}")
         
         # 主框架
         main_frame = ttk.Frame(dialog, padding="20")
@@ -135,7 +132,12 @@ class MoveCellDialogMixin:
         # 绑定快捷键
         dialog.bind('<Return>', lambda e: confirm())
         dialog.bind('<Escape>', lambda e: dialog.destroy())
-        
+
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 220
+        show_window_when_ready(dialog, f"{size}+{x}+{y}")
+        dialog.grab_set()
+
         # 设置焦点
         rows_entry.focus()
         rows_entry.select_range(0, tk.END)

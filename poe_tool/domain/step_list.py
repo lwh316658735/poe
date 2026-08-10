@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Iterable
 
 from poe_tool.domain.models import ExecutionStep
 
@@ -16,6 +16,38 @@ BLOCK_END_BY_START = {
 }
 BLOCK_START_BY_END = {end: start for start, end in BLOCK_END_BY_START.items()}
 ATOMIC_BLOCK_START_TYPES = {"item_detection"}
+
+
+def _normalized_indexes(step_count: int, positions: Iterable[int]) -> list[int]:
+    return sorted({
+        position
+        for position in positions
+        if isinstance(position, int) and 0 <= position < step_count
+    })
+
+
+def _move_indexes(
+    steps: list[StepLike],
+    indexes: list[int],
+    insertion_index: int,
+) -> tuple[list[StepLike], list[int]] | None:
+    insertion_index = max(0, min(insertion_index, len(steps)))
+    selected = set(indexes)
+    if insertion_index > 0 and {
+        insertion_index - 1, insertion_index
+    }.issubset(selected):
+        return None
+    moving = [steps[index] for index in indexes]
+    remaining = [
+        step for index, step in enumerate(steps) if index not in selected
+    ]
+    insert_at = insertion_index - sum(
+        index < insertion_index for index in indexes
+    )
+    reordered = remaining[:insert_at] + moving + remaining[insert_at:]
+    if [id(step) for step in reordered] == [id(step) for step in steps]:
+        return None
+    return reordered, list(range(insert_at, insert_at + len(moving)))
 
 
 @dataclass(slots=True)
@@ -169,22 +201,25 @@ class StepListModel:
         return position
 
     def delete(self, position: int) -> list[StepLike]:
-        if not 0 <= position < len(self.steps):
-            return []
-        start, end = self.step_range(position)
-        step_type = self.info(self.steps[position])["type"]
-        if step_type in {"item_detection", "item_detection_end"} and start != end:
-            indexes = list(range(end, start - 1, -1))
-        else:
+        return self.delete_selection([position])
+
+    def delete_selection(self, positions: Iterable[int]) -> list[StepLike]:
+        """按既有边界删除规则一次删除多个选择。"""
+        indexes: set[int] = set()
+        for position in self.normalized_indexes(positions):
+            start, end = self.step_range(position)
+            step_type = self.info(self.steps[position])["type"]
+            if step_type in {"item_detection", "item_detection_end"} and start != end:
+                indexes.update(range(start, end + 1))
+                continue
             paired = self._paired_boundary_index(position)
-            indexes = sorted(
-                {position, paired} if paired >= 0 else {position},
-                reverse=True,
-            )
-        removed = [self.steps[index] for index in reversed(indexes)]
-        for index in indexes:
+            indexes.update({position, paired} if paired >= 0 else {position})
+
+        ordered_indexes = sorted(indexes)
+        removed = [self.steps[index] for index in ordered_indexes]
+        for index in reversed(ordered_indexes):
             self.steps.pop(index)
-        self._rebuild_collapsed_after_delete(set(indexes))
+        self._rebuild_collapsed_after_delete(indexes)
         self.renumber()
         return removed
 
@@ -194,10 +229,12 @@ class StepListModel:
         return copy.deepcopy(self.steps[position])
 
     def copy_group(self, position: int) -> list[StepLike]:
-        if not 0 <= position < len(self.steps):
-            return []
-        start, end = self.step_range(position)
-        return copy.deepcopy(self.steps[start:end + 1])
+        return self.copy_selection([position])
+
+    def copy_selection(self, positions: Iterable[int]) -> list[StepLike]:
+        """复制选择；结构边界会自动扩展为完整块。"""
+        indexes = self.structural_selection_indexes(positions)
+        return copy.deepcopy([self.steps[index] for index in indexes])
 
     def paste(self, position: int, step: StepLike) -> int:
         return self.insert(position, [copy.deepcopy(step)])
@@ -208,20 +245,48 @@ class StepListModel:
     def move_group(self, position: int, target: int) -> int:
         if not 0 <= position < len(self.steps) or not 0 <= target < len(self.steps):
             return position
-        start, end = self.step_range(position)
-        if start <= target <= end:
-            return start
+        indexes = self.structural_selection_indexes([position])
+        if not indexes:
+            return position
+        insertion_index = target if target < indexes[0] else target + 1
+        moved_indexes = self.move_selection(indexes, insertion_index)
+        return moved_indexes[0] if moved_indexes else indexes[0]
+
+    def move_selection(
+        self,
+        positions: Iterable[int],
+        insertion_index: int,
+    ) -> list[int]:
+        """将选择移动到插入边界，返回移动后的连续索引。"""
+        indexes = self.structural_selection_indexes(positions)
+        if not indexes:
+            return []
+        move_result = _move_indexes(self.steps, indexes, insertion_index)
+        if move_result is None:
+            return []
         collapsed_steps = self._collapsed_step_ids()
-        moving = self.steps[start:end + 1]
-        del self.steps[start:end + 1]
-        if target > end:
-            insert_at = target - len(moving) + 1
-        else:
-            insert_at = target
-        self.steps[insert_at:insert_at] = moving
+        reordered, moved_indexes = move_result
+        self.steps[:] = reordered
         self.renumber()
         self._restore_collapsed_steps(collapsed_steps)
-        return insert_at
+        return moved_indexes
+
+    def normalized_indexes(self, positions: Iterable[int]) -> list[int]:
+        """返回有效、去重且按列表顺序排列的索引。"""
+        return _normalized_indexes(len(self.steps), positions)
+
+    def structural_selection_indexes(self, positions: Iterable[int]) -> list[int]:
+        """展开选择中的完整循环块或物品检测块。"""
+        indexes: set[int] = set()
+        for position in self.normalized_indexes(positions):
+            step_type = self.info(self.steps[position])["type"]
+            if step_type not in BLOCK_END_BY_START and step_type not in BLOCK_START_BY_END:
+                indexes.add(position)
+                continue
+            paired = self._paired_boundary_index(position)
+            if paired >= 0:
+                indexes.update(range(min(position, paired), max(position, paired) + 1))
+        return sorted(indexes)
 
     def toggle_enabled(self, position: int) -> tuple[bool, list[int]]:
         if not 0 <= position < len(self.steps):

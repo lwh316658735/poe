@@ -37,6 +37,11 @@ class UnavailableWindow(FakeWindow):
         return False, "未找到"
 
 
+class BackgroundWindow(FakeWindow):
+    def is_poe_window_foreground(self):
+        return False, "未找到POE进程"
+
+
 class FakeClipboard:
     value = ""
 
@@ -115,6 +120,46 @@ class TaskCancellationTests(unittest.TestCase):
 
         self.assertFalse(thread.is_alive())
         self.assertLess(time.monotonic() - started, 1)
+
+    def test_timing_task_guard_stops_before_sending_input(self):
+        self.manager.window_manager = BackgroundWindow()
+        task_id = self.manager.add_task("a", 50)
+
+        self.manager.start_task(task_id)
+        thread = self.manager.tasks[task_id].thread
+        thread.join(timeout=1)
+
+        self.assertFalse(thread.is_alive())
+        self.assertFalse(self.input.press_event.is_set())
+        self.assertTrue(any("POE窗口不在前台" in message for message in self.messages))
+
+    def test_timing_task_can_run_without_poe_when_guard_is_disabled(self):
+        self.manager.window_manager = BackgroundWindow()
+        self.manager.app_settings.timing_task_requires_poe_foreground = False
+        task_id = self.manager.add_task("a", 50)
+
+        self.manager.start_task(task_id)
+        self.assertTrue(self.input.press_event.wait(1))
+        self.assertTrue(self.manager.tasks[task_id].running)
+
+        self.manager.stop_task(task_id)
+        thread = self.manager.tasks[task_id].thread
+        thread.join(timeout=1)
+        self.assertFalse(thread.is_alive())
+
+    def test_enabling_timing_task_guard_stops_running_task(self):
+        self.manager.window_manager = BackgroundWindow()
+        self.manager.app_settings.timing_task_requires_poe_foreground = False
+        task_id = self.manager.add_task("a", 50)
+        self.manager.start_task(task_id)
+        self.assertTrue(self.input.press_event.wait(1))
+
+        self.manager.app_settings.timing_task_requires_poe_foreground = True
+        thread = self.manager.tasks[task_id].thread
+        thread.join(timeout=1)
+
+        self.assertFalse(thread.is_alive())
+        self.assertFalse(self.manager.tasks[task_id].running)
 
     def test_item_quantity_parser_supports_grouped_digits(self):
         value = self.manager.parse_item_quantity("堆叠数量: 1,234 / 5,000")

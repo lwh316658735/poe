@@ -4,25 +4,22 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+from poe_tool.ui.window_display import (
+    create_hidden_toplevel,
+    show_window_when_ready,
+)
+
 
 class BackpackDelayDialogsMixin:
     def create_backpack_position_dialog(self, current_params=None):
         """创建背包位置设置对话框"""
         is_edit_mode = current_params is not None
         title = "编辑背包位置" if is_edit_mode else "背包位置设置"
-        dialog = tk.Toplevel(self.edit_window)
+        dialog = create_hidden_toplevel(self.edit_window)
         size = "450x320"
         dialog.title(title)
-        dialog.geometry(size)
         dialog.transient(self.edit_window)
-        dialog.grab_set()
         dialog.resizable(False, False)
-        
-        # 居中显示
-        dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 160
-        dialog.geometry(f"{size}+{x}+{y}")
         
         # 主框架
         main_frame = ttk.Frame(dialog, padding="20")
@@ -121,7 +118,12 @@ class BackpackDelayDialogsMixin:
         # 绑定快捷键
         dialog.bind('<Return>', lambda e: confirm())
         dialog.bind('<Escape>', lambda e: dialog.destroy())
-        
+
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 160
+        show_window_when_ready(dialog, f"{size}+{x}+{y}")
+        dialog.grab_set()
+
         # 设置焦点
         position_entry.focus()
         position_entry.select_range(0, tk.END)
@@ -131,19 +133,11 @@ class BackpackDelayDialogsMixin:
     
     def create_delay_dialog(self, current_delay=100):
         """创建延迟设置对话框"""
-        dialog = tk.Toplevel(self.edit_window)
+        dialog = create_hidden_toplevel(self.edit_window)
         dialog.title("延迟设置")
         size = "380x280"
-        dialog.geometry(size)
         dialog.transient(self.edit_window)
-        dialog.grab_set()
         dialog.resizable(False, False)
-        
-        # 居中显示
-        dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 190
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 125
-        dialog.geometry(f"{size}+{x}+{y}")
         
         # 主框架
         main_frame = ttk.Frame(dialog, padding="30")
@@ -212,7 +206,12 @@ class BackpackDelayDialogsMixin:
         # 绑定回车键和ESC键
         delay_entry.bind('<Return>', lambda e: confirm())
         dialog.bind('<Escape>', lambda e: dialog.destroy())
-        
+
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 190
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 125
+        show_window_when_ready(dialog, f"{size}+{x}+{y}")
+        dialog.grab_set()
+
         dialog.wait_window()
         return result[0]
     

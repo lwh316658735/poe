@@ -20,24 +20,35 @@ class StepContextActionsMixin:
             context_menu.tk_popup(event.x_root, event.y_root)
         finally:
             context_menu.grab_release()
+        return "break"
 
     def _populate_step_context_menu(self, menu, item):
-        self.exec_tree.selection_set(item)
+        if item not in self.exec_tree.selection():
+            self.exec_tree.selection_set(item)
         self.exec_tree.focus(item)
+        self.exec_tree.focus_set()
         step_index = self._step_index_for_item(item)
         if step_index is None:
             return
+        selected_indexes = self._selected_step_indexes()
+        copy_count = len(
+            self.step_model.structural_selection_indexes(selected_indexes)
+        )
+        selected_count = len(selected_indexes)
         menu.add_command(label="✏ 编辑步骤", command=lambda: self.edit_execution_step(None))
         menu.add_separator()
-        menu.add_command(label="📋 复制步骤 (Ctrl+C)", command=lambda: self.copy_step(step_index))
-        paste_state = "normal" if self.clipboard_step is not None else "disabled"
+        menu.add_command(
+            label=f"📋 复制 {copy_count} 个步骤 (Ctrl+C)",
+            command=self.copy_selected_steps,
+        )
+        paste_state = "normal" if self.clipboard_step else "disabled"
         paste_label = "📄 在此前粘贴步骤 (Ctrl+V)" if self.clipboard_step else "📄 在此前粘贴步骤 (剪贴板为空)"
         menu.add_command(
             label=paste_label,
             state=paste_state,
             command=lambda: self.paste_step(step_index),
         )
-        if self.clipboard_step is not None:
+        if self.clipboard_step:
             menu.add_command(label="🗑 清空剪贴板", command=self.clear_clipboard)
         menu.add_separator()
         menu.add_cascade(
@@ -46,19 +57,8 @@ class StepContextActionsMixin:
         )
         menu.add_separator()
         menu.add_command(
-            label="× 删除步骤",
-            command=lambda: self.delete_step_at_position(step_index),
-        )
-
-    def _step_index_for_item(self, item):
-        step_number = int(self.exec_tree.item(item)['values'][1])
-        return next(
-            (
-                index
-                for index, step in enumerate(self.execution_steps)
-                if self.get_step_info(step)['step'] == step_number
-            ),
-            None,
+            label=f"× 删除 {selected_count} 个所选步骤",
+            command=self.delete_selected_steps,
         )
 
     def _create_insert_menu(self, parent, step_index):
@@ -85,7 +85,7 @@ class StepContextActionsMixin:
         return menu
 
     def _populate_empty_context_menu(self, menu):
-        if self.clipboard_step is not None:
+        if self.clipboard_step:
             menu.add_command(
                 label="📄 粘贴步骤 (Ctrl+V)",
                 command=lambda: self.paste_step(len(self.execution_steps)),

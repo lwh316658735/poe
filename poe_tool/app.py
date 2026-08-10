@@ -25,6 +25,7 @@ from poe_tool.ui.task_editor import TaskEditor
 from poe_tool.ui.task_panel import TaskPanel
 from poe_tool.ui.task_transfer_controller import TaskTransferController
 from poe_tool.ui.window_controller import WindowController
+from poe_tool.ui.window_display import show_window_when_ready
 
 
 class MouseKeyboardSimulator(
@@ -123,6 +124,7 @@ class MouseKeyboardSimulator(
             'edit_reforge_task_double_click': self.edit_reforge_task_double_click,
             'set_log_level': self.set_log_level_from_ui,
             'update_startup_delay': self.update_startup_delay,
+            'toggle_timing_task_poe_guard': self.toggle_timing_task_poe_guard,
             'toggle_window_topmost': self.toggle_window_topmost,
             'apply_hotkey': self.apply_hotkey,
             'cancel_hotkey': self.cancel_hotkey,
@@ -172,6 +174,7 @@ def run(
 ) -> None:
     """组装并运行应用；测试可注入隔离的配置目录。"""
     root = tk.Tk()
+    root.withdraw()
     app = MouseKeyboardSimulator(
         root,
         config_dir=config_dir,
@@ -179,4 +182,5 @@ def run(
     )
     if auto_close_ms is not None:
         root.after(auto_close_ms, app.on_closing)
+    show_window_when_ready(root)
     root.mainloop()

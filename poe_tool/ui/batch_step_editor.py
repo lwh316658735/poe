@@ -4,6 +4,11 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+from poe_tool.ui.window_display import (
+    create_hidden_toplevel,
+    show_window_when_ready,
+)
+
 
 class BatchStepEditorMixin:
     def batch_edit_delays(self):
@@ -16,17 +21,9 @@ class BatchStepEditorMixin:
             return
         
         # 创建批量编辑对话框
-        dialog = tk.Toplevel(self.edit_window)
+        dialog = create_hidden_toplevel(self.edit_window)
         dialog.title("批量修改延迟")
-        dialog.geometry("450x350")
         dialog.transient(self.edit_window)
-        dialog.grab_set()
-        
-        # 居中显示
-        dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 175
-        dialog.geometry(f"450x350+{x}+{y}")
         
         # 主框架
         main_frame = ttk.Frame(dialog, padding="20")
@@ -83,6 +80,12 @@ class BatchStepEditorMixin:
         ).pack(side=tk.LEFT, padx=(0, 10))
         ttk.Button(button_frame, text="取消", command=dialog.destroy).pack(side=tk.LEFT)
 
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 175
+        show_window_when_ready(dialog, f"450x350+{x}+{y}")
+        dialog.grab_set()
+        value_entry.focus_set()
+
     def _confirm_batch_delay_edit(self, delay_steps, operation_var, value_var, dialog):
         try:
             operation = operation_var.get()
@@ -110,32 +113,47 @@ class BatchStepEditorMixin:
         if operation == "multiply":
             return max(1, int(current * value))
         return max(1, int(value))
+
+    def delete_all_delays(self):
+        """确认后删除当前编辑列表中的全部延迟步骤。"""
+        delay_indexes = [
+            index
+            for index, step in enumerate(self.execution_steps)
+            if self.get_step_info(step)['type'] == 'delay'
+        ]
+        if not delay_indexes:
+            messagebox.showinfo(
+                "提示",
+                "当前执行列表中没有延迟步骤",
+                parent=self.edit_window,
+            )
+            return
+
+        confirmed = messagebox.askyesno(
+            "确认删除",
+            f"确定要删除所有 {len(delay_indexes)} 个延迟步骤吗？",
+            parent=self.edit_window,
+        )
+        if not confirmed:
+            return
+
+        removed = self.step_model.delete_selection(delay_indexes)
+        self.step_counter = len(self.execution_steps)
+        self.refresh_execution_list()
+        self.update_status(f"已删除 {len(removed)} 个延迟步骤")
     
     def batch_add_delays(self):
-        """批量添加延迟：在除了延迟以外的其他功能后面添加延迟"""
-        # 找到所有非延迟步骤
-        non_delay_steps = []
-        for i, step in enumerate(self.execution_steps):
-            step_info = self.get_step_info(step)
-            if step_info['type'] != 'delay':
-                non_delay_steps.append((i, step_info))
+        """在尚未紧跟延迟的非延迟步骤后批量添加延迟。"""
+        candidate_steps = self._batch_delay_candidates()
         
-        if not non_delay_steps:
+        if not candidate_steps:
             messagebox.showinfo("提示", "当前执行列表中没有可以添加延迟的步骤")
             return
         
         # 创建批量添加延迟对话框
-        dialog = tk.Toplevel(self.edit_window)
+        dialog = create_hidden_toplevel(self.edit_window)
         dialog.title("批量添加延迟")
-        dialog.geometry("500x600")
         dialog.transient(self.edit_window)
-        dialog.grab_set()
-        
-        # 居中显示
-        dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 250
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 200
-        dialog.geometry(f"500x600+{x}+{y}")
         
         main_frame = ttk.Frame(dialog, padding="20")
         main_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
@@ -145,8 +163,8 @@ class BatchStepEditorMixin:
         title_label.grid(row=0, column=0, columnspan=2, pady=(0, 20))
         
         # 说明文字
-        info_text = f"将在 {len(non_delay_steps)} 个非延迟步骤后面添加延迟步骤："
-        info_label = ttk.Label(main_frame, text=info_text, font=("Microsoft YaHei", 10))
+        skip_consecutive_var = tk.BooleanVar(value=True)
+        info_label = ttk.Label(main_frame, font=("Microsoft YaHei", 10))
         info_label.grid(row=1, column=0, columnspan=2, pady=(0, 10), sticky=(tk.W,))
         
         # 显示将要添加延迟的步骤列表
@@ -162,10 +180,21 @@ class BatchStepEditorMixin:
         scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
         steps_listbox.configure(yscrollcommand=scrollbar.set)
         
-        # 填充步骤列表
-        for index, step_info in non_delay_steps:
-            step_text = f"步骤{step_info['step']}: {step_info['type']} - {step_info['description'][:30]}..."
-            steps_listbox.insert(tk.END, step_text)
+        def refresh_candidate_preview(*_args):
+            targets = self._batch_delay_targets(
+                candidate_steps,
+                skip_consecutive_var.get(),
+            )
+            info_label.config(
+                text=f"将在 {len(targets)} 个符合条件的步骤后面添加延迟："
+            )
+            steps_listbox.delete(0, tk.END)
+            for _index, step_info in targets:
+                step_text = (
+                    f"步骤{step_info['step']}: {step_info['type']} - "
+                    f"{step_info['description'][:30]}..."
+                )
+                steps_listbox.insert(tk.END, step_text)
         
         list_frame.grid_rowconfigure(0, weight=1)
         list_frame.grid_columnconfigure(0, weight=1)
@@ -183,9 +212,10 @@ class BatchStepEditorMixin:
         options_frame = ttk.LabelFrame(main_frame, text="添加选项", padding="10")
         options_frame.grid(row=4, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 15))
         
-        skip_consecutive_var = tk.BooleanVar(value=True)
         skip_checkbox = ttk.Checkbutton(options_frame, text="跳过连续的相同类型步骤", variable=skip_consecutive_var)
         skip_checkbox.grid(row=0, column=0, sticky=tk.W)
+        skip_consecutive_var.trace_add('write', refresh_candidate_preview)
+        refresh_candidate_preview()
         
         # 按钮区域
         button_frame = ttk.Frame(main_frame)
@@ -195,7 +225,7 @@ class BatchStepEditorMixin:
             button_frame,
             text="添加延迟",
             command=lambda: self._confirm_batch_delay_add(
-                non_delay_steps,
+                candidate_steps,
                 delay_var,
                 skip_consecutive_var,
                 dialog,
@@ -209,40 +239,58 @@ class BatchStepEditorMixin:
         dialog.grid_rowconfigure(0, weight=1)
         dialog.grid_columnconfigure(0, weight=1)
 
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 250
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 200
+        show_window_when_ready(dialog, f"500x600+{x}+{y}")
+        dialog.grab_set()
+        delay_spinbox.focus_set()
+
     def _confirm_batch_delay_add(self, steps, delay_var, skip_var, dialog):
         try:
             delay_ms = int(delay_var.get())
             if delay_ms < 1:
                 raise ValueError
-            indices = self._batch_delay_indices(steps, skip_var.get())
-            for index in indices:
-                self.execution_steps.insert(index + 1, {
+            targets = self._batch_delay_targets(steps, skip_var.get())
+            for index, _step_info in reversed(targets):
+                self.step_model.insert(index + 1, [{
                     'step': 0,
                     'type': 'delay',
                     'params': {'delay_ms': delay_ms},
                     'description': f'延迟 {delay_ms} 毫秒',
-                })
-            for step_number, step in enumerate(self.execution_steps, start=1):
-                self.update_step_info(step, step_num=step_number)
+                }])
             self.step_counter = len(self.execution_steps)
             self.refresh_execution_list()
-            messagebox.showinfo("成功", f"已添加 {len(indices)} 个延迟步骤")
+            messagebox.showinfo("成功", f"已添加 {len(targets)} 个延迟步骤")
             dialog.destroy()
         except ValueError:
             messagebox.showerror("错误", "请输入有效的延迟时间")
         except Exception as exc:
             messagebox.showerror("错误", f"批量添加延迟失败: {exc}")
 
-    @staticmethod
-    def _batch_delay_indices(steps, skip_consecutive):
-        indices = []
-        for position in range(len(steps) - 1, -1, -1):
-            index, info = steps[position]
-            if skip_consecutive and position < len(steps) - 1:
-                if info['type'] == steps[position + 1][1]['type']:
+    def _batch_delay_candidates(self):
+        candidates = []
+        for index, step in enumerate(self.execution_steps):
+            step_info = self.get_step_info(step)
+            if step_info['type'] == 'delay':
+                continue
+            if index + 1 < len(self.execution_steps):
+                next_info = self.get_step_info(self.execution_steps[index + 1])
+                if next_info['type'] == 'delay':
                     continue
-            indices.append(index)
-        return indices
+            candidates.append((index, step_info))
+        return candidates
+
+    @staticmethod
+    def _batch_delay_targets(steps, skip_consecutive):
+        targets = []
+        for position, candidate in enumerate(steps):
+            if skip_consecutive and position < len(steps) - 1:
+                next_candidate = steps[position + 1]
+                is_adjacent = candidate[0] + 1 == next_candidate[0]
+                if is_adjacent and candidate[1]['type'] == next_candidate[1]['type']:
+                    continue
+            targets.append(candidate)
+        return targets
     
 
     def clear_function_list(self):

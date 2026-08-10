@@ -4,6 +4,11 @@
 import tkinter as tk
 from tkinter import ttk
 
+from poe_tool.ui.window_display import (
+    create_hidden_toplevel,
+    show_window_when_ready,
+)
+
 
 class ConditionStepDialogsMixin:
     def create_multi_condition_dialog(self, current_params=None):
@@ -11,19 +16,11 @@ class ConditionStepDialogsMixin:
         is_edit_mode = current_params is not None
         title = "编辑洗物品设置" if is_edit_mode else "洗物品设置"
         
-        dialog = tk.Toplevel(self.edit_window)
+        dialog = create_hidden_toplevel(self.edit_window)
         dialog.title(title)
         size = "800x830"
-        dialog.geometry(size)
         dialog.transient(self.edit_window)
-        dialog.grab_set()
         dialog.resizable(True, True)
-        
-        # 居中显示
-        dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 400
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 415
-        dialog.geometry(f"{size}+{x}+{y}")
         
         # 主框架
         main_frame = ttk.Frame(dialog, padding="10")
@@ -360,7 +357,12 @@ class ConditionStepDialogsMixin:
         # 绑定快捷键
         dialog.bind('<Control-Return>', lambda e: confirm())
         dialog.bind('<Escape>', lambda e: dialog.destroy())
-        
+
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 400
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 415
+        show_window_when_ready(dialog, f"{size}+{x}+{y}")
+        dialog.grab_set()
+
         dialog.wait_window()
         return result[0]
 

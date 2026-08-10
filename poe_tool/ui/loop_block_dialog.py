@@ -4,6 +4,11 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+from poe_tool.ui.window_display import (
+    create_hidden_toplevel,
+    show_window_when_ready,
+)
+
 
 class LoopBlockDialogMixin:
     def create_loop_dialog(self, current_loop_start_params=None, current_loop_end_params=None):
@@ -11,18 +16,10 @@ class LoopBlockDialogMixin:
         is_edit_mode = current_loop_start_params is not None
         title = "编辑循环块" if is_edit_mode else "添加循环块"
         
-        dialog = tk.Toplevel(self.edit_window)
+        dialog = create_hidden_toplevel(self.edit_window)
         dialog.title(title)
-        dialog.geometry("450x600")
         dialog.transient(self.edit_window)
-        dialog.grab_set()
         dialog.resizable(False, False)
-        
-        # 居中显示
-        dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 300
-        dialog.geometry(f"450x600+{x}+{y}")
         
         # 主框架
         main_frame = ttk.Frame(dialog, padding="25")
@@ -196,7 +193,12 @@ class LoopBlockDialogMixin:
         # 绑定快捷键
         dialog.bind('<Return>', lambda e: confirm())
         dialog.bind('<Escape>', lambda e: dialog.destroy())
-        
+
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 225
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 300
+        show_window_when_ready(dialog, f"450x600+{x}+{y}")
+        dialog.grab_set()
+
         # 设置焦点
         loop_count_spinbox.focus()
         loop_count_spinbox.select_range(0, tk.END)

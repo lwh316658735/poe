@@ -165,6 +165,7 @@ class AppSettings:
     task_panel_x: int = 10
     task_panel_y: int = 10
     task_startup_delay: int = 500
+    timing_task_requires_poe_foreground: bool = True
     extra_fields: dict[str, Any] = field(default_factory=dict, repr=False)
 
     def get(self, key: str, default: Any = None) -> Any:
@@ -247,6 +248,7 @@ APP_SETTINGS_FIELDS = {
     "task_panel_x",
     "task_panel_y",
     "task_startup_delay",
+    "timing_task_requires_poe_foreground",
 }
 STEP_FIELDS = {"step", "type", "params", "description", "enabled"}
 INVENTORY_FIELDS = {

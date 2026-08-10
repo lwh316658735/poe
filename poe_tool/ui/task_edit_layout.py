@@ -333,7 +333,13 @@ class TaskEditLayoutMixin:
         
         # 创建Treeview显示执行列表
         exec_columns = ('激活', '步骤', '描述')
-        self.exec_tree = ttk.Treeview(exec_frame, columns=exec_columns, show='headings', height=15)
+        self.exec_tree = ttk.Treeview(
+            exec_frame,
+            columns=exec_columns,
+            show='headings',
+            selectmode='extended',
+            height=15,
+        )
         
         # 设置列标题和宽度
         self.exec_tree.heading('激活', text='激活')
@@ -380,6 +386,7 @@ class TaskEditLayoutMixin:
         ttk.Button(batch_frame, text="清空列表", command=self.clear_function_list, width=12).grid(row=0, column=0, padx=2)
         ttk.Button(batch_frame, text="批量修改延迟", command=self.batch_edit_delays, width=12).grid(row=0, column=1, padx=2)
         ttk.Button(batch_frame, text="批量添加延迟", command=self.batch_add_delays, width=12).grid(row=0, column=2, padx=2)
+        ttk.Button(batch_frame, text="删除所有延迟", command=self.delete_all_delays, width=12).grid(row=0, column=3, padx=2)
         
         # 右侧保存和关闭按钮
         action_frame = ttk.Frame(bottom_tools_frame)

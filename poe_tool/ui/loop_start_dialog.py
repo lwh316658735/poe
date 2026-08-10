@@ -4,6 +4,11 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+from poe_tool.ui.window_display import (
+    create_hidden_toplevel,
+    show_window_when_ready,
+)
+
 
 class LoopStartDialogMixin:
     def create_loop_start_dialog(self, current_params=None):
@@ -11,18 +16,10 @@ class LoopStartDialogMixin:
         is_edit_mode = current_params is not None
         title = "编辑循环设置" if is_edit_mode else "循环设置"
         
-        dialog = tk.Toplevel(self.edit_window)
+        dialog = create_hidden_toplevel(self.edit_window)
         dialog.title(title)
-        dialog.geometry("380x280")
         dialog.transient(self.edit_window)
-        dialog.grab_set()
         dialog.resizable(False, False)
-        
-        # 居中显示
-        dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 190
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 140
-        dialog.geometry(f"380x280+{x}+{y}")
         
         # 主框架 - 简洁设计
         main_frame = ttk.Frame(dialog, padding="25")
@@ -122,7 +119,12 @@ class LoopStartDialogMixin:
         # 绑定快捷键
         dialog.bind('<Return>', lambda e: confirm())
         dialog.bind('<Escape>', lambda e: dialog.destroy())
-        
+
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 190
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 140
+        show_window_when_ready(dialog, f"380x280+{x}+{y}")
+        dialog.grab_set()
+
         # 设置焦点到第一个输入框
         loop_count_spinbox.focus()
         loop_count_spinbox.select_range(0, tk.END)

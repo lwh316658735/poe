@@ -137,18 +137,18 @@ class TimingTaskService(ManagerBoundService):
         
         try:
             while task.running and not stop_event.is_set():
-                # 检查POE窗口是否在前台
-                is_foreground, status = self.window_manager.is_poe_window_foreground()
-                if not is_foreground:
-                    self.log_warning(f"⚠ POE窗口不在前台({status})，停止定时任务 {task_id}")
-                    task.running = False
-                    task.status = '已停止'
-                    # 延迟触发UI更新，避免线程冲突
-                    try:
-                        self._notify_ui()
-                    except Exception as ui_error:
-                        self.log_debug(f"UI更新失败 (忽略): {str(ui_error)}")
-                    break
+                if self.app_settings.timing_task_requires_poe_foreground:
+                    is_foreground, status = self.window_manager.is_poe_window_foreground()
+                    if not is_foreground:
+                        self.log_warning(f"⚠ POE窗口不在前台({status})，停止定时任务 {task_id}")
+                        task.running = False
+                        task.status = '已停止'
+                        # 延迟触发UI更新，避免线程冲突
+                        try:
+                            self._notify_ui()
+                        except Exception as ui_error:
+                            self.log_debug(f"UI更新失败 (忽略): {str(ui_error)}")
+                        break
                 
                 # 执行按键操作
                 try:

@@ -48,10 +48,30 @@ class SettingsTabLayoutsMixin:
         self.task_startup_delay_spinbox.grid(row=0, column=1, padx=(0, 5))
         ttk.Label(delay_frame, text="毫秒", font=("Microsoft YaHei", 9)).grid(row=0, column=2, sticky=tk.W)
         self.task_startup_delay_var.trace_add('write', lambda *args: self.callbacks.get('update_startup_delay', lambda: None)())
+
+        # 定时任务 POE 前台限制
+        timing_guard_frame = ttk.Frame(app_frame)
+        timing_guard_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        self.timing_task_requires_poe_foreground_var = tk.BooleanVar(value=True)
+        self.timing_task_poe_guard_check = ttk.Checkbutton(
+            timing_guard_frame,
+            text="定时任务仅在 POE 窗口前台时运行",
+            variable=self.timing_task_requires_poe_foreground_var,
+            command=self.callbacks.get('toggle_timing_task_poe_guard', lambda: None),
+        )
+        self.timing_task_poe_guard_check.grid(row=0, column=0, sticky=tk.W)
+        ttk.Label(
+            timing_guard_frame,
+            text="关闭后，定时任务会向当前前台程序发送按键，即使 POE 未启动。",
+            foreground="#b36b00",
+            font=("Microsoft YaHei", 8),
+            wraplength=330,
+            justify=tk.LEFT,
+        ).grid(row=1, column=0, sticky=tk.W, padx=(20, 0), pady=(2, 0))
         
         # 窗口置顶设置
         topmost_frame = ttk.Frame(app_frame)
-        topmost_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        topmost_frame.grid(row=3, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
         self.window_topmost_var = tk.BooleanVar(value=False)
         self.window_topmost_check = ttk.Checkbutton(topmost_frame, text="保持窗口在最前", 
                                                    variable=self.window_topmost_var,
@@ -60,7 +80,7 @@ class SettingsTabLayoutsMixin:
         
         # 任务窗口面板显示设置
         task_panel_frame = ttk.Frame(app_frame)
-        task_panel_frame.grid(row=3, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        task_panel_frame.grid(row=4, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
         self.show_task_panel_var = tk.BooleanVar(value=True)
         self.show_task_panel_check = ttk.Checkbutton(task_panel_frame, text="显示任务窗口面板", 
                                                     variable=self.show_task_panel_var,

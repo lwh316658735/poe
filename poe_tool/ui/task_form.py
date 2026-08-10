@@ -5,25 +5,21 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 from poe_tool.domain.models import DEFAULT_START_POSITION
+from poe_tool.ui.window_display import (
+    create_hidden_toplevel,
+    show_window_when_ready,
+)
 
 
 class TaskFormMixin:
     def open_task_create_window(self):
         """打开任务创建窗口"""
         # 创建美化的任务创建对话框
-        dialog = tk.Toplevel(self.parent)
+        dialog = create_hidden_toplevel(self.parent)
         size = "550x700"
         dialog.title("创建任务")
-        dialog.geometry(size)
         dialog.transient(self.parent)
-        dialog.grab_set()
         dialog.resizable(False, False)
-        
-        # 居中显示
-        dialog.update_idletasks()
-        x = (dialog.winfo_screenwidth() // 2) - (480 // 2)
-        y = (dialog.winfo_screenheight() // 2) - (420)
-        dialog.geometry(f"{size}+{x}+{y}")
         
         # 主框架 - 美化设计
         main_frame = ttk.Frame(dialog, padding="25")
@@ -233,6 +229,12 @@ class TaskFormMixin:
         # 绑定快捷键
         dialog.bind('<Return>', lambda e: create_task())
         dialog.bind('<Escape>', lambda e: dialog.destroy())
+
+        x = (dialog.winfo_screenwidth() // 2) - (480 // 2)
+        y = (dialog.winfo_screenheight() // 2) - 420
+        show_window_when_ready(dialog, f"{size}+{x}+{y}")
+        dialog.grab_set()
+        task_name_entry.focus_set()
     
     def open_task_edit_window(self, task_id):
         """打开任务编辑窗口"""
@@ -253,18 +255,10 @@ class TaskFormMixin:
         self.current_edit_task = self.task_manager.reforge_tasks[task_id]
         
         # 创建新的编辑窗口
-        self.edit_window = tk.Toplevel(self.parent)
+        self.edit_window = create_hidden_toplevel(self.parent)
         self.edit_window.title(f"编辑任务 - {self.current_edit_task.name}")
         size = "1280x1080"
-        self.edit_window.geometry(size)
         self.edit_window.transient(self.parent)
-        self.edit_window.grab_set()
-        
-        # 居中显示窗口
-        self.edit_window.update_idletasks()
-        x = (self.edit_window.winfo_screenwidth() // 2) - (1280 // 2)
-        y = (self.edit_window.winfo_screenheight() // 2) - (1080 // 2)
-        self.edit_window.geometry(f"{size}+{x}+{y}")
         
         # 旧任务未保存起始位置时也统一从背包第1格开始。
         self.selected_start_position = (
@@ -274,4 +268,9 @@ class TaskFormMixin:
         
         # 创建编辑窗口内容
         self.create_edit_window_content()
+
+        x = (self.edit_window.winfo_screenwidth() // 2) - (1280 // 2)
+        y = (self.edit_window.winfo_screenheight() // 2) - (1080 // 2)
+        show_window_when_ready(self.edit_window, f"{size}+{x}+{y}")
+        self.edit_window.grab_set()
     

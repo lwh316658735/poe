@@ -21,7 +21,7 @@ class StepEditActionsMixin:
         if not selection:
             return
         
-        item = selection[0]
+        item = self._focused_selection_item(selection, event)
         values = self.exec_tree.item(item)['values']
         
         # 检查是否点击了激活列

@@ -5,6 +5,10 @@ import tkinter as tk
 from tkinter import ttk
 
 from poe_tool.domain.models import DEFAULT_CLICK_TYPES
+from poe_tool.ui.window_display import (
+    create_hidden_toplevel,
+    show_window_when_ready,
+)
 
 
 class ClickStepDialogMixin:
@@ -13,18 +17,10 @@ class ClickStepDialogMixin:
         is_edit_mode = current_params is not None
         title = "编辑鼠标点击" if is_edit_mode else "鼠标点击设置"
         
-        dialog = tk.Toplevel(self.edit_window)
+        dialog = create_hidden_toplevel(self.edit_window)
         dialog.title(title)
-        dialog.geometry("350x320")
         dialog.transient(self.edit_window)
-        dialog.grab_set()
         dialog.resizable(False, False)
-        
-        # 居中显示
-        dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 175
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 160
-        dialog.geometry(f"350x320+{x}+{y}")
         
         # 主框架
         main_frame = ttk.Frame(dialog, padding="25")
@@ -123,7 +119,12 @@ class ClickStepDialogMixin:
         # 绑定快捷键
         dialog.bind('<Return>', lambda e: confirm())
         dialog.bind('<Escape>', lambda e: dialog.destroy())
-        
+
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 175
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 160
+        show_window_when_ready(dialog, f"350x320+{x}+{y}")
+        dialog.grab_set()
+
         # 设置焦点
         click_type_combo.focus()
         

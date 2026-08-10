@@ -6,6 +6,10 @@ from tkinter import ttk, messagebox
 from typing import List, Optional, Tuple, Union
 
 from poe_tool.domain.models import ExecutionStep
+from poe_tool.ui.window_display import (
+    create_hidden_toplevel,
+    show_window_when_ready,
+)
 
 
 class BasicStepDialogsMixin:
@@ -89,18 +93,10 @@ class BasicStepDialogsMixin:
     
     def create_mouse_move_dialog(self, current_params=None):
         """创建统一的鼠标移动对话框"""
-        dialog = tk.Toplevel(self.edit_window)
+        dialog = create_hidden_toplevel(self.edit_window)
         dialog.title("🖱️ 鼠标移动设置")
-        dialog.geometry("520x400")
         dialog.transient(self.edit_window)
-        dialog.grab_set()
         dialog.resizable(False, False)
-        
-        # 居中显示
-        dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 260
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 200
-        dialog.geometry(f"520x400+{x}+{y}")
         
         # 主框架
         main_frame = ttk.Frame(dialog, padding="25")
@@ -257,7 +253,12 @@ class BasicStepDialogsMixin:
         # 绑定键盘快捷键
         dialog.bind('<Return>', lambda e: confirm())
         dialog.bind('<Escape>', lambda e: dialog.destroy())
-        
+
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 260
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 200
+        show_window_when_ready(dialog, f"520x400+{x}+{y}")
+        dialog.grab_set()
+
         dialog.wait_window()
         return result[0]
     

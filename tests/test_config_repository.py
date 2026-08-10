@@ -234,6 +234,21 @@ class ConfigRepositoryTests(unittest.TestCase):
         self.assertEqual(saved["plugin_setting"], "keep")
         self.assertTrue(saved["window_topmost"])
 
+    def test_timing_task_poe_guard_defaults_enabled_and_round_trips(self) -> None:
+        self._write(SETTINGS_FILE, {"log_level": 3})
+
+        settings = self.repository.load_settings()
+        self.assertTrue(settings.timing_task_requires_poe_foreground)
+
+        settings.timing_task_requires_poe_foreground = False
+        self.repository.save_settings(settings)
+
+        reloaded = self.repository.load_settings()
+        self.assertFalse(reloaded.timing_task_requires_poe_foreground)
+        self.assertFalse(
+            self._read(SETTINGS_FILE)["timing_task_requires_poe_foreground"]
+        )
+
     def test_coordinate_unknown_entries_survive_save(self) -> None:
         self._write(COORDINATES_FILE, {
             "1920x1080": {

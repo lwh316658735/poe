@@ -7,6 +7,10 @@ from tkinter import ttk, messagebox
 from poe_tool.domain.models import (
     KEYBOARD_ACTION_MAPPING, KEYBOARD_ACTION_REVERSE_MAPPING,
 )
+from poe_tool.ui.window_display import (
+    create_hidden_toplevel,
+    show_window_when_ready,
+)
 
 
 class LoopStepDialogsMixin:
@@ -15,18 +19,10 @@ class LoopStepDialogsMixin:
         is_edit_mode = current_params is not None
         title = "编辑键盘操作" if is_edit_mode else "键盘操作设置"
         
-        dialog = tk.Toplevel(self.edit_window)
+        dialog = create_hidden_toplevel(self.edit_window)
         dialog.title(title)
-        dialog.geometry("400x320")
         dialog.transient(self.edit_window)
-        dialog.grab_set()
         dialog.resizable(False, False)
-        
-        # 居中显示
-        dialog.update_idletasks()
-        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
-        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 160
-        dialog.geometry(f"400x320+{x}+{y}")
         
         # 主框架 - 简洁设计
         main_frame = ttk.Frame(dialog, padding="25")
@@ -184,7 +180,12 @@ class LoopStepDialogsMixin:
         
         dialog.bind('<Return>', on_return)
         dialog.bind('<Escape>', on_escape)
-        
+
+        x = self.edit_window.winfo_x() + (self.edit_window.winfo_width() // 2) - 200
+        y = self.edit_window.winfo_y() + (self.edit_window.winfo_height() // 2) - 160
+        show_window_when_ready(dialog, f"400x320+{x}+{y}")
+        dialog.grab_set()
+
         dialog.wait_window()
         return result[0]
     

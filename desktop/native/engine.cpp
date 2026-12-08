@@ -1,0 +1,193 @@
+#include "engine.hpp"
+#include "flow_graph.hpp"
+#include "task_execution.hpp"
+
+#include <algorithm>
+#include <atomic>
+#include <mutex>
+#include <thread>
+
+namespace poe {
+namespace {
+
+struct Job {
+    std::string kind;
+    std::string id;
+    std::shared_ptr<std::atomic<bool>> done = std::make_shared<std::atomic<bool>>(false);
+    std::jthread worker;
+};
+
+void run_timing(Platform& platform, const Json& documents, std::string_view id, std::stop_token stop) {
+    const auto& config = member(member(member(documents, "timing"), "tasks"), id);
+    if (config.is_null() || !flag(config, "active", true)) throw std::runtime_error("定时任务未启用");
+    const auto key = text(config, "key");
+    const int interval = integer(config, "interval");
+    if (interval <= 0 || key.empty()) throw std::runtime_error("定时任务的按键或间隔无效");
+    const bool guard = flag(member(documents, "settings"), "timing_task_requires_poe_foreground", true);
+    for (;;) {
+        wait_for(stop, 0);
+        platform.press(key, guard);
+        wait_for(stop, interval / 1000.0);
+    }
+}
+
+void run_clicker(Platform& platform, const Json& settings, const std::string& kind,
+                 std::stop_token stop, const std::function<void(const std::string&)>& log) {
+    const int interval = integer(settings, kind + "_click_interval", 20);
+    if (interval <= 0) throw std::runtime_error("连点间隔必须大于零");
+    InputSession input(platform, log);
+    for (;;) {
+        wait_for(stop, 0);
+        if (platform.failsafe()) throw std::runtime_error("鼠标进入屏幕角落，连点已停止");
+        if (platform.game().foreground) {
+            if (kind == "left") input.hold("ctrl");
+            platform.click(kind);
+        } else {
+            input.release("ctrl");
+        }
+        wait_for(stop, interval / 1000.0);
+    }
+}
+
+}
+
+struct Engine::Impl {
+    Emit emit;
+    std::unique_ptr<Platform> platform;
+    mutable std::mutex jobs_mutex;
+    std::mutex clipboard_mutex;
+    std::vector<std::unique_ptr<Job>> jobs;
+
+    Impl(Emit callback, std::unique_ptr<Platform> input)
+        : emit(std::move(callback)), platform(std::move(input)) {}
+
+    Json state() const;
+    void log(const std::string& value) const;
+    void run(Job& job, Json docs, bool delayed, const std::vector<std::shared_ptr<std::atomic<bool>>>& previous, std::stop_token stop);
+};
+
+Json Engine::Impl::state() const {
+    const std::lock_guard lock(jobs_mutex);
+    auto running = Json::array();
+    for (const auto& job : jobs) {
+        if (*job->done) continue;
+        running.push_back({{"kind", job->kind}, {"id", job->id}, {"stopping", job->worker.get_stop_token().stop_requested()}});
+    }
+    return {{"running", std::move(running)}};
+}
+
+void Engine::Impl::log(const std::string& value) const {
+    emit("log.batch", {{"messages", Json::array({value})}});
+}
+
+void Engine::Impl::run(Job& job, Json docs, bool delayed,
+                       const std::vector<std::shared_ptr<std::atomic<bool>>>& previous, std::stop_token stop) {
+    try {
+        for (const auto& retired : previous) while (!retired->load()) wait_for(stop, 0.01);
+        const auto& settings = member(docs, "settings");
+        if (delayed) wait_for(stop, std::max(0, integer(settings, "task_startup_delay", 500)) / 1000.0);
+        if (job.kind == "reforge") {
+            TaskExecution task(*platform, clipboard_mutex, std::move(docs), stop, emit);
+            task.run(job.id);
+        } else if (job.kind == "timing") {
+            run_timing(*platform, docs, job.id, stop);
+        } else {
+            run_clicker(*platform, settings, job.kind, stop, [this](const auto& message) { log(message); });
+        }
+    } catch (const Cancelled&) {
+        log("任务已停止");
+    } catch (const std::exception& error) {
+        log(std::string("任务已停止：") + error.what());
+    }
+    *job.done = true;
+    // 界面使用任务事件作为刷新信号。线程标记结束后不再访问 Job。
+    emit("task.state", Json::object());
+}
+
+Engine::Engine(Emit emit, std::unique_ptr<Platform> platform)
+    : impl_(std::make_unique<Impl>(std::move(emit), std::move(platform))) {}
+
+Engine::~Engine() {
+    stop_all();
+    std::vector<std::unique_ptr<Job>> retired;
+    {
+        std::lock_guard lock(impl_->jobs_mutex);
+        retired.swap(impl_->jobs);
+    }
+}
+
+void Engine::start(std::string kind, std::string id, const Json& documents, bool delayed) {
+    if (kind != "left" && kind != "right" && kind != "timing" && kind != "reforge") throw std::runtime_error("未知任务类型");
+    if ((kind == "timing" || kind == "reforge") && id.empty()) throw std::runtime_error("任务 ID 缺失");
+    if (kind == "reforge") reject_removed_task_chain(member(member(documents, "reforge"), "tasks"), id);
+    if (kind == "left" || kind == "right") id.clear();
+    auto job = std::make_unique<Job>();
+    job->kind = std::move(kind);
+    job->id = std::move(id);
+    std::vector<std::unique_ptr<Job>> retired;
+    std::vector<std::shared_ptr<std::atomic<bool>>> previous;
+    {
+        std::lock_guard lock(impl_->jobs_mutex);
+        for (auto it = impl_->jobs.begin(); it != impl_->jobs.end();) {
+            if (*(*it)->done) {
+                retired.push_back(std::move(*it));
+                it = impl_->jobs.erase(it);
+            } else {
+                auto& other = **it++;
+                if (other.kind == job->kind && other.id == job->id) return;
+                if (other.kind == "reforge" && job->kind == "reforge") {
+                    other.worker.request_stop();
+                    previous.push_back(other.done);
+                }
+            }
+        }
+        auto* pointer = job.get();
+        job->worker = std::jthread([engine = impl_.get(), pointer, docs = documents, delayed, previous](std::stop_token stop) mutable {
+            engine->run(*pointer, std::move(docs), delayed, previous, stop);
+        });
+        impl_->jobs.push_back(std::move(job));
+    }
+    impl_->emit("task.state", state());
+}
+
+void Engine::stop(std::string_view kind, std::string_view id) {
+    {
+        std::lock_guard lock(impl_->jobs_mutex);
+        for (auto& job : impl_->jobs) {
+            if (job->kind == kind && (id.empty() || job->id == id)) job->worker.request_stop();
+        }
+    }
+    impl_->emit("task.state", state());
+}
+
+void Engine::stop_all() {
+    {
+        std::lock_guard lock(impl_->jobs_mutex);
+        for (auto& job : impl_->jobs) job->worker.request_stop();
+    }
+    impl_->emit("task.state", state());
+}
+
+Json Engine::state() const { return impl_->state(); }
+
+Json Engine::window_status() const {
+    const auto game = impl_->platform->game();
+    const auto [x, y] = impl_->platform->cursor();
+    const auto inside = game.contains(x, y);
+    return {
+        {"available", game.available()}, {"foreground", game.foreground},
+        {"width", game.width}, {"height", game.height}, {"resolution", game.resolution()},
+        {"mouse_inside", inside}, {"x", game.available() ? Json(x - game.x) : Json()},
+        {"y", game.available() ? Json(y - game.y) : Json()},
+    };
+}
+
+Json Engine::capture_coordinate() const {
+    const auto result = window_status();
+    if (!flag(result, "foreground") || !flag(result, "mouse_inside")) {
+        throw std::runtime_error("请将鼠标移到前台 POE 窗口内");
+    }
+    return {{"x", result.at("x")}, {"y", result.at("y")}, {"resolution", result.at("resolution")}};
+}
+
+}

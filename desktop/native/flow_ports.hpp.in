@@ -1,0 +1,3 @@
+#pragma once
+
+inline constexpr char flow_ports_json[] = R"ports(@POE_FLOW_PORTS@)ports";

@@ -1,0 +1,265 @@
+#include "browser.hpp"
+#include "../win_text.hpp"
+
+#include <WebView2.h>
+#include <atomic>
+#include <cwchar>
+
+namespace poe {
+namespace {
+
+constexpr std::wstring_view local_page = L"https://poe.local/index.html";
+constexpr wchar_t local_host[] = L"poe.local";
+constexpr std::size_t message_limit = 2 * 1024 * 1024;
+
+struct Release {
+    void operator()(IUnknown* value) const { if (value) value->Release(); }
+};
+
+template<class T> using Com = std::unique_ptr<T, Release>;
+using CoString = std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)>;
+
+template<class T> Com<T> retain(T* value) {
+    if (value) value->AddRef();
+    return Com<T>(value);
+}
+
+GUID guid(const wchar_t* name) {
+    GUID value{};
+    if (FAILED(IIDFromString(name, &value))) throw std::runtime_error("WebView2 接口标识无效");
+    return value;
+}
+
+template<class Interface, class... Args>
+class Handler final : public Interface {
+public:
+    Handler(GUID iid, std::function<HRESULT(Args...)> invoke) : iid_(iid), invoke_(std::move(invoke)) {}
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID requested, void** output) override {
+        if (!output) return E_POINTER;
+        *output = nullptr;
+        if (!IsEqualGUID(requested, IID_IUnknown) && !IsEqualGUID(requested, iid_)) return E_NOINTERFACE;
+        *output = static_cast<Interface*>(this);
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const auto count = --references_;
+        if (!count) delete this;
+        return count;
+    }
+    HRESULT STDMETHODCALLTYPE Invoke(Args... args) override {
+        try { return invoke_(args...); }
+        catch (...) { return E_FAIL; }
+    }
+
+private:
+    GUID iid_;
+    std::function<HRESULT(Args...)> invoke_;
+    std::atomic<ULONG> references_{1};
+};
+
+template<class Interface, class... Args, class F>
+Com<Interface> handler(const wchar_t* id, F&& function) {
+    return Com<Interface>(new Handler<Interface, Args...>(guid(id), std::forward<F>(function)));
+}
+
+bool trusted(const wchar_t* url) {
+    if (!url) return false;
+    const std::wstring_view value(url);
+    return value == local_page || (value.starts_with(local_page) && value[local_page.size()] == L'#');
+}
+
+void ok(HRESULT result, const char* error) {
+    if (FAILED(result)) throw std::runtime_error(error);
+}
+
+// Load the x64 redistributable delivered alongside the EXE at an absolute path.
+auto factory(const std::filesystem::path& dir) {
+    using Create = decltype(&CreateCoreWebView2EnvironmentWithOptions);
+    static const auto module = LoadLibraryExW((dir / "WebView2Loader.dll").c_str(), nullptr,
+                                              LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+    const auto function = module ? GetProcAddress(module, "CreateCoreWebView2EnvironmentWithOptions") : nullptr;
+    if (!function) throw std::runtime_error("找不到发行包中的 WebView2Loader.dll");
+    return reinterpret_cast<Create>(function);
+}
+
+}
+
+struct Browser::State : std::enable_shared_from_this<Browser::State> {
+    HWND window = nullptr;
+    std::filesystem::path dir;
+    bool panel = false;
+    bool desired_visible = true;
+    bool loaded = false;
+    Com<ICoreWebView2Controller> controller;
+    Com<ICoreWebView2> web;
+    std::function<void(Json)> request;
+    std::function<void(std::string)> failure;
+
+    ~State() { if (controller) controller->Close(); }
+    HRESULT create_controller(HRESULT status, ICoreWebView2Environment* environment);
+    HRESULT attach(HRESULT status, ICoreWebView2Controller* value);
+    void listeners();
+    void incoming(ICoreWebView2WebMessageReceivedEventArgs* args) const;
+    void bounds() const;
+};
+
+HRESULT Browser::State::create_controller(HRESULT status, ICoreWebView2Environment* environment) {
+    if (FAILED(status) || !environment) {
+        failure("无法启动 WebView2，请安装或修复 Microsoft Edge WebView2 Evergreen 运行时");
+        return E_FAIL;
+    }
+    const auto weak = weak_from_this();
+    auto callback = handler<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler, HRESULT, ICoreWebView2Controller*>(
+        L"{6c4819f3-c9b7-4260-8127-c9f5bde7f68c}",
+        [weak](HRESULT code, auto* value) {
+            if (auto state = weak.lock()) return state->attach(code, value);
+            return S_OK;
+        });
+    const auto result = environment->CreateCoreWebView2Controller(window, callback.get());
+    if (FAILED(result)) failure("无法创建 WebView2 窗口");
+    return result;
+}
+
+HRESULT Browser::State::attach(HRESULT status, ICoreWebView2Controller* value) {
+    try {
+        ok(status, "无法创建 WebView2 控制器");
+        if (!value) throw std::runtime_error("WebView2 控制器不可用");
+        controller = retain(value);
+        ICoreWebView2* core = nullptr;
+        ok(controller->get_CoreWebView2(&core), "无法获取 WebView2 接口");
+        web.reset(core);
+        const auto iid = guid(L"{A0D6DF20-3B92-416D-AA0C-437A9C727857}");
+        ICoreWebView2_3* mapped = nullptr;
+        ok(web->QueryInterface(iid, reinterpret_cast<void**>(&mapped)), "WebView2 运行时版本过低");
+        const Com<ICoreWebView2_3> v3(mapped);
+        ok(v3->SetVirtualHostNameToFolderMapping(local_host, (dir / "web").c_str(),
+            COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY), "无法加载应用界面资源");
+        listeners();
+        bounds();
+        controller->put_IsVisible(desired_visible);
+        auto url = std::wstring(local_page);
+        if (panel) url += L"#panel";
+        ok(web->Navigate(url.c_str()), "无法打开本地界面");
+        return S_OK;
+    } catch (const std::exception& error) {
+        failure(error.what());
+        return E_FAIL;
+    }
+}
+
+void Browser::State::listeners() {
+    ICoreWebView2Settings* raw_settings = nullptr;
+    ok(web->get_Settings(&raw_settings), "无法设置 WebView2 安全选项");
+    const Com<ICoreWebView2Settings> settings(raw_settings);
+    settings->put_AreHostObjectsAllowed(FALSE);
+    settings->put_AreDevToolsEnabled(FALSE);
+    settings->put_AreDefaultContextMenusEnabled(FALSE);
+    settings->put_AreDefaultScriptDialogsEnabled(FALSE);
+    settings->put_IsStatusBarEnabled(FALSE);
+    EventRegistrationToken token{};
+    auto accelerator = handler<ICoreWebView2AcceleratorKeyPressedEventHandler, ICoreWebView2Controller*, ICoreWebView2AcceleratorKeyPressedEventArgs*>(
+        L"{b29c7e28-fa79-41a8-8e44-65811c76dcb2}", [](auto*, auto* args) {
+            UINT key = 0;
+            const auto result = args->get_VirtualKey(&key);
+            if (FAILED(result)) return result;
+            return key == VK_F5 ? args->put_Handled(TRUE) : S_OK;
+        });
+    ok(controller->add_AcceleratorKeyPressed(accelerator.get(), &token), "无法禁用 WebView2 的 F5 刷新快捷键");
+    const auto weak = weak_from_this();
+    auto navigation = handler<ICoreWebView2NavigationStartingEventHandler, ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs*>(
+        L"{9adbe429-f36d-432b-9ddc-f8881fbd76e3}", [](auto*, auto* args) {
+            wchar_t* uri = nullptr;
+            args->get_Uri(&uri);
+            CoString owned(uri, &CoTaskMemFree);
+            return args->put_Cancel(!trusted(owned.get()));
+        });
+    ok(web->add_NavigationStarting(navigation.get(), &token), "无法限制 WebView2 导航");
+    auto popup = handler<ICoreWebView2NewWindowRequestedEventHandler, ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs*>(
+        L"{d4c185fe-c81c-4989-97af-2d3fa7ab5651}", [](auto*, auto* args) { return args->put_Handled(TRUE); });
+    ok(web->add_NewWindowRequested(popup.get(), &token), "无法限制 WebView2 弹窗");
+    auto permission = handler<ICoreWebView2PermissionRequestedEventHandler, ICoreWebView2*, ICoreWebView2PermissionRequestedEventArgs*>(
+        L"{15e1c6a3-c72a-4df3-91d7-d097fbec6bfd}", [](auto*, auto* args) {
+            return args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY);
+        });
+    ok(web->add_PermissionRequested(permission.get(), &token), "无法限制 WebView2 权限");
+    auto message = handler<ICoreWebView2WebMessageReceivedEventHandler, ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs*>(
+        L"{57213f19-00e6-49fa-8e07-898ea01ecbd2}", [weak](auto*, auto* args) {
+            if (auto state = weak.lock()) state->incoming(args);
+            return S_OK;
+        });
+    ok(web->add_WebMessageReceived(message.get(), &token), "无法接收界面消息");
+    auto completion = handler<ICoreWebView2NavigationCompletedEventHandler, ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs*>(
+        L"{d33a35bf-1c49-4f98-93ab-006e0533fe1c}", [weak](auto*, auto* args) {
+            if (auto state = weak.lock()) {
+                BOOL success = FALSE;
+                args->get_IsSuccess(&success);
+                state->loaded = success != FALSE;
+                if (!success) state->failure("本地界面加载失败");
+            }
+            return S_OK;
+        });
+    ok(web->add_NavigationCompleted(completion.get(), &token), "无法监听 WebView2 加载状态");
+    auto failed = handler<ICoreWebView2ProcessFailedEventHandler, ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs*>(
+        L"{79e0aea4-990b-42d9-aa1d-0fcc2e5bc7f1}", [weak](auto*, auto*) {
+            if (auto state = weak.lock()) state->failure("WebView2 进程意外退出");
+            return S_OK;
+        });
+    ok(web->add_ProcessFailed(failed.get(), &token), "无法监听 WebView2 进程状态");
+}
+
+void Browser::State::incoming(ICoreWebView2WebMessageReceivedEventArgs* args) const {
+    wchar_t* source = nullptr;
+    args->get_Source(&source);
+    const CoString owned_source(source, &CoTaskMemFree);
+    if (!trusted(owned_source.get())) return;
+    wchar_t* json = nullptr;
+    args->get_WebMessageAsJson(&json);
+    const CoString owned(json, &CoTaskMemFree);
+    if (!json || std::wcslen(json) > message_limit) return;
+    auto message = Json::parse(utf8(json), nullptr, false);
+    if (message.is_object()) request(std::move(message));
+}
+
+void Browser::State::bounds() const {
+    if (!controller) return;
+    RECT bounds{};
+    GetClientRect(window, &bounds);
+    controller->put_Bounds(bounds);
+}
+
+Browser::Browser() : state_(std::make_shared<State>()) {}
+Browser::~Browser() = default;
+
+void Browser::open(HWND owner, const std::filesystem::path& directory, const std::filesystem::path& profile,
+                   bool panel, std::function<void(Json)> request, std::function<void(std::string)> failed) {
+    state_->window = owner;
+    state_->dir = directory;
+    state_->panel = panel;
+    state_->request = std::move(request);
+    state_->failure = std::move(failed);
+    const std::weak_ptr weak = state_;
+    auto callback = handler<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler, HRESULT, ICoreWebView2Environment*>(
+        L"{4e8a3389-c9d8-4bd2-b6b5-124fee6cc14d}", [weak](HRESULT status, auto* environment) {
+            if (auto state = weak.lock()) return state->create_controller(status, environment);
+            return S_OK;
+        });
+    ok(factory(directory)(nullptr, profile.c_str(), nullptr, callback.get()),
+       "WebView2 运行时不可用，请安装 Microsoft Edge WebView2 Evergreen");
+}
+
+void Browser::resize(HWND owner) { if (state_->window == owner) state_->bounds(); }
+void Browser::visible(bool value) {
+    state_->desired_visible = value;
+    if (state_->controller) state_->controller->put_IsVisible(value);
+}
+bool Browser::ready() const { return state_->loaded; }
+void Browser::send(const Json& message) {
+    if (!state_->web) return;
+    auto encoded = message.dump(-1, ' ', false, Json::error_handler_t::replace);
+    state_->web->PostWebMessageAsJson(wide(encoded).c_str());
+}
+
+}

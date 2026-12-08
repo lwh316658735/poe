@@ -1,0 +1,393 @@
+#include "host.hpp"
+#include "browser.hpp"
+#include "hotkeys.hpp"
+#include "tray.hpp"
+#include "../win_text.hpp"
+
+#include <dwmapi.h>
+#include <objbase.h>
+#include <algorithm>
+#include <deque>
+#include <mutex>
+
+namespace poe {
+namespace {
+
+constexpr wchar_t title[] = L"流放之路工具";
+constexpr wchar_t window_class[] = L"PoeDesktopWindow";
+constexpr UINT dispatch_message = WM_APP + 1;
+constexpr UINT hotkey_message = WM_APP + 2;
+constexpr UINT exit_message = WM_APP + 3;
+constexpr UINT_PTR event_timer = 1, smoke_timer = 2;
+constexpr int main_min_width = 820, main_min_height = 620;
+
+RECT work_area(HMONITOR monitor) {
+    MONITORINFO info{};
+    info.cbSize = sizeof(info);
+    return GetMonitorInfoW(monitor, &info) ? info.rcWork : RECT{};
+}
+
+void style_caption(HWND window) {
+    HIGHCONTRASTW contrast{};
+    contrast.cbSize = sizeof(contrast);
+    const bool high_contrast = SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0) &&
+        (contrast.dwFlags & HCF_HIGHCONTRASTON);
+    const BOOL dark = !high_contrast;
+    // Match the WebView sidebar and status bar. Older Windows versions keep their system colors.
+    const COLORREF background = dark ? RGB(17, 25, 35) : DWMWA_COLOR_DEFAULT;
+    const COLORREF foreground = dark ? RGB(233, 238, 244) : DWMWA_COLOR_DEFAULT;
+    DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
+    DwmSetWindowAttribute(window, DWMWA_CAPTION_COLOR, &background, sizeof(background));
+    DwmSetWindowAttribute(window, DWMWA_TEXT_COLOR, &foreground, sizeof(foreground));
+}
+
+class Shell {
+public:
+    Shell(HINSTANCE instance, DesktopApp app) : instance_(instance), app_(std::move(app)) {}
+    ~Shell() { hotkeys_.reset(); }
+    int run();
+
+private:
+    struct Window {
+        Shell* shell;
+        bool panel;
+        HWND handle = nullptr;
+        Browser browser;
+    };
+    static LRESULT CALLBACK procedure(HWND hwnd, UINT id, WPARAM wparam, LPARAM lparam);
+    LRESULT message(Window& window, UINT id, WPARAM wparam, LPARAM lparam);
+    void create_main();
+    void create(Window& window, int x, int y, int width, int height);
+    void configure(const Json& settings);
+    void dispatch();
+    void forward_events();
+    void configure_hotkeys();
+    void dispatch_hotkeys();
+    void close(bool panel);
+    void request_close(bool from_tray);
+    void hide(bool remember);
+    void remember_close(bool to_tray);
+    void restore();
+    void failure(const std::string& error);
+    Json command(Window& origin, std::string_view method, const Json& params);
+    HINSTANCE instance_;
+    DesktopApp app_;
+    Window main_{this, false, nullptr, Browser{}}, panel_{this, true, nullptr, Browser{}};
+    std::unique_ptr<Tray> tray_;
+    std::unique_ptr<Hotkeys> hotkeys_;
+    std::deque<std::pair<Window*, Json>> requests_;
+    std::deque<Json> key_events_;
+    std::mutex key_mutex_;
+    Json settings_ = Json::object();
+    UINT taskbar_created_ = 0;
+    bool dispatching_ = false;
+    bool hidden_ = false;
+    bool failed_ = false;
+};
+
+LRESULT CALLBACK Shell::procedure(HWND hwnd, UINT id, WPARAM wparam, LPARAM lparam) {
+    if (id == WM_NCCREATE) {
+        const auto* create = reinterpret_cast<CREATESTRUCTW*>(lparam);
+        auto* window = static_cast<Window*>(create->lpCreateParams);
+        window->handle = hwnd;
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(window));
+    }
+    auto* window = reinterpret_cast<Window*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (!window) return DefWindowProcW(hwnd, id, wparam, lparam);
+    try {
+        return window->shell->message(*window, id, wparam, lparam);
+    } catch (const std::exception& error) {
+        window->shell->failure(error.what());
+        return 0;
+    }
+}
+
+void Shell::create(Window& window, int x, int y, int width, int height) {
+    const auto style = window.panel ? WS_CAPTION | WS_SYSMENU | WS_CLIPSIBLINGS | WS_CLIPCHILDREN : WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
+    const auto ex_style = window.panel ? WS_EX_TOOLWINDOW | WS_EX_TOPMOST : 0;
+    const auto hwnd = CreateWindowExW(ex_style, window_class, window.panel ? L"任务面板" : title,
+        style, x, y, width, height, window.panel ? main_.handle : nullptr, nullptr, instance_, &window);
+    if (!hwnd) throw std::runtime_error("无法创建应用窗口");
+    if (!window.panel) style_caption(hwnd);
+    window.browser.open(hwnd, app_.directory, app_.profile, window.panel,
+        [this, &window](Json request) {
+            if (requests_.size() >= 128) return;
+            requests_.emplace_back(&window, std::move(request));
+            PostMessageW(main_.handle, dispatch_message, 0, 0);
+        }, [this](std::string error) { failure(error); });
+}
+
+void Shell::create_main() {
+    POINT cursor{};
+    GetCursorPos(&cursor);
+    const auto area = work_area(MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST));
+    if (IsRectEmpty(&area)) {
+        create(main_, CW_USEDEFAULT, CW_USEDEFAULT, 1180, 820);
+        return;
+    }
+
+    const int width = area.right - area.left;
+    const int height = area.bottom - area.top;
+    create(main_, area.left, area.top, std::min(width, main_min_width), std::min(height, main_min_height));
+    const auto dpi = GetDpiForWindow(main_.handle);
+    const auto fit = [dpi](int available, int minimum, int limit) {
+        const auto scaled_limit = dpi ? MulDiv(limit, dpi, USER_DEFAULT_SCREEN_DPI) : limit;
+        return std::min(available, std::max(minimum, std::min(available * 9 / 10, scaled_limit)));
+    };
+    const auto window_width = fit(width, main_min_width, 1680);
+    const auto window_height = fit(height, main_min_height, 1080);
+    SetWindowPos(main_.handle, nullptr, area.left + (width - window_width) / 2,
+        area.top + (height - window_height) / 2, window_width, window_height, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+int Shell::run() {
+    WNDCLASSW type{};
+    type.hInstance = instance_;
+    type.lpfnWndProc = procedure;
+    type.lpszClassName = window_class;
+    type.hIcon = LoadIconW(instance_, MAKEINTRESOURCEW(101));
+    type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    type.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+    if (!RegisterClassW(&type)) throw std::runtime_error("无法注册应用窗口");
+    taskbar_created_ = RegisterWindowMessageW(L"TaskbarCreated");
+    create_main();
+    tray_ = std::make_unique<Tray>(main_.handle);
+    if (!app_.smoke) configure_hotkeys();
+    configure(app_.command("app.get", Json::object(), main_.handle).at("settings"));
+    if (!app_.smoke) ShowWindow(main_.handle, SW_SHOW);
+    SetTimer(main_.handle, event_timer, 60, nullptr);
+    if (app_.smoke) SetTimer(main_.handle, smoke_timer, 15000, nullptr);
+    MSG message{};
+    while (GetMessageW(&message, nullptr, 0, 0) > 0) {
+        TranslateMessage(&message);
+        DispatchMessageW(&message);
+    }
+    hotkeys_.reset();
+    app_.stop();
+    return failed_ ? 1 : static_cast<int>(message.wParam);
+}
+
+void Shell::configure_hotkeys() {
+    hotkeys_ = std::make_unique<Hotkeys>([this](const std::string& key, std::string_view phase) {
+        {
+            std::lock_guard lock(key_mutex_);
+            if (key_events_.size() >= 256) {
+                key_events_.clear();
+                key_events_.push_back({{"action", "stop"}, {"phase", "toggle"}});
+            }
+            key_events_.push_back({{"action", key}, {"phase", phase}});
+        }
+        PostMessageW(main_.handle, hotkey_message, 0, 0);
+    }, app_.diagnostic);
+}
+
+void Shell::configure(const Json& settings) {
+    settings_ = settings;
+    SetWindowPos(main_.handle, flag(settings_, "window_topmost") ? HWND_TOPMOST : HWND_NOTOPMOST,
+        0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    if (hotkeys_) hotkeys_->configure(settings_);
+    if (app_.smoke) return;
+    const bool show = flag(settings_, "show_task_panel", true) && !hidden_;
+    if (show && !panel_.handle) {
+        create(panel_, integer(settings_, "task_panel_x", 10), integer(settings_, "task_panel_y", 10), 340, 250);
+    }
+    if (panel_.handle) {
+        ShowWindow(panel_.handle, show ? SW_SHOWNOACTIVATE : SW_HIDE);
+        panel_.browser.visible(show);
+    }
+}
+
+void Shell::remember_close(bool to_tray) {
+    auto changed = settings_;
+    changed["prompt_on_close"] = false;
+    changed["minimize_to_tray_on_close"] = to_tray;
+    app_.command("config.save", {{"document", "settings"}, {"value", changed}}, main_.handle);
+    settings_ = std::move(changed);
+}
+
+void Shell::hide(bool remember) {
+    if (hidden_) return;
+    if (!tray_ || !tray_->show()) throw std::runtime_error("Windows 未能注册托盘图标");
+    try {
+        if (remember) remember_close(true);
+    } catch (...) {
+        tray_->remove();
+        throw;
+    }
+    hidden_ = true;
+    main_.browser.visible(false);
+    ShowWindow(main_.handle, SW_HIDE);
+    if (panel_.handle) {
+        ShowWindow(panel_.handle, SW_HIDE);
+        panel_.browser.visible(false);
+    }
+}
+
+void Shell::restore() {
+    if (tray_) tray_->remove();
+    hidden_ = false;
+    ShowWindow(main_.handle, SW_RESTORE);
+    main_.browser.visible(true);
+    SetForegroundWindow(main_.handle);
+    configure(settings_);
+}
+
+void Shell::close(bool panel) {
+    if (!panel) { request_close(false); return; }
+    auto settings = settings_;
+    settings["show_task_panel"] = false;
+    app_.command("config.save", {{"document", "settings"}, {"value", settings}}, main_.handle);
+    configure(settings);
+}
+
+void Shell::request_close(bool from_tray) {
+    if (main_.browser.ready()) {
+        main_.browser.send({{"v", 1}, {"event", "shell.closeRequested"}, {"data", {{"fromTray", from_tray}}}});
+    } else {
+        PostMessageW(main_.handle, exit_message, 0, 0);
+    }
+}
+
+void Shell::failure(const std::string& error) {
+    if (failed_) return;
+    failed_ = true;
+    app_.diagnostic(error);
+    app_.stop();
+    if (!app_.smoke) {
+        const auto message = wide(error + "\n\n是否打开微软 WebView2 运行时下载页面？");
+        if (MessageBoxW(main_.handle, message.c_str(), title, MB_ICONERROR | MB_YESNO) == IDYES) {
+            ShellExecuteW(nullptr, L"open", L"https://developer.microsoft.com/microsoft-edge/webview2/", nullptr, nullptr, SW_SHOWNORMAL);
+        }
+    }
+    PostMessageW(main_.handle, exit_message, 0, 0);
+}
+
+Json Shell::command(Window& origin, std::string_view method, const Json& params) {
+    if (method == "hotkey.trigger") throw std::runtime_error("快捷键命令只能由 Windows 宿主触发");
+    if (method == "shell.hide") { hide(flag(params, "remember")); return Json::object(); }
+    if (method == "shell.restore") { if (hidden_) restore(); return Json::object(); }
+    if (method == "shell.exit") {
+        if (flag(params, "remember")) remember_close(false);
+        PostMessageW(main_.handle, exit_message, 0, 0);
+        return Json::object();
+    }
+    auto result = app_.command(method, params, origin.handle);
+    if ((method == "config.save" && text(params, "document") == "settings") || method == "config.importLegacy") {
+        configure(app_.command("app.get", Json::object(), main_.handle).at("settings"));
+    }
+    if (app_.smoke && method == "app.ready" && !origin.panel) {
+        app_.diagnostic("WebView2 page and bridge ready");
+        PostMessageW(main_.handle, exit_message, 0, 0);
+    }
+    return result;
+}
+
+void Shell::dispatch() {
+    if (dispatching_) return;
+    dispatching_ = true;
+    struct Guard { bool& active; ~Guard() { active = false; } } guard{dispatching_};
+    while (!requests_.empty()) {
+        auto [origin, request] = std::move(requests_.front());
+        requests_.pop_front();
+        const auto id = text(request, "id");
+        if (integer(request, "v") != 1 || id.empty() || id.size() > 128) continue;
+        Json response = {{"v", 1}, {"id", id}};
+        try {
+            const auto& params = member(request, "params");
+            if (!params.is_null() && !params.is_object()) throw std::runtime_error("命令参数无效");
+            response["result"] = command(*origin, text(request, "method"), params);
+        } catch (const std::exception& error) {
+            response["error"] = {{"message", error.what()}};
+        }
+        origin->browser.send(response);
+    }
+}
+
+void Shell::forward_events() {
+    for (auto event : app_.take_events()) {
+        event["v"] = 1;
+        main_.browser.send(event);
+        if (panel_.handle) panel_.browser.send(event);
+    }
+}
+
+void Shell::dispatch_hotkeys() {
+    std::deque<Json> actions;
+    {
+        std::lock_guard lock(key_mutex_);
+        actions.swap(key_events_);
+    }
+    for (const auto& event : actions) {
+        try { app_.command("hotkey.trigger", event, main_.handle); }
+        catch (const std::exception& error) {
+            main_.browser.send({{"v", 1}, {"event", "log.batch"}, {"data", {{"messages", Json::array({error.what()})}}}});
+        }
+    }
+}
+
+LRESULT Shell::message(Window& window, UINT id, WPARAM wparam, LPARAM lparam) {
+    if (id == WM_CLOSE) { close(window.panel); return 0; }
+    if (id == WM_SIZE) { window.browser.resize(window.handle); return 0; }
+    if (id == WM_GETMINMAXINFO && !window.panel) {
+        auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
+        const auto area = work_area(MonitorFromWindow(window.handle, MONITOR_DEFAULTTONEAREST));
+        info->ptMinTrackSize = IsRectEmpty(&area) ? POINT{main_min_width, main_min_height}
+            : POINT{std::min<LONG>(main_min_width, area.right - area.left),
+                    std::min<LONG>(main_min_height, area.bottom - area.top)};
+        return 0;
+    }
+    if (id == WM_DPICHANGED && !window.panel) {
+        const auto* bounds = reinterpret_cast<const RECT*>(lparam);
+        SetWindowPos(window.handle, nullptr, bounds->left, bounds->top, bounds->right - bounds->left,
+            bounds->bottom - bounds->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        return 0;
+    }
+    if (id == WM_SETTINGCHANGE && wparam == SPI_SETHIGHCONTRAST && !window.panel) style_caption(window.handle);
+    if (id == WM_EXITSIZEMOVE && window.panel) {
+        RECT bounds{};
+        if (GetWindowRect(window.handle, &bounds)) {
+            auto settings = settings_;
+            settings["task_panel_x"] = bounds.left;
+            settings["task_panel_y"] = bounds.top;
+            app_.command("config.save", {{"document", "settings"}, {"value", settings}}, main_.handle);
+            settings_ = std::move(settings);
+        }
+        return 0;
+    }
+    if (id == dispatch_message) { dispatch(); return 0; }
+    if (id == hotkey_message) { dispatch_hotkeys(); return 0; }
+    if (id == exit_message) { DestroyWindow(main_.handle); return 0; }
+    if (id == WM_TIMER && wparam == event_timer) { forward_events(); return 0; }
+    if (id == WM_TIMER && wparam == smoke_timer) { failure("WebView2 smoke handshake timed out"); return 0; }
+    if (id == Tray::message && tray_) {
+        const auto action = tray_->handle(wparam, lparam);
+        if (action == Tray::Action::restore) restore();
+        if (action == Tray::Action::quit) request_close(true);
+        return 0;
+    }
+    if (id && id == taskbar_created_ && hidden_ && tray_) {
+        tray_->remove();
+        if (!tray_->show()) restore();
+        return 0;
+    }
+    if (id == WM_DESTROY && !window.panel) {
+        KillTimer(window.handle, event_timer);
+        KillTimer(window.handle, smoke_timer);
+        if (tray_) tray_->remove();
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcW(window.handle, id, wparam, lparam);
+}
+
+}
+
+int run_desktop(HINSTANCE instance, DesktopApp app) {
+    const auto result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (FAILED(result)) throw std::runtime_error("无法初始化 Windows COM");
+    struct Uninitialize { ~Uninitialize() { CoUninitialize(); } } uninitialize;
+    Shell shell(instance, std::move(app));
+    return shell.run();
+}
+
+}

@@ -1,0 +1,390 @@
+{
+  "task_counter": 46,
+  "tasks": {
+    "46": {
+      "description": "",
+      "execution_steps": [],
+      "flow_graph": {
+        "edges": [
+          {
+            "delay_ms": 30,
+            "from": "508857a0-5295-46ce-ab1c-40686859d49a",
+            "port": "hit",
+            "to": "e02c71ad-f2ba-4bee-8883-53c1e079097f"
+          },
+          {
+            "delay_ms": 30,
+            "from": "508857a0-5295-46ce-ab1c-40686859d49a",
+            "port": "miss",
+            "to": "5a835065-4248-4a2f-b833-6b6cbf343538"
+          },
+          {
+            "delay_ms": 30,
+            "from": "5a835065-4248-4a2f-b833-6b6cbf343538",
+            "port": "next",
+            "to": "e02c71ad-f2ba-4bee-8883-53c1e079097f"
+          },
+          {
+            "delay_ms": 30,
+            "from": "e02c71ad-f2ba-4bee-8883-53c1e079097f",
+            "port": "miss",
+            "to": "1e00fa6a-2943-4eea-8d8b-21876dc99c4b"
+          },
+          {
+            "delay_ms": 30,
+            "from": "e02c71ad-f2ba-4bee-8883-53c1e079097f",
+            "port": "normal",
+            "to": "4117f8ec-5de9-4371-ac02-3fd5154b66c6"
+          },
+          {
+            "delay_ms": 30,
+            "from": "e02c71ad-f2ba-4bee-8883-53c1e079097f",
+            "port": "magic",
+            "to": "5c6f7620-80c0-4594-b935-c45eb666e42f"
+          },
+          {
+            "delay_ms": 30,
+            "from": "5c6f7620-80c0-4594-b935-c45eb666e42f",
+            "port": "next",
+            "to": "e02c71ad-f2ba-4bee-8883-53c1e079097f"
+          },
+          {
+            "delay_ms": 30,
+            "from": "e02c71ad-f2ba-4bee-8883-53c1e079097f",
+            "port": "unique",
+            "to": "1e00fa6a-2943-4eea-8d8b-21876dc99c4b"
+          },
+          {
+            "from": "e8ef78bb-93ee-4dd3-a9ac-580eb5fd1bf9",
+            "port": "next",
+            "to": "b73c0c2e-e8f5-49c4-803d-ac77c13514a7"
+          },
+          {
+            "from": "e9ed2bc2-e325-4fdb-95d3-6d27c215b767",
+            "port": "next",
+            "to": "508857a0-5295-46ce-ab1c-40686859d49a"
+          },
+          {
+            "delay_ms": 30,
+            "from": "e02c71ad-f2ba-4bee-8883-53c1e079097f",
+            "port": "rare",
+            "to": "130d0e0e-d1bf-4d12-825d-00d70b0c700c"
+          },
+          {
+            "from": "130d0e0e-d1bf-4d12-825d-00d70b0c700c",
+            "port": "miss",
+            "to": "e8ef78bb-93ee-4dd3-a9ac-580eb5fd1bf9"
+          },
+          {
+            "delay_ms": 50,
+            "from": "e02c71ad-f2ba-4bee-8883-53c1e079097f",
+            "port": "unidentified",
+            "to": "a5d7a347-8a0c-49aa-9bda-db31f4250f7c"
+          },
+          {
+            "from": "b73c0c2e-e8f5-49c4-803d-ac77c13514a7",
+            "port": "miss",
+            "target_port": "bottom",
+            "to": "e8ef78bb-93ee-4dd3-a9ac-580eb5fd1bf9"
+          },
+          {
+            "delay_ms": 30,
+            "from": "4117f8ec-5de9-4371-ac02-3fd5154b66c6",
+            "port": "next",
+            "target_port": "top",
+            "to": "130d0e0e-d1bf-4d12-825d-00d70b0c700c"
+          },
+          {
+            "delay_ms": 50,
+            "from": "e02c71ad-f2ba-4bee-8883-53c1e079097f",
+            "port": "corrupted",
+            "target_port": "top",
+            "to": "1e00fa6a-2943-4eea-8d8b-21876dc99c4b"
+          },
+          {
+            "delay_ms": 30,
+            "from": "b73c0c2e-e8f5-49c4-803d-ac77c13514a7",
+            "port": "match",
+            "to": "c8f4151d-e80c-499a-9c9a-bf465a426859"
+          },
+          {
+            "from": "c8f4151d-e80c-499a-9c9a-bf465a426859",
+            "port": "affix_match",
+            "target_port": "top",
+            "to": "1e00fa6a-2943-4eea-8d8b-21876dc99c4b"
+          },
+          {
+            "from": "c8f4151d-e80c-499a-9c9a-bf465a426859",
+            "port": "miss",
+            "target_port": "top",
+            "to": "1e00fa6a-2943-4eea-8d8b-21876dc99c4b"
+          },
+          {
+            "from": "c8f4151d-e80c-499a-9c9a-bf465a426859",
+            "port": "affix_skip",
+            "target_port": "top",
+            "to": "1e00fa6a-2943-4eea-8d8b-21876dc99c4b"
+          },
+          {
+            "delay_ms": 50,
+            "from": "c8f4151d-e80c-499a-9c9a-bf465a426859",
+            "port": "affix_miss",
+            "to": "3ebc8daf-cd4e-496e-b254-3a8d7ae745bb"
+          },
+          {
+            "delay_ms": 100,
+            "from": "3ebc8daf-cd4e-496e-b254-3a8d7ae745bb",
+            "port": "next",
+            "target_port": "top",
+            "to": "c8f4151d-e80c-499a-9c9a-bf465a426859"
+          },
+          {
+            "delay_ms": 50,
+            "from": "a5d7a347-8a0c-49aa-9bda-db31f4250f7c",
+            "port": "next",
+            "target_port": "top",
+            "to": "e02c71ad-f2ba-4bee-8883-53c1e079097f"
+          },
+          {
+            "from": "130d0e0e-d1bf-4d12-825d-00d70b0c700c",
+            "port": "match",
+            "target_port": "bottom",
+            "to": "c8f4151d-e80c-499a-9c9a-bf465a426859"
+          }
+        ],
+        "max_steps": 999,
+        "nodes": [
+          {
+            "id": "e9ed2bc2-e325-4fdb-95d3-6d27c215b767",
+            "step": {
+              "description": "开始",
+              "enabled": true,
+              "params": {},
+              "type": "start"
+            },
+            "x": -1025.371054531849,
+            "y": -115.09295428509786
+          },
+          {
+            "id": "1e00fa6a-2943-4eea-8d8b-21876dc99c4b",
+            "step": {
+              "description": "结束本轮",
+              "enabled": true,
+              "params": {},
+              "type": "end"
+            },
+            "x": 1084.2779613745438,
+            "y": 982.8214425979822
+          },
+          {
+            "id": "e02c71ad-f2ba-4bee-8883-53c1e079097f",
+            "step": {
+              "description": "物品检测",
+              "enabled": true,
+              "params": {
+                "corruption_check_enabled": true,
+                "rarity_check_enabled": true,
+                "unidentified_check_enabled": true
+              },
+              "type": "item_detection"
+            },
+            "x": 474.7732029448251,
+            "y": -151.5174378350682
+          },
+          {
+            "id": "508857a0-5295-46ce-ab1c-40686859d49a",
+            "step": {
+              "description": "移动到起始位置",
+              "enabled": true,
+              "params": {
+                "comparison": "=",
+                "condition_enabled": true,
+                "round": 1
+              },
+              "type": "move_to_inventory_start"
+            },
+            "x": -505.0929542850978,
+            "y": -139.64010329000592
+          },
+          {
+            "id": "5a835065-4248-4a2f-b833-6b6cbf343538",
+            "step": {
+              "description": "移动单元格",
+              "enabled": true,
+              "params": {
+                "dx_cells": 0,
+                "dy_cells": 1
+              },
+              "type": "move_inventory_cells"
+            },
+            "x": -4,
+            "y": -52.9375
+          },
+          {
+            "id": "4117f8ec-5de9-4371-ac02-3fd5154b66c6",
+            "step": {
+              "description": "使用物品",
+              "enabled": true,
+              "params": {
+                "interval_ms": 50,
+                "item_name": "点金石"
+              },
+              "type": "use_item"
+            },
+            "x": 1201,
+            "y": -349.4375
+          },
+          {
+            "id": "5c6f7620-80c0-4594-b935-c45eb666e42f",
+            "step": {
+              "description": "使用物品",
+              "enabled": true,
+              "params": {
+                "interval_ms": 50,
+                "item_name": "富豪石"
+              },
+              "type": "use_item"
+            },
+            "x": 1168,
+            "y": -141.4375
+          },
+          {
+            "id": "e8ef78bb-93ee-4dd3-a9ac-580eb5fd1bf9",
+            "step": {
+              "description": "使用物品",
+              "enabled": true,
+              "params": {
+                "continuous_use_enabled": true,
+                "interval_ms": 20,
+                "item_name": "混沌石"
+              },
+              "type": "use_item"
+            },
+            "x": 1170.0072140337634,
+            "y": 67.86739575535283
+          },
+          {
+            "id": "b73c0c2e-e8f5-49c4-803d-ac77c13514a7",
+            "step": {
+              "description": "洗练条件",
+              "enabled": true,
+              "params": {
+                "exclude_affixes": [],
+                "include_affixes": {
+                  "and_affixes": [],
+                  "or_affixes": [
+                    "更多通货 >= 80",
+                    "更多地图 >= 110",
+                    "物品稀有度 >= 130"
+                  ],
+                  "or_min_count": 1
+                },
+                "name": "条件组 1"
+              },
+              "type": "reforge_item"
+            },
+            "x": 1594.4531665929571,
+            "y": 89.90828424033211
+          },
+          {
+            "id": "130d0e0e-d1bf-4d12-825d-00d70b0c700c",
+            "step": {
+              "description": "洗练条件",
+              "enabled": true,
+              "params": {
+                "exclude_affixes": [],
+                "include_affixes": {
+                  "and_affixes": [],
+                  "or_affixes": [
+                    "更多通货 >= 80",
+                    "更多地图 >= 110",
+                    "物品稀有度 >= 130"
+                  ],
+                  "or_min_count": 1
+                },
+                "name": "条件组 1"
+              },
+              "type": "reforge_item"
+            },
+            "x": 827.8739142653119,
+            "y": 58.143201136586526
+          },
+          {
+            "id": "a5d7a347-8a0c-49aa-9bda-db31f4250f7c",
+            "step": {
+              "description": "使用物品",
+              "enabled": true,
+              "params": {
+                "continuous_use_enabled": false,
+                "interval_ms": 50,
+                "item_name": "知识卷轴"
+              },
+              "type": "use_item"
+            },
+            "x": 779.628945468151,
+            "y": -444.5304542850979
+          },
+          {
+            "id": "c8f4151d-e80c-499a-9c9a-bf465a426859",
+            "step": {
+              "description": "物品检测",
+              "enabled": true,
+              "params": {
+                "affix_count_check_enabled": true,
+                "affix_count_conditions": {
+                  "total": {
+                    "count": 6,
+                    "enabled": true,
+                    "op": "=="
+                  }
+                },
+                "clear_clipboard_before_copy": true,
+                "corruption_check_enabled": false,
+                "rarity_check_enabled": false,
+                "unidentified_check_enabled": false
+              },
+              "type": "item_detection"
+            },
+            "x": 1977.628945468151,
+            "y": 55.9695457149021
+          },
+          {
+            "id": "3ebc8daf-cd4e-496e-b254-3a8d7ae745bb",
+            "step": {
+              "description": "使用物品",
+              "enabled": true,
+              "params": {
+                "continuous_use_enabled": false,
+                "interval_ms": 30,
+                "item_name": "崇高石"
+              },
+              "type": "use_item"
+            },
+            "x": 2420.9025203179162,
+            "y": 125.54812854745407
+          }
+        ],
+        "version": 2
+      },
+      "id": "46",
+      "interval": 0.01,
+      "inventory_config": {
+        "cell_size": 66,
+        "first_slot_x": 1770,
+        "first_slot_y": 770,
+        "height": 5,
+        "width": 12
+      },
+      "is_subtask": false,
+      "loop_count": 60,
+      "name": "混沌石洗地图",
+      "resolution": "2560x1369",
+      "running": false,
+      "start_position": [
+        0,
+        0
+      ],
+      "status": "已停止"
+    }
+  }
+}

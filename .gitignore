@@ -1,7 +1,6 @@
 build/
 .venv/
 __pycache__/
-configs/
 test/
 image/
 dist/

@@ -2,6 +2,7 @@
 """任务创建、编辑和保存表单。"""
 
 import tkinter as tk
+from copy import deepcopy
 from tkinter import ttk, messagebox
 
 from poe_tool.domain.models import DEFAULT_START_POSITION
@@ -236,7 +237,7 @@ class TaskFormMixin:
         dialog.grab_set()
         task_name_entry.focus_set()
     
-    def open_task_edit_window(self, task_id):
+    def open_task_edit_window(self, task_id: str) -> None:
         """打开任务编辑窗口"""
         if task_id not in self.task_manager.reforge_tasks:
             messagebox.showerror("错误", "任务不存在")
@@ -252,7 +253,8 @@ class TaskFormMixin:
                 # 窗口已被销毁，继续创建新窗口
                 self.edit_window = None
         
-        self.current_edit_task = self.task_manager.reforge_tasks[task_id]
+        # 编辑步骤和背包设置时保持已保存任务独立，直到写入成功。
+        self.current_edit_task = deepcopy(self.task_manager.reforge_tasks[task_id])
         
         # 创建新的编辑窗口
         self.edit_window = create_hidden_toplevel(self.parent)

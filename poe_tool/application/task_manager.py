@@ -185,8 +185,8 @@ class TaskManager:
             is_subtask,
         )
 
-    def set_reforge_task_subtask(self, task_id: str, is_subtask: bool) -> bool:
-        return self.reforge_catalog.set_reforge_task_subtask(task_id, is_subtask)
+    def save_edited_reforge_task(self, task: ReforgeTask) -> None:
+        self.reforge_catalog.save_edited_reforge_task(task)
 
     def can_edit_reforge_task(self, task_id: str) -> tuple[bool, str | None]:
         return self.reforge_catalog.can_edit_reforge_task(task_id)

@@ -60,6 +60,49 @@ class ItemParserTests(unittest.TestCase):
         self.assertEqual(result["item_rarity"], 40)
         self.assertEqual(result["pack_size"], 25)
 
+    def test_map_threads_support_english_clipboard_label_and_condition(self):
+        clipboard = MAP_TEXT.replace("怪物群大小: +25%", "More Threads: +31%")
+        data = self.parser.parse_item_data(clipboard)
+
+        result = self.parser.check_affix_condition(data, "More Threads >= 30", "include")
+
+        self.assertTrue(result["matched"])
+        self.assertEqual(result["affix_value"], 31)
+
+    def test_map_bonuses_follow_group_include_and_exclude_rules(self):
+        clipboard = MAP_TEXT.replace(
+            "怪物群大小: +25%", "更多丝线：+30%\n更多圣甲虫: +50%"
+        )
+        data = self.parser.parse_item_data(clipboard)
+        threads = "更多丝线 >= 30"
+        scarabs = "更多圣甲虫 >= 50"
+        unmet = "更多圣甲虫 > 50"
+        groups = [
+            {"and_affixes": [unmet]},
+            {"or_affixes": [threads, unmet, scarabs], "or_min_count": 2},
+            {"or_affixes": [threads, unmet, scarabs], "or_min_count": 3},
+            {"and_affixes": [scarabs], "exclude_affixes": [threads, unmet]},
+            {
+                "and_affixes": [scarabs],
+                "exclude_affixes": [threads, unmet],
+                "exclude_logic": "and",
+            },
+            {
+                "and_affixes": [scarabs],
+                "exclude_affixes": [threads, scarabs],
+                "exclude_logic": "and",
+            },
+        ]
+
+        result = self.parser.compare_with_multi_condition_criteria(
+            data, {"condition_groups": groups}
+        )
+
+        self.assertEqual(
+            [group["match"] for group in result["group_results"]],
+            [False, True, False, False, True, False],
+        )
+
     def test_currency_parser_extracts_stack(self):
         result = self.parser.parse_currency_data(CURRENCY_TEXT)
 

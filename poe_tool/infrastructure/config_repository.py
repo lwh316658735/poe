@@ -249,9 +249,9 @@ class ConfigRepository:
         self._write_path(self.config_dir / filename, data)
 
     def _write_path(self, path: Path, data: dict[str, Any]) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
         temp_path: Path | None = None
         try:
+            path.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.NamedTemporaryFile(
                 "w",
                 encoding="utf-8",
@@ -261,11 +261,11 @@ class ConfigRepository:
                 suffix=".tmp",
                 delete=False,
             ) as handle:
+                temp_path = Path(handle.name)
                 json.dump(data, handle, ensure_ascii=False, indent=2)
                 handle.write("\n")
                 handle.flush()
                 os.fsync(handle.fileno())
-                temp_path = Path(handle.name)
             os.replace(temp_path, path)
         except (OSError, TypeError, ValueError) as exc:
             if temp_path is not None:

@@ -11,6 +11,32 @@ from poe_tool.domain.models import ItemInfo, create_item_info
 from poe_tool.domain.parser_component import ParserComponent
 
 
+_MAP_DROP_BONUSES = {
+    "more_maps": ("更多地图", "More Maps"),
+    "more_scarabs": ("更多圣甲虫", "More Scarabs"),
+    "more_currency": ("更多通货", "More Currency"),
+    "more_threads": ("更多丝线", "More Threads"),
+}
+MAP_BONUS_FIELDS: dict[str, str] = {
+    label: field_name
+    for field_name, labels in {
+        **_MAP_DROP_BONUSES,
+        "item_quantity": ("物品数量", "Item Quantity"),
+        "item_rarity": ("物品稀有度", "Item Rarity"),
+    }.items()
+    for label in labels
+}
+_MAP_PROPERTY_FIELDS = {
+    **MAP_BONUS_FIELDS,
+    "地图阶级": "tier",
+    "Map Tier": "tier",
+    "怪物群大小": "pack_size",
+    "Monster Pack Size": "pack_size",
+    "品质": "quality",
+    "Quality": "quality",
+}
+
+
 @dataclass
 class _MapAffixState:
     kind: str | None = None
@@ -82,38 +108,21 @@ class MapParser(ParserComponent):
         if line in {"未鉴定", "Unidentified"}:
             item.identified = False
             return True
-        properties = (
-            (("地图阶级:", "Map Tier:"), "tier"),
-            (("物品数量:", "Item Quantity:"), "item_quantity"),
-            (("物品稀有度:", "Item Rarity:"), "item_rarity"),
-            (("怪物群大小:", "Monster Pack Size:"), "pack_size"),
-            (("品质:", "Quality:"), "quality"),
-            (("更多地图:", "More Maps:"), "more_maps"),
-            (("更多圣甲虫:", "More Scarabs:"), "more_scarabs"),
-            (("更多通货:", "More Currency:"), "more_currency"),
-        )
-        for labels, field_name in properties:
-            if line.startswith(labels):
-                value = self._integer_after_colon(line)
-                if value is not None:
-                    setattr(item, field_name, value)
-                    self._log_bonus(field_name, value)
-                return True
-        return False
+        label, separator, raw_value = line.replace("：", ":", 1).partition(":")
+        field_name = _MAP_PROPERTY_FIELDS.get(label)
+        if not separator or field_name is None:
+            return False
+        number = re.search(r"\d+", raw_value)
+        if number:
+            value = int(number.group())
+            setattr(item, field_name, value)
+            self._log_bonus(field_name, value)
+        return True
 
     def _log_bonus(self, field_name: str, value: int) -> None:
-        labels = {
-            "more_maps": "更多地图",
-            "more_scarabs": "更多圣甲虫",
-            "more_currency": "更多通货",
-        }
-        if self.log_enabled and field_name in labels:
-            print(f"[地图解析] {labels[field_name]}: {value}%")
-
-    @staticmethod
-    def _integer_after_colon(line: str) -> int | None:
-        values = re.findall(r"\d+", line.split(":", 1)[1])
-        return int(values[0]) if values else None
+        if self.log_enabled and field_name in _MAP_DROP_BONUSES:
+            label = _MAP_DROP_BONUSES[field_name][0]
+            print(f"[地图解析] {label}: {value}%")
 
     @staticmethod
     def _flush_affix(item: ItemInfo, state: _MapAffixState) -> None:

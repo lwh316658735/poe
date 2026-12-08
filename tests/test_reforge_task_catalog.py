@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from poe_tool.application.task_manager import TaskManager
@@ -72,16 +73,18 @@ class ReforgeTaskCatalogTests(unittest.TestCase):
         }
 
         with self.assertRaisesRegex(ValueError, "主任务、备用任务"):
-            self.manager.set_reforge_task_subtask(child.id, False)
+            self.manager.save_edited_reforge_task(replace(child, is_subtask=False))
 
-        self.assertTrue(child.is_subtask)
+        self.assertTrue(self.manager.reforge_tasks[child.id].is_subtask)
 
     def test_task_type_can_change_when_reference_rules_allow_it(self) -> None:
         task = self._task("1", "普通任务")
         self.manager.reforge_tasks = {task.id: task}
 
-        self.assertTrue(self.manager.set_reforge_task_subtask(task.id, True))
-        self.assertFalse(self.manager.set_reforge_task_subtask(task.id, False))
+        for is_subtask in (True, False):
+            with self.subTest(is_subtask=is_subtask):
+                self.manager.save_edited_reforge_task(replace(task, is_subtask=is_subtask))
+                self.assertIs(self.manager.reforge_tasks[task.id].is_subtask, is_subtask)
 
     def test_running_enabled_reference_chain_is_locked_for_editing(self) -> None:
         root = self._task("1", "主任务", steps=[

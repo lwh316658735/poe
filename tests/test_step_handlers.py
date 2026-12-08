@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from poe_tool.application.execution_control import StepOutcome
 from poe_tool.application.step_handler_registry import StepHandlerRegistry
+from poe_tool.domain.item_parser import DataParser
 from poe_tool.domain.models import DEFAULT_STEP_TYPES, InventoryConfig, PoeCoordinate
 
 
@@ -173,6 +174,25 @@ class StepHandlerTests(unittest.TestCase):
             self.execute("reforge_item", params, in_loop=False),
             StepOutcome.STOP_TASK,
         )
+
+    def test_reforge_stops_loop_at_the_threads_threshold(self):
+        self.manager.data_parser = DataParser(log_enabled=False)
+        params = {
+            "include_affixes": {
+                "condition_groups": [{"and_affixes": ["更多丝线 >= 30"]}],
+            },
+            "stop_on_match": True,
+        }
+        cases = (
+            (29, StepOutcome.CONTINUE),
+            (30, StepOutcome.BREAK_LOOP),
+            (31, StepOutcome.BREAK_LOOP),
+        )
+        for value, outcome in cases:
+            with self.subTest(value=value):
+                clipboard = f"物品类别: 异界地图\n--------\n更多丝线: +{value}%"
+                self.manager.clipboard_backend.paste = lambda text=clipboard: text
+                self.assertIs(self.execute("reforge_item", params, in_loop=True), outcome)
 
     def test_reference_and_unknown_steps_stop_safely(self):
         self.assertIs(

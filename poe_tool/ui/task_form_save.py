@@ -2,13 +2,20 @@
 """TaskEditor 进一步拆分的界面职责。"""
 
 import tkinter as tk
+from dataclasses import replace
 from tkinter import messagebox
 
-from poe_tool.domain.models import InventoryConfig
+from poe_tool.application.ports import ConfigError
+from poe_tool.domain.models import (
+    ExecutionStep,
+    InventoryConfig,
+    ReforgeTask,
+    execution_step_from_dict,
+)
 
 
 class TaskFormSaveMixin:
-    def save_current_task(self):
+    def save_current_task(self) -> None:
         """保存当前任务"""
         editable, reason = self.task_manager.can_edit_reforge_task(
             self.current_edit_task.id
@@ -28,25 +35,21 @@ class TaskFormSaveMixin:
         resolution = self.edit_resolution_var.get().strip() or "未知"
         description = self.edit_task_description_text.get(1.0, tk.END).strip()
         try:
-            self.task_manager.set_reforge_task_subtask(
-                self.current_edit_task.id,
-                self.edit_is_subtask_var.get(),
+            task = self._build_edited_task(
+                task_name,
+                description,
+                loop_count,
+                interval,
+                resolution,
+                inventory,
             )
-        except ValueError as exc:
-            messagebox.showerror("无法修改任务类型", str(exc))
+            self.task_manager.save_edited_reforge_task(task)
+        except (ConfigError, ValueError) as exc:
+            messagebox.showerror("保存失败", str(exc), parent=self.edit_window)
             return
-        self._apply_task_values(
-            task_name,
-            description,
-            loop_count,
-            interval,
-            resolution,
-            inventory,
-        )
-        self.task_manager.save_reforge_tasks()
         if self.refresh_callback:
             self.refresh_callback()
-        messagebox.showinfo("成功", "任务保存成功")
+        messagebox.showinfo("成功", "任务保存成功", parent=self.edit_window)
         self.update_status(f"任务 {task_name} 保存成功")
         self.edit_window.destroy()
 
@@ -72,7 +75,7 @@ class TaskFormSaveMixin:
             messagebox.showerror("错误", "请输入有效的间隔时间")
             return None
 
-    def _read_inventory_config(self):
+    def _read_inventory_config(self) -> InventoryConfig | None:
         try:
             cell_size = int(self.edit_cell_size_var.get())
             bag_width = int(self.edit_bag_width_var.get())
@@ -92,7 +95,8 @@ class TaskFormSaveMixin:
             if -1 in {first_slot_x, first_slot_y}:
                 messagebox.showerror("保存失败", "背包第一格坐标未设置！\n\n请设置背包第一格的X和Y坐标后再保存任务。")
                 return None
-            return InventoryConfig(
+            return replace(
+                self.current_edit_task.inventory_config or InventoryConfig(),
                 cell_size=cell_size,
                 width=bag_width,
                 height=bag_height,
@@ -103,20 +107,28 @@ class TaskFormSaveMixin:
             messagebox.showerror("错误", "背包配置参数必须是有效的数字")
             return None
 
-    def _apply_task_values(
+    def _build_edited_task(
         self,
-        task_name,
-        task_description,
-        loop_count,
-        interval,
-        resolution,
-        inventory,
-    ):
-        self.current_edit_task.name = task_name
-        self.current_edit_task.description = task_description
-        self.current_edit_task.loop_count = loop_count
-        self.current_edit_task.interval = interval
-        self.current_edit_task.execution_steps = self.execution_steps.copy()
-        self.current_edit_task.resolution = resolution
-        self.current_edit_task.inventory_config = inventory
+        task_name: str,
+        task_description: str,
+        loop_count: int,
+        interval: float,
+        resolution: str,
+        inventory: InventoryConfig,
+    ) -> ReforgeTask:
+        steps = [
+            step if isinstance(step, ExecutionStep) else execution_step_from_dict(step)
+            for step in self.execution_steps
+        ]
+        return replace(
+            self.current_edit_task,
+            name=task_name,
+            description=task_description,
+            loop_count=loop_count,
+            interval=interval,
+            execution_steps=steps,
+            resolution=resolution,
+            inventory_config=inventory,
+            is_subtask=self.edit_is_subtask_var.get(),
+        )
     

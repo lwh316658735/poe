@@ -12,7 +12,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from datetime import datetime
 from pathlib import Path
 from typing import List, Dict, Optional
 
@@ -79,7 +78,7 @@ def get_data_directories(configured_dirs: List[str] | None = None) -> List[str]:
     ]
 
 def copy_exe_to_target(exe_path: str, target_dir: str = "release") -> Optional[str]:
-    """复制exe文件到指定目录（优化版）"""
+    """将 exe 复制到发布目录，并直接覆盖同名文件。"""
     try:
         target_path = Path(target_dir)
         target_path.mkdir(parents=True, exist_ok=True)
@@ -88,10 +87,6 @@ def copy_exe_to_target(exe_path: str, target_dir: str = "release") -> Optional[s
         
         exe_file = Path(exe_path)
         target_file = target_path / exe_file.name
-        if target_file.exists():
-            timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-            target_file = target_path / f"{exe_file.stem}-{timestamp}{exe_file.suffix}"
-        
         shutil.copy2(exe_file, target_file)
         print(f"已复制到: {target_file}")
         

@@ -32,16 +32,8 @@ class ReferenceTaskDialogMixin:
         title_label = ttk.Label(main_frame, text="选择要引用的任务", font=("Microsoft YaHei", 16, "bold"))
         title_label.grid(row=0, column=0, pady=(0, 20))
         
-        # 获取当前任务的分辨率信息
-        current_task_id = None
-        current_task_resolution = None
-        if hasattr(self, 'current_edit_task') and self.current_edit_task:
-            # 找到当前任务的ID和分辨率
-            for task_id, task in self.task_manager.reforge_tasks.items():
-                if task == self.current_edit_task:
-                    current_task_id = task_id
-                    current_task_resolution = getattr(task, 'resolution', None)
-                    break
+        current_task_id = getattr(self.current_edit_task, "id", None)
+        current_task_resolution = getattr(self.current_edit_task, "resolution", None)
         
         # 分辨率提示
         if current_task_resolution:

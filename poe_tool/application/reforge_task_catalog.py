@@ -5,6 +5,7 @@ from poe_tool.application.manager_service import ManagerBoundService
 from poe_tool.domain.models import (
     ExecutionStep,
     InventoryConfig,
+    ReforgeTask,
     StepType,
     create_reforge_task,
     execution_step_from_dict,
@@ -73,20 +74,19 @@ class ReforgeTaskCatalog(ManagerBoundService):
             extra_fields=dict(default.extra_fields),
         )
 
-    def set_reforge_task_subtask(self, task_id: str, is_subtask: bool) -> bool:
-        """修改任务类型，并保护仍被引用的子任务。"""
-        task_id = str(task_id)
-        task = self.reforge_tasks.get(task_id)
-        if task is None:
-            raise ValueError("任务不存在")
-        target_value = bool(is_subtask)
-        if task.is_subtask and not target_value:
-            referring_names = self._find_referring_task_names(task_id)
+    def save_edited_reforge_task(self, task: ReforgeTask) -> None:
+        """在配置写入成功后发布编辑结果。"""
+        editable, reason = self.can_edit_reforge_task(task.id)
+        if not editable:
+            raise ValueError(reason)
+        current_task = self.reforge_tasks[task.id]
+        if current_task.is_subtask and not task.is_subtask:
+            referring_names = self._find_referring_task_names(task.id)
             if referring_names:
                 names = "、".join(referring_names)
                 raise ValueError(f"该子任务仍被以下任务引用：{names}")
-        task.is_subtask = target_value
-        return task.is_subtask
+        self._write_reforge_tasks(self.reforge_tasks | {task.id: task})
+        self.reforge_tasks[task.id] = task
 
     def can_edit_reforge_task(self, task_id: str) -> tuple[bool, str | None]:
         """运行期间禁止编辑主任务及其启用的递归引用链。"""
@@ -165,17 +165,17 @@ class ReforgeTaskCatalog(ManagerBoundService):
         self.reforge_task_counter += 1
         return str(self.reforge_task_counter)
     
-    def save_reforge_tasks(self):
+    def save_reforge_tasks(self) -> bool:
         """保存洗练任务，并保留兼容字段。"""
         try:
-            self.config_repository.save_reforge_tasks(
-                self.reforge_task_counter,
-                self.reforge_tasks,
-            )
+            self._write_reforge_tasks(self.reforge_tasks)
             return True
         except ConfigError as e:
             self.log_error(f"保存洗练任务失败: {str(e)}")
             return False
+
+    def _write_reforge_tasks(self, tasks: dict[str, ReforgeTask]) -> None:
+        self.config_repository.save_reforge_tasks(self.reforge_task_counter, tasks)
     
     def load_reforge_tasks(self):
         """加载洗练任务，并为旧任务补充内存默认值。"""

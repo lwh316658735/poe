@@ -215,6 +215,7 @@ class ItemInfo:
     more_maps: int | None = None
     more_scarabs: int | None = None
     more_currency: int | None = None
+    more_threads: int | None = None
     sockets: str | None = None
     links: int | None = None
     durability: int | None = None

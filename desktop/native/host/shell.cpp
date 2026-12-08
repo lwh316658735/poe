@@ -1,4 +1,5 @@
 #include "host.hpp"
+#include "appearance.hpp"
 #include "browser.hpp"
 #include "hotkeys.hpp"
 #include "tray.hpp"
@@ -163,8 +164,13 @@ int Shell::run() {
     type.lpszClassName = window_class;
     type.hIcon = LoadIconW(instance_, MAKEINTRESOURCEW(101));
     type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    type.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
-    if (!RegisterClassW(&type)) throw std::runtime_error("无法注册应用窗口");
+    type.hbrBackground = CreateSolidBrush(content_background);
+    if (!type.hbrBackground) throw std::runtime_error("无法创建应用窗口背景");
+    // A registered window class owns its background brush.
+    if (!RegisterClassW(&type)) {
+        DeleteObject(type.hbrBackground);
+        throw std::runtime_error("无法注册应用窗口");
+    }
     taskbar_created_ = RegisterWindowMessageW(L"TaskbarCreated");
     create_main();
     if (!app_.smoke) {

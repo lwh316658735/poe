@@ -1,4 +1,5 @@
 #include "browser.hpp"
+#include "appearance.hpp"
 #include "../win_text.hpp"
 
 #include <WebView2.h>
@@ -11,6 +12,8 @@ namespace {
 constexpr std::wstring_view local_page = L"https://poe.local/index.html";
 constexpr wchar_t local_host[] = L"poe.local";
 constexpr std::size_t message_limit = 2 * 1024 * 1024;
+constexpr COREWEBVIEW2_COLOR browser_background{
+    255, GetRValue(content_background), GetGValue(content_background), GetBValue(content_background)};
 
 struct Release {
     void operator()(IUnknown* value) const { if (value) value->Release(); }
@@ -22,6 +25,23 @@ using CoString = std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)>;
 template<class T> Com<T> retain(T* value) {
     if (value) value->AddRef();
     return Com<T>(value);
+}
+
+template<class T> Com<T> query(IUnknown& value, REFIID iid) {
+    T* result = nullptr;
+    if (FAILED(value.QueryInterface(iid, reinterpret_cast<void**>(&result)))) return {};
+    return Com<T>(result);
+}
+
+Com<ICoreWebView2ControllerOptions> startup_options(ICoreWebView2Environment10* environment) {
+    if (!environment) return {};
+    ICoreWebView2ControllerOptions* raw = nullptr;
+    if (FAILED(environment->CreateCoreWebView2ControllerOptions(&raw))) return {};
+    Com<ICoreWebView2ControllerOptions> options(raw);
+    const auto background = query<ICoreWebView2ControllerOptions3>(*options, IID_ICoreWebView2ControllerOptions3);
+    // Older runtimes accept the color on the controller once it exists.
+    if (!background || FAILED(background->put_DefaultBackgroundColor(browser_background))) return {};
+    return options;
 }
 
 GUID guid(const wchar_t* name) {
@@ -100,7 +120,7 @@ struct Browser::State : std::enable_shared_from_this<Browser::State> {
 
     ~State() { if (controller) controller->Close(); }
     HRESULT create_controller(HRESULT status, ICoreWebView2Environment* environment);
-    HRESULT attach(HRESULT status, ICoreWebView2Controller* value);
+    HRESULT attach(HRESULT status, ICoreWebView2Controller* value, bool early_background);
     void listeners();
     void incoming(ICoreWebView2WebMessageReceivedEventArgs* args) const;
     void bounds() const;
@@ -111,23 +131,32 @@ HRESULT Browser::State::create_controller(HRESULT status, ICoreWebView2Environme
         failure("无法启动 WebView2，请安装或修复 Microsoft Edge WebView2 Evergreen 运行时");
         return E_FAIL;
     }
+    const auto versioned = query<ICoreWebView2Environment10>(*environment, IID_ICoreWebView2Environment10);
+    const auto options = startup_options(versioned.get());
     const auto weak = weak_from_this();
     auto callback = handler<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler, HRESULT, ICoreWebView2Controller*>(
         L"{6c4819f3-c9b7-4260-8127-c9f5bde7f68c}",
-        [weak](HRESULT code, auto* value) {
-            if (auto state = weak.lock()) return state->attach(code, value);
+        [weak, early_background = static_cast<bool>(options)](HRESULT code, auto* value) {
+            if (auto state = weak.lock()) return state->attach(code, value, early_background);
             return S_OK;
         });
-    const auto result = environment->CreateCoreWebView2Controller(window, callback.get());
+    const auto result = options
+        ? versioned->CreateCoreWebView2ControllerWithOptions(window, options.get(), callback.get())
+        : environment->CreateCoreWebView2Controller(window, callback.get());
     if (FAILED(result)) failure("无法创建 WebView2 窗口");
     return result;
 }
 
-HRESULT Browser::State::attach(HRESULT status, ICoreWebView2Controller* value) {
+HRESULT Browser::State::attach(HRESULT status, ICoreWebView2Controller* value, bool early_background) {
     try {
         ok(status, "无法创建 WebView2 控制器");
         if (!value) throw std::runtime_error("WebView2 控制器不可用");
         controller = retain(value);
+        if (!early_background) {
+            if (const auto background = query<ICoreWebView2Controller2>(*controller, IID_ICoreWebView2Controller2)) {
+                ok(background->put_DefaultBackgroundColor(browser_background), "无法设置 WebView2 背景");
+            }
+        }
         ICoreWebView2* core = nullptr;
         ok(controller->get_CoreWebView2(&core), "无法获取 WebView2 接口");
         web.reset(core);

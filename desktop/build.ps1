@@ -11,8 +11,23 @@ param(
 $ErrorActionPreference = 'Stop'
 
 function Invoke-NativeCommand([string]$Executable, [string[]]$Arguments) {
-    & $Executable @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "$Executable 执行失败（退出码 $LASTEXITCODE）。" }
+    # Windows PowerShell wraps redirected stderr as errors even when the tool exits successfully.
+    $ErrorActionPreference = 'Continue'
+    $previousEncoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = [Text.Encoding]::UTF8
+        & $Executable @Arguments 2>&1 | ForEach-Object {
+            if ($_ -is [Management.Automation.ErrorRecord] -and
+                $_.FullyQualifiedErrorId -notin @('NativeCommandError', 'NativeCommandErrorMessage')) {
+                throw $_
+            }
+            [string]$_
+        }
+        if ($LASTEXITCODE -ne 0) { throw "$Executable 执行失败（退出码 $LASTEXITCODE）。" }
+    }
+    finally {
+        [Console]::OutputEncoding = $previousEncoding
+    }
 }
 
 function Test-Administrator {
@@ -27,8 +42,9 @@ function Test-Administrator {
 }
 
 function Invoke-AdministratorBuild([string]$ScriptPath, [hashtable]$Arguments, [string]$Directory) {
+    $logPath = Join-Path ([IO.Path]::GetTempPath()) "poe-desktop-build-$([guid]::NewGuid()).log"
     # Encode data separately so arrays and paths survive relaunch in both Windows PowerShell and PowerShell 7.
-    $request = @{ script = $ScriptPath; directory = $Directory; parameters = $Arguments } |
+    $request = @{ script = $ScriptPath; directory = $Directory; parameters = $Arguments; log = $logPath } |
         ConvertTo-Json -Compress -Depth 4
     $requestData = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($request))
     $command = @'
@@ -38,8 +54,22 @@ $parameters = @{}
 foreach ($entry in $request.parameters.PSObject.Properties) {
     $parameters[$entry.Name] = $entry.Value
 }
-Set-Location -LiteralPath $request.directory
-& $request.script @parameters
+$log = [IO.StreamWriter]::new($request.log)
+try {
+    Set-Location -LiteralPath $request.directory
+    & $request.script @parameters *>&1 | ForEach-Object {
+        $log.WriteLine([string]$_)
+        $_
+    } | Out-Default
+}
+catch {
+    $log.WriteLine($_.Exception.Message)
+    Write-Host $_.Exception.Message -ForegroundColor Red
+    exit 1
+}
+finally {
+    $log.Dispose()
+}
 '@
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command.Replace('__REQUEST__', $requestData)))
     $shellName = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' }
@@ -50,7 +80,13 @@ Set-Location -LiteralPath $request.directory
     catch {
         throw "无法启动管理员构建。$($_.Exception.Message)"
     }
-    if ($process.ExitCode -ne 0) { throw "管理员构建失败（退出码 $($process.ExitCode)）。" }
+    if ($process.ExitCode -eq 0) { return }
+
+    if (Test-Path -LiteralPath $logPath -PathType Leaf) {
+        Get-Content -LiteralPath $logPath -Encoding UTF8 -Tail 40 | Write-Host
+        throw "管理员构建失败（退出码 $($process.ExitCode)）。完整日志：$logPath"
+    }
+    throw "管理员构建失败（退出码 $($process.ExitCode)）。请在管理员 PowerShell 中重新运行构建命令以查看错误。"
 }
 
 function Find-Tool([string]$Name, [string[]]$Candidates) {

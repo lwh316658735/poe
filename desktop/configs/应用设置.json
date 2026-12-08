@@ -1,0 +1,19 @@
+{
+  "collect_hotkey": "f5",
+  "coord_capture_hotkey": "",
+  "coord_hotkey": "shift+!",
+  "left_hotkey": "f1",
+  "log_level": 0,
+  "minimize_to_tray_on_close": false,
+  "prompt_on_close": false,
+  "reforge_hotkey": "f3",
+  "right_hotkey": "f2",
+  "show_task_panel": false,
+  "task_control_hotkey": "delete",
+  "task_panel_transparency": 9,
+  "task_panel_x": 51,
+  "task_panel_y": 62,
+  "task_startup_delay": 500,
+  "timing_task_requires_poe_foreground": false,
+  "window_topmost": false
+}

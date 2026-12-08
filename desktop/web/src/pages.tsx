@@ -1,16 +1,19 @@
-import {lazy, Suspense, useEffect, useRef, useState, type FormEvent} from 'react'
+import {lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent} from 'react'
 import {invoke} from './bridge'
 import {Check, Field, InventoryFields, Modal, NumField} from './forms'
 import {allocate, isRunning, num, str, type Document, type Fields, type Game, type State, type Task, type Timing} from './model'
 import {emptyGraph} from './flowGraph'
 import {migrateGraphDelays} from './flowDelay'
 import {convertLegacy} from './legacyFlow'
+import {editableRow} from './editableRow'
+import {HotkeySettings} from './hotkeySettings'
 import {type EditorCloseState} from './unsavedChanges'
 
 const TaskEditor = lazy(() => import('./flowTaskEditor').then(module => ({default: module.TaskEditor})))
 
 type Save = (document: Document, value: object) => Promise<void>
 type Action = (method: string, params?: object) => Promise<unknown>
+const maxPanelTransparency = 80
 
 export function GameStatus({value}: {value: Game}) {
   return <span className="game-status" data-connected={value.available}>
@@ -23,9 +26,9 @@ function RunButton({running, toggle, disabled}: {running: boolean; toggle: () =>
   return <button className={running ? 'danger' : 'quiet'} disabled={disabled} onClick={toggle}>{running ? '停止' : '运行'}</button>
 }
 
-export function WorkflowPage({state, save, action, report, reportCloseState}: {
+export function WorkflowPage({state, save, action, report, reportCloseState, editRequest, onEditHandled}: {
   state: State; save: Save; action: Action; report: (error: unknown) => void;
-  reportCloseState: (state: EditorCloseState) => void;
+  reportCloseState: (state: EditorCloseState) => void; editRequest?: string; onEditHandled: () => void;
 }) {
   const [draft, setDraft] = useState<{task: Task; mode: 'create' | 'edit' | 'convert'}>()
   const [pendingDelete, setPendingDelete] = useState<Task>()
@@ -52,10 +55,20 @@ export function WorkflowPage({state, save, action, report, reportCloseState}: {
   }
   function openTask(task: Task) {
     if (!task.flow_graph) { duplicate(task); return }
+    if (isRunning(state.runtime, 'reforge', task.id)) { report('请先停止任务，再编辑。'); return }
     try {
       setDraft({mode:'edit', task:{...task, flow_graph:migrateGraphDelays(task.flow_graph)}})
     } catch (error) { report(error) }
   }
+  useEffect(() => {
+    if (!editRequest) return
+    onEditHandled()
+    if (draft || pendingDelete) { report('请先关闭当前对话框，再编辑其他任务。'); return }
+    const task = state.reforge.tasks[editRequest]
+    if (!task) { report('任务不存在或已删除。'); return }
+    setSubtasks(Boolean(task.is_subtask))
+    openTask(task)
+  }, [editRequest, onEditHandled, draft, pendingDelete, state.reforge.tasks, openTask, report])
   async function store(task: Task) {
     if (tasks.some(item => item.id !== task.id && item.name === task.name)) throw new Error('已有同名任务。')
     await save('reforge', {...state.reforge, task_counter: Math.max(num(state.reforge.task_counter), num(task.id)),
@@ -85,14 +98,15 @@ export function WorkflowPage({state, save, action, report, reportCloseState}: {
       <table><thead><tr><th>任务</th><th>分辨率</th><th>状态</th><th className="table-actions">操作</th></tr></thead>
         <tbody>{shown.map(task => {
           const running = isRunning(state.runtime, 'reforge', task.id)
-          return <tr key={task.id} className={state.selectedTask === task.id ? 'selected' : ''}>
-            <td><button className="name-button" onClick={() => void action('task.select', {id:task.id})}
-              aria-pressed={state.selectedTask === task.id}>{task.name}</button>
+          const selected = state.selectedTask === task.id
+          const select = () => void action('task.select', {id:task.id})
+          return <tr key={task.id} {...editableRow(selected, select, () => openTask(task))}>
+            <td><button type="button" className="name-button" aria-pressed={selected}>{task.name}</button>
               {task.description && <div className="muted">{task.description}</div>}</td>
             <td>{task.resolution || '未指定'}</td><td>{running ? <span className="good">运行中</span> : '待运行'}</td>
             <td><div className="toolbar row-actions">
               {!task.is_subtask && <RunButton running={running} toggle={() => {
-                void action('task.select',{id:task.id})
+                select()
                 void action(running ? 'task.stop' : 'task.start', {kind:'reforge', id:task.id, delayed:true})
               }}/>}
               <button className="quiet" disabled={running && Boolean(task.flow_graph)} onClick={() => openTask(task)}>
@@ -138,6 +152,7 @@ function TimingEditor({task, save, close}: {task: Timing; save: (value: Timing) 
 
 export function AutomationPage({state, save, action, report}: {state: State; save: Save; action: Action; report: (error: unknown) => void}) {
   const [timing, setTiming] = useState<Timing>()
+  const [selectedTiming, setSelectedTiming] = useState('')
   const [pendingDelete, setPendingDelete] = useState<Timing>()
   const [clear, setClear] = useState(false)
   const entries = Object.entries(state.timing.tasks)
@@ -149,7 +164,11 @@ export function AutomationPage({state, save, action, report}: {state: State; sav
   async function erase() {
     if (!pendingDelete) return
     const tasks = {...state.timing.tasks}; delete tasks[pendingDelete.id]
-    try { await save('timing',{...state.timing,tasks}); setPendingDelete(undefined) } catch (error) { report(error) }
+    try {
+      await save('timing',{...state.timing,tasks})
+      setSelectedTiming(current => current === String(pendingDelete.id) ? '' : current)
+      setPendingDelete(undefined)
+    } catch (error) { report(error) }
   }
   return <div className="stack page-content">
     <section className="section-heading"><div><h2>连点控制</h2><p className="muted">切换到游戏窗口后执行连点。</p></div></section>
@@ -158,7 +177,7 @@ export function AutomationPage({state, save, action, report}: {state: State; sav
       const interval = kind + '_click_interval'
       return <div className="sheet control" key={kind}>
         <div className="section-heading"><h3>{kind === 'left' ? 'Ctrl + 左键' : '右键'}</h3>{running && <span className="good">运行中</span>}</div>
-        <div className="inline"><NumField label="间隔（毫秒）" min={1} value={state.settings[interval] ?? 20}
+        <div className="inline click-controls"><NumField label="间隔（毫秒）" min={1} value={state.settings[interval] ?? 20}
           change={value => { if (value > 0) void save('settings',{...state.settings,[interval]:value}).catch(report) }}/>
           <RunButton running={running} toggle={() => void action(running ? 'task.stop' : 'task.start',{kind})}/></div>
       </div>
@@ -174,14 +193,18 @@ export function AutomationPage({state, save, action, report}: {state: State; sav
       </div>
     </section>
     <div className="sheet scroll">
-      <table><thead><tr><th>按键</th><th>间隔</th><th>状态</th><th>操作</th></tr></thead><tbody>
+      <table><thead><tr><th>按键</th><th>间隔</th><th>状态</th><th className="table-actions">操作</th></tr></thead><tbody>
       {entries.map(([id, task]) => {
         const running = isRunning(state.runtime,'timing',id)
-        return <tr key={id}><td><kbd>{task.key.toUpperCase()}</kbd></td><td>{task.interval} 毫秒</td>
+        const selected = selectedTiming === id
+        const edit = () => { if (!running) setTiming(task) }
+        return <tr key={id} {...editableRow(selected, () => setSelectedTiming(id), edit)}>
+          <td><button type="button" className="name-button" aria-pressed={selected}><kbd>{task.key.toUpperCase()}</kbd></button></td>
+          <td>{task.interval} 毫秒</td>
           <td>{running ? '运行中' : task.active ? '待运行' : '已停用'}</td>
-          <td><div className="toolbar">
+          <td><div className="toolbar row-actions">
             <RunButton running={running} disabled={!task.active && !running} toggle={() => void action(running ? 'task.stop' : 'task.start',{kind:'timing',id})}/>
-            <button className="quiet" disabled={running} onClick={() => setTiming(task)}>编辑</button>
+            <button className="quiet" disabled={running} onClick={edit}>编辑</button>
             <button className="quiet danger" disabled={running} onClick={() => setPendingDelete(task)}>删除</button>
           </div></td></tr>
       })}</tbody></table>
@@ -196,7 +219,8 @@ export function AutomationPage({state, save, action, report}: {state: State; sav
     {clear && <Modal title="清空定时任务" close={() => setClear(false)}>
       <p>删除全部定时任务？</p>
       <div className="actions"><button onClick={() => setClear(false)}>取消</button>
-        <button className="danger" onClick={() => void save('timing',{...state.timing,tasks:{}}).then(() => setClear(false)).catch(report)}>清空</button></div>
+        <button className="danger" onClick={() => void save('timing',{...state.timing,tasks:{}})
+          .then(() => {setSelectedTiming('');setClear(false)}).catch(report)}>清空</button></div>
     </Modal>}
   </div>
 }
@@ -273,7 +297,11 @@ export function CoordinatesPage({state, save, report}: {state: State; save: Save
   }
   async function erase() {
     const next = {...entries}; delete next[remove]
-    try {await save('coordinates',{...state.coordinates,[resolution]:next});setRemove('')}
+    try {
+      await save('coordinates',{...state.coordinates,[resolution]:next})
+      if (remove === selected) select('')
+      setRemove('')
+    }
     catch (error) {report(error)}
   }
   return <div className="stack page-content">
@@ -288,10 +316,11 @@ export function CoordinatesPage({state, save, report}: {state: State; save: Save
       <table><thead><tr><th>物品</th><th>X</th><th>Y</th><th>操作</th></tr></thead><tbody>
       {Object.entries(entries).filter(([,position]) => Array.isArray(position)).map(([name, value]) => {
         const [x, y] = value as [number,number]
-        return <tr key={name} className={name === selected ? 'selected' : ''}>
-          <td><button className="name-button" aria-pressed={name === selected} onClick={() => select(name)}>{name}</button></td>
+        const edit = () => setEntry({name,x,y})
+        return <tr key={name} {...editableRow(name === selected, () => select(name), edit)}>
+          <td><button type="button" className="name-button" aria-pressed={name === selected}>{name}</button></td>
           <td>{x}</td><td>{y}</td><td><div className="toolbar">
-            <button className="quiet" onClick={() => setEntry({name,x,y})}>编辑</button>
+            <button className="quiet" onClick={edit}>编辑</button>
             <button className="quiet danger" onClick={() => setRemove(name)}>删除</button>
           </div></td></tr>
       })}</tbody></table>
@@ -310,15 +339,12 @@ export function CoordinatesPage({state, save, report}: {state: State; save: Save
 export function SettingsPage({state, save, action, report}: {state: State; save: Save; action: Action; report: (error: unknown) => void}) {
   const [draft, setDraft] = useState<Fields>(state.settings)
   useEffect(() => {setDraft(state.settings)}, [state.settings])
-  const set = (key: string, value: unknown) => setDraft({...draft,[key]:value})
+  const set = useCallback((key: string, value: unknown) => setDraft(current => ({...current,[key]:value})), [])
+  const panelTransparency = Math.min(maxPanelTransparency, Math.max(0, num(draft.task_panel_transparency)))
   const toggles = [
     ['window_topmost','主窗口置顶',false], ['show_task_panel','显示浮动任务面板',true],
     ['prompt_on_close','关闭时询问',true], ['minimize_to_tray_on_close','默认缩小到托盘',false],
     ['timing_task_requires_poe_foreground','定时任务仅在 POE 窗口前台运行',true],
-  ] as const
-  const bindings = [
-    ['left_hotkey','左键连点'], ['right_hotkey','右键连点'], ['task_control_hotkey','全部定时任务'],
-    ['reforge_hotkey','洗练任务启停'], ['collect_hotkey','坐标采集'],
   ] as const
   return <div className="stack page-content">
     <div className="section-heading"><div><h2>应用设置</h2><p className="muted">调整窗口、任务运行条件和快捷键。</p></div>
@@ -327,18 +353,20 @@ export function SettingsPage({state, save, action, report}: {state: State; save:
       <section className="sheet control stack">
         <h3>窗口与任务</h3>{toggles.map(([key,label, fallback]) => <Check key={key} label={label}
           checked={Boolean(draft[key] ?? fallback)} change={value => set(key,value)}/>)}
+        <Field label="浮动任务面板透明度">
+          <div className="panel-transparency">
+            <input type="range" min={0} max={maxPanelTransparency} value={panelTransparency}
+              aria-valuetext={panelTransparency + '%'} onChange={event => set('task_panel_transparency', event.target.valueAsNumber)}/>
+            <output aria-hidden="true">{panelTransparency}%</output>
+          </div>
+        </Field>
         <NumField label="洗练任务启动延迟（毫秒）" min={0} value={draft.task_startup_delay}
           change={value => set('task_startup_delay',value)}/>
         <Field label="日志级别"><select value={num(draft.log_level,3)} onChange={event => set('log_level',Number(event.target.value))}>
           {['关闭','错误','警告','信息','详细'].map((key,index) => <option key={key} value={index}>{key}</option>)}
         </select></Field>
       </section>
-      <section className="sheet control stack">
-        <h3>全局快捷键</h3>
-        <p className="muted">用 F1 或 Ctrl+F1 格式。Esc 停止所有任务。</p>
-        {bindings.map(([key,label]) => <Field key={key} label={label}>
-          <input value={str(draft[key])} onChange={event => set(key,event.target.value.toLowerCase())}/></Field>)}
-      </section>
+      <HotkeySettings settings={draft} change={set} report={report}/>
     </div>
     {state.canImportLegacy && <section className="sheet control section-heading">
       <div><h3>旧版数据</h3><p className="muted">选择旧版 configs 文件夹，把设置、坐标和任务导入新版。</p></div>

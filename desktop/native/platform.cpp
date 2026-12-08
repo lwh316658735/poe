@@ -241,9 +241,9 @@ std::string WindowInfo::resolution() const {
     return std::to_string(width) + "x" + std::to_string(height);
 }
 
-unsigned virtual_key(std::string_view input) {
-    auto key = std::string(input);
-    std::ranges::transform(key, key.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+namespace {
+
+const auto& named_virtual_keys() {
     static const std::map<std::string, unsigned> special{
         {"ctrl", VK_CONTROL}, {"control", VK_CONTROL}, {"shift", VK_SHIFT}, {"alt", VK_MENU},
         {"left ctrl", VK_LCONTROL}, {"right ctrl", VK_RCONTROL}, {"left shift", VK_LSHIFT},
@@ -255,6 +255,15 @@ unsigned virtual_key(std::string_view input) {
         {"left", VK_LEFT}, {"right", VK_RIGHT}, {"up", VK_UP}, {"down", VK_DOWN},
         {"win", VK_LWIN}, {"windows", VK_LWIN}, {"num lock", VK_NUMLOCK},
     };
+    return special;
+}
+
+}
+
+unsigned virtual_key(std::string_view input) {
+    auto key = std::string(input);
+    std::ranges::transform(key, key.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    const auto& special = named_virtual_keys();
     if (auto it = special.find(key); it != special.end()) return it->second;
     if (key.size() == 1) {
         const SHORT translated = VkKeyScanW(static_cast<unsigned char>(key.front()));
@@ -266,6 +275,19 @@ unsigned virtual_key(std::string_view input) {
         if (index >= 1 && index <= 24) return VK_F1 + index - 1;
     }
     throw std::runtime_error("不支持的按键：" + std::string(input));
+}
+
+std::string virtual_key_name(unsigned key) {
+    if (key >= VK_F1 && key <= VK_F24) return "f" + std::to_string(key - VK_F1 + 1);
+    for (const auto& [name, code] : named_virtual_keys()) {
+        if (code == key) return name;
+    }
+    const auto character = MapVirtualKeyW(key, MAPVK_VK_TO_CHAR);
+    if (character < 0x21 || character > 0x7e || character == '+') return {};
+    const auto name = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
+    const auto translated = VkKeyScanW(static_cast<wchar_t>(name));
+    if (translated < 0 || static_cast<unsigned>(translated) != key) return {};
+    return std::string(1, name);
 }
 
 std::unique_ptr<Platform> windows_platform() {

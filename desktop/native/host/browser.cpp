@@ -159,15 +159,20 @@ void Browser::State::listeners() {
     settings->put_AreDefaultContextMenusEnabled(FALSE);
     settings->put_AreDefaultScriptDialogsEnabled(FALSE);
     settings->put_IsStatusBarEnabled(FALSE);
+    ICoreWebView2Settings3* raw_browser_keys = nullptr;
+    ok(settings->QueryInterface(IID_ICoreWebView2Settings3, reinterpret_cast<void**>(&raw_browser_keys)),
+        "WebView2 运行时版本过低，无法管理浏览器快捷键");
+    const Com<ICoreWebView2Settings3> browser_keys(raw_browser_keys);
+    ok(browser_keys->put_AreBrowserAcceleratorKeysEnabled(FALSE), "无法禁用 WebView2 浏览器快捷键");
+
+    if (panel) {
+        ICoreWebView2Settings9* regions = nullptr;
+        if (SUCCEEDED(settings->QueryInterface(IID_ICoreWebView2Settings9, reinterpret_cast<void**>(&regions)))) {
+            const Com<ICoreWebView2Settings9> draggable(regions);
+            draggable->put_IsNonClientRegionSupportEnabled(TRUE);
+        }
+    }
     EventRegistrationToken token{};
-    auto accelerator = handler<ICoreWebView2AcceleratorKeyPressedEventHandler, ICoreWebView2Controller*, ICoreWebView2AcceleratorKeyPressedEventArgs*>(
-        L"{b29c7e28-fa79-41a8-8e44-65811c76dcb2}", [](auto*, auto* args) {
-            UINT key = 0;
-            const auto result = args->get_VirtualKey(&key);
-            if (FAILED(result)) return result;
-            return key == VK_F5 ? args->put_Handled(TRUE) : S_OK;
-        });
-    ok(controller->add_AcceleratorKeyPressed(accelerator.get(), &token), "无法禁用 WebView2 的 F5 刷新快捷键");
     const auto weak = weak_from_this();
     auto navigation = handler<ICoreWebView2NavigationStartingEventHandler, ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs*>(
         L"{9adbe429-f36d-432b-9ddc-f8881fbd76e3}", [](auto*, auto* args) {

@@ -41,6 +41,20 @@ void style_caption(HWND window) {
     DwmSetWindowAttribute(window, DWMWA_TEXT_COLOR, &foreground, sizeof(foreground));
 }
 
+bool apply_panel_transparency(HWND window, int percent) {
+    const auto style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+    if (!(style & WS_EX_LAYERED)) {
+        if (percent == 0) return true;
+        if (!SetWindowLongPtrW(window, GWL_EXSTYLE, style | WS_EX_LAYERED)) return false;
+    }
+    const auto alpha = static_cast<BYTE>(MulDiv(255, 100 - percent, 100));
+    if (SetLayeredWindowAttributes(window, 0, alpha, LWA_ALPHA)) return true;
+
+    SetWindowLongPtrW(window, GWL_EXSTYLE, style & ~WS_EX_LAYERED);
+    RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME | RDW_ALLCHILDREN);
+    return false;
+}
+
 class Shell {
 public:
     Shell(HINSTANCE instance, DesktopApp app) : instance_(instance), app_(std::move(app)) {}
@@ -62,12 +76,14 @@ private:
     void dispatch();
     void forward_events();
     void configure_hotkeys();
+    void queue_key_event(Json event);
     void dispatch_hotkeys();
     void close(bool panel);
     void request_close(bool from_tray);
     void hide(bool remember);
     void remember_close(bool to_tray);
     void restore();
+    void edit_task_from_panel(const Json& params);
     void failure(const std::string& error);
     Json command(Window& origin, std::string_view method, const Json& params);
     HINSTANCE instance_;
@@ -103,7 +119,7 @@ LRESULT CALLBACK Shell::procedure(HWND hwnd, UINT id, WPARAM wparam, LPARAM lpar
 }
 
 void Shell::create(Window& window, int x, int y, int width, int height) {
-    const auto style = window.panel ? WS_CAPTION | WS_SYSMENU | WS_CLIPSIBLINGS | WS_CLIPCHILDREN : WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
+    const auto style = window.panel ? WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN : WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
     const auto ex_style = window.panel ? WS_EX_TOOLWINDOW | WS_EX_TOPMOST : 0;
     const auto hwnd = CreateWindowExW(ex_style, window_class, window.panel ? L"任务面板" : title,
         style, x, y, width, height, window.panel ? main_.handle : nullptr, nullptr, instance_, &window);
@@ -151,8 +167,15 @@ int Shell::run() {
     if (!RegisterClassW(&type)) throw std::runtime_error("无法注册应用窗口");
     taskbar_created_ = RegisterWindowMessageW(L"TaskbarCreated");
     create_main();
-    tray_ = std::make_unique<Tray>(main_.handle);
-    if (!app_.smoke) configure_hotkeys();
+    if (!app_.smoke) {
+        if (taskbar_created_) {
+            // Explorer may run at a lower integrity level than the desktop host.
+            ChangeWindowMessageFilterEx(main_.handle, taskbar_created_, MSGFLT_ALLOW, nullptr);
+        }
+        tray_ = std::make_unique<Tray>(main_.handle);
+        if (!tray_->show()) app_.diagnostic("Windows 未能注册托盘图标");
+        configure_hotkeys();
+    }
     configure(app_.command("app.get", Json::object(), main_.handle).at("settings"));
     if (!app_.smoke) ShowWindow(main_.handle, SW_SHOW);
     SetTimer(main_.handle, event_timer, 60, nullptr);
@@ -169,16 +192,22 @@ int Shell::run() {
 
 void Shell::configure_hotkeys() {
     hotkeys_ = std::make_unique<Hotkeys>([this](const std::string& key, std::string_view phase) {
-        {
-            std::lock_guard lock(key_mutex_);
-            if (key_events_.size() >= 256) {
-                key_events_.clear();
-                key_events_.push_back({{"action", "stop"}, {"phase", "toggle"}});
-            }
-            key_events_.push_back({{"action", key}, {"phase", phase}});
-        }
-        PostMessageW(main_.handle, hotkey_message, 0, 0);
+        queue_key_event({{"action", key}, {"phase", phase}});
+    }, [this](std::string_view session, std::string_view shortcut, std::string_view error) {
+        queue_key_event({{"capture", {{"session", session}, {"shortcut", shortcut}, {"error", error}}}});
     }, app_.diagnostic);
+}
+
+void Shell::queue_key_event(Json event) {
+    {
+        std::lock_guard lock(key_mutex_);
+        if (key_events_.size() >= 256) {
+            key_events_.clear();
+            key_events_.push_back({{"action", "stop"}, {"phase", "toggle"}});
+        }
+        key_events_.push_back(std::move(event));
+    }
+    PostMessageW(main_.handle, hotkey_message, 0, 0);
 }
 
 void Shell::configure(const Json& settings) {
@@ -192,6 +221,9 @@ void Shell::configure(const Json& settings) {
         create(panel_, integer(settings_, "task_panel_x", 10), integer(settings_, "task_panel_y", 10), 340, 250);
     }
     if (panel_.handle) {
+        if (!apply_panel_transparency(panel_.handle, integer(settings_, "task_panel_transparency"))) {
+            app_.diagnostic("Windows 未能设置浮动任务面板透明度");
+        }
         ShowWindow(panel_.handle, show ? SW_SHOWNOACTIVATE : SW_HIDE);
         panel_.browser.visible(show);
     }
@@ -208,12 +240,7 @@ void Shell::remember_close(bool to_tray) {
 void Shell::hide(bool remember) {
     if (hidden_) return;
     if (!tray_ || !tray_->show()) throw std::runtime_error("Windows 未能注册托盘图标");
-    try {
-        if (remember) remember_close(true);
-    } catch (...) {
-        tray_->remove();
-        throw;
-    }
+    if (remember) remember_close(true);
     hidden_ = true;
     main_.browser.visible(false);
     ShowWindow(main_.handle, SW_HIDE);
@@ -224,12 +251,26 @@ void Shell::hide(bool remember) {
 }
 
 void Shell::restore() {
-    if (tray_) tray_->remove();
+    const bool was_hidden = hidden_;
     hidden_ = false;
-    ShowWindow(main_.handle, SW_RESTORE);
-    main_.browser.visible(true);
+    const bool minimized = IsIconic(main_.handle);
+    if (was_hidden || minimized) ShowWindow(main_.handle, minimized ? SW_RESTORE : SW_SHOW);
+    if (was_hidden) {
+        main_.browser.visible(true);
+        configure(settings_);
+    }
     SetForegroundWindow(main_.handle);
-    configure(settings_);
+}
+
+void Shell::edit_task_from_panel(const Json& params) {
+    const auto id = text(params, "id");
+    const auto state = app_.command("app.get", Json::object(), main_.handle);
+    if (id.empty() || !member(member(state, "reforge"), "tasks").contains(id)) {
+        throw std::runtime_error("任务不存在或已删除");
+    }
+    if (!main_.browser.ready()) throw std::runtime_error("主窗口正在载入，请稍后重试");
+    restore();
+    main_.browser.send({{"v", 1}, {"event", "shell.taskEditRequested"}, {"data", id}});
 }
 
 void Shell::close(bool panel) {
@@ -264,8 +305,22 @@ void Shell::failure(const std::string& error) {
 
 Json Shell::command(Window& origin, std::string_view method, const Json& params) {
     if (method == "hotkey.trigger") throw std::runtime_error("快捷键命令只能由 Windows 宿主触发");
+    if (method == "shell.hotkeyCapture.start" || method == "shell.hotkeyCapture.cancel") {
+        const auto session = text(params, "session");
+        if (origin.panel || !hotkeys_ || session.empty() || session.size() > 128) {
+            throw std::runtime_error("快捷键采集请求无效");
+        }
+        if (method == "shell.hotkeyCapture.start") hotkeys_->begin_capture(main_.handle, session);
+        else hotkeys_->cancel_capture(session);
+        return Json::object();
+    }
+    if (method == "shell.editTask") {
+        if (!origin.panel) throw std::runtime_error("该命令仅供浮动任务面板使用");
+        edit_task_from_panel(params);
+        return Json::object();
+    }
     if (method == "shell.hide") { hide(flag(params, "remember")); return Json::object(); }
-    if (method == "shell.restore") { if (hidden_) restore(); return Json::object(); }
+    if (method == "shell.restore") { restore(); return Json::object(); }
     if (method == "shell.exit") {
         if (flag(params, "remember")) remember_close(false);
         PostMessageW(main_.handle, exit_message, 0, 0);
@@ -318,6 +373,10 @@ void Shell::dispatch_hotkeys() {
         actions.swap(key_events_);
     }
     for (const auto& event : actions) {
+        if (event.contains("capture")) {
+            main_.browser.send({{"v", 1}, {"event", "shell.hotkeyCapture"}, {"data", event.at("capture")}});
+            continue;
+        }
         try { app_.command("hotkey.trigger", event, main_.handle); }
         catch (const std::exception& error) {
             main_.browser.send({{"v", 1}, {"event", "log.batch"}, {"data", {{"messages", Json::array({error.what()})}}}});
@@ -328,6 +387,9 @@ void Shell::dispatch_hotkeys() {
 LRESULT Shell::message(Window& window, UINT id, WPARAM wparam, LPARAM lparam) {
     if (id == WM_CLOSE) { close(window.panel); return 0; }
     if (id == WM_SIZE) { window.browser.resize(window.handle); return 0; }
+    if (id == WM_ACTIVATE && !window.panel && LOWORD(wparam) == WA_INACTIVE && hotkeys_) {
+        hotkeys_->cancel_capture();
+    }
     if (id == WM_GETMINMAXINFO && !window.panel) {
         auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
         const auto area = work_area(MonitorFromWindow(window.handle, MONITOR_DEFAULTTONEAREST));
@@ -359,15 +421,15 @@ LRESULT Shell::message(Window& window, UINT id, WPARAM wparam, LPARAM lparam) {
     if (id == exit_message) { DestroyWindow(main_.handle); return 0; }
     if (id == WM_TIMER && wparam == event_timer) { forward_events(); return 0; }
     if (id == WM_TIMER && wparam == smoke_timer) { failure("WebView2 smoke handshake timed out"); return 0; }
-    if (id == Tray::message && tray_) {
+    if (id == Tray::message && !window.panel && tray_) {
         const auto action = tray_->handle(wparam, lparam);
         if (action == Tray::Action::restore) restore();
         if (action == Tray::Action::quit) request_close(true);
         return 0;
     }
-    if (id && id == taskbar_created_ && hidden_ && tray_) {
+    if (id && id == taskbar_created_ && !window.panel && tray_) {
         tray_->remove();
-        if (!tray_->show()) restore();
+        if (!tray_->show() && hidden_) restore();
         return 0;
     }
     if (id == WM_DESTROY && !window.panel) {

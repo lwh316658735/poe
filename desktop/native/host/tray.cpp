@@ -19,6 +19,7 @@ Tray::Tray(HWND owner) {
 Tray::~Tray() { remove(); }
 
 bool Tray::show() {
+    if (visible_ && Shell_NotifyIconW(NIM_MODIFY, &icon_)) return true;
     if (!Shell_NotifyIconW(NIM_ADD, &icon_)) {
         visible_ = false;
         return false;
@@ -38,7 +39,7 @@ void Tray::remove() {
 
 Tray::Action Tray::handle(WPARAM position, LPARAM event) {
     const auto type = LOWORD(event);
-    if (type == WM_LBUTTONDBLCLK || type == NIN_KEYSELECT) return Action::restore;
+    if (type == WM_LBUTTONDBLCLK || type == NIN_KEYSELECT || type == NIN_SELECT) return Action::restore;
     if (type != WM_CONTEXTMENU) return Action::none;
     const auto menu = CreatePopupMenu();
     if (!menu) return Action::none;

@@ -1,6 +1,7 @@
 #include "config.hpp"
 #include "flow_graph.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -25,6 +26,7 @@ constexpr std::array files{
     std::pair{"inventory", "背包默认配置.json"},
 };
 constexpr std::uintmax_t max_json_bytes = 32 * 1024 * 1024;
+constexpr double max_panel_transparency = 80.0;
 
 fs::path filename(std::string_view name) {
     for (const auto& [key, file] : files) {
@@ -42,7 +44,7 @@ Json defaults() {
             {"log_level", 3}, {"window_topmost", false}, {"left_hotkey", "f1"},
             {"right_hotkey", "f2"}, {"task_control_hotkey", ""}, {"reforge_hotkey", ""},
             {"coord_hotkey", ""}, {"collect_hotkey", ""}, {"show_task_panel", true},
-            {"task_panel_x", 10}, {"task_panel_y", 10}, {"task_startup_delay", 500},
+            {"task_panel_x", 10}, {"task_panel_y", 10}, {"task_panel_transparency", 0}, {"task_startup_delay", 500},
             {"timing_task_requires_poe_foreground", true}, {"prompt_on_close", true},
             {"minimize_to_tray_on_close", false},
         }},
@@ -133,6 +135,10 @@ Json normalized(std::string_view key, Json value, bool require_structure) {
     if (key == "settings" || key == "inventory") {
         auto merged = defaults().at(std::string(key));
         merged.update(value);
+        if (key == "settings") {
+            const auto transparency = number(merged, "task_panel_transparency");
+            merged["task_panel_transparency"] = static_cast<int>(std::clamp(transparency, 0.0, max_panel_transparency));
+        }
         return merged;
     }
     return value;

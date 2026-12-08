@@ -13,7 +13,6 @@ public:
     ~Tray();
     bool show();
     void remove();
-    bool selected() const { return visible_; }
     Action handle(WPARAM position, LPARAM event);
 
 private:

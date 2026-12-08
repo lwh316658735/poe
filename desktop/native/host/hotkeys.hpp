@@ -8,9 +8,12 @@ namespace poe {
 class Hotkeys {
 public:
     using Notify = std::function<void(const std::string&, std::string_view)>;
-    Hotkeys(Notify notify, std::function<void(std::string_view)> log);
+    using CaptureNotify = std::function<void(std::string_view session, std::string_view shortcut, std::string_view error)>;
+    Hotkeys(Notify notify, CaptureNotify capture_notify, std::function<void(std::string_view)> log);
     ~Hotkeys();
     void configure(const Json& settings);
+    void begin_capture(HWND owner, std::string session);
+    void cancel_capture(std::string_view session = {});
 
 private:
     struct State;

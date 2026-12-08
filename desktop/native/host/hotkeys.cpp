@@ -24,6 +24,18 @@ unsigned modifier(unsigned key) {
 }
 
 struct Binding { std::string action; unsigned key; unsigned modifiers; bool momentary; };
+struct Capture { HWND owner; std::string session; };
+
+std::string captured_shortcut(unsigned key, unsigned modifiers) {
+    const auto name = virtual_key_name(key);
+    if (name.empty()) return {};
+    std::string shortcut;
+    if (modifiers & control) shortcut += "ctrl+";
+    if (modifiers & shift) shortcut += "shift+";
+    if (modifiers & alt) shortcut += "alt+";
+    if (modifiers & windows) shortcut += "win+";
+    return shortcut + name;
+}
 
 Binding parse(std::string action, std::string value) {
     Binding binding{std::move(action), 0, 0, false};
@@ -48,17 +60,22 @@ Binding parse(std::string action, std::string value) {
 struct Hotkeys::State {
     inline static thread_local State* current = nullptr;
     Notify notify;
+    CaptureNotify capture_notify;
     std::function<void(std::string_view)> log;
     std::mutex mutex;
     std::vector<Binding> bindings;
     std::set<unsigned> down;
+    std::set<unsigned> captured_down;
     std::map<unsigned, std::string> momentary;
+    std::optional<Capture> capture;
     DWORD thread_id = 0;
     std::jthread listener;
 
-    State(Notify send, std::function<void(std::string_view)> report) : notify(std::move(send)), log(std::move(report)) {}
+    State(Notify send, CaptureNotify send_capture, std::function<void(std::string_view)> report)
+        : notify(std::move(send)), capture_notify(std::move(send_capture)), log(std::move(report)) {}
     void run(std::promise<DWORD> ready);
-    void incoming(WPARAM event, const KBDLLHOOKSTRUCT& data);
+    bool incoming(WPARAM event, const KBDLLHOOKSTRUCT& data);
+    void finish_capture(std::string_view shortcut = {});
     static LRESULT CALLBACK hook(int code, WPARAM event, LPARAM data);
 };
 
@@ -81,14 +98,20 @@ LRESULT CALLBACK Hotkeys::State::hook(int code, WPARAM event, LPARAM data) {
     if (code == HC_ACTION && current) {
         const auto& key = *reinterpret_cast<const KBDLLHOOKSTRUCT*>(data);
         if (!(key.flags & LLKHF_INJECTED)) {
-            try { current->incoming(event, key); }
+            try { if (current->incoming(event, key)) return 1; }
             catch (const std::exception& error) { OutputDebugStringA(error.what()); }
         }
     }
     return CallNextHookEx(nullptr, code, event, data);
 }
 
-void Hotkeys::State::incoming(WPARAM event, const KBDLLHOOKSTRUCT& data) {
+void Hotkeys::State::finish_capture(std::string_view shortcut) {
+    auto session = std::move(capture->session);
+    capture.reset();
+    capture_notify(session, shortcut, {});
+}
+
+bool Hotkeys::State::incoming(WPARAM event, const KBDLLHOOKSTRUCT& data) {
     const std::lock_guard lock(mutex);
     const auto key = data.vkCode;
     if (event == WM_KEYUP || event == WM_SYSKEYUP) {
@@ -97,15 +120,26 @@ void Hotkeys::State::incoming(WPARAM event, const KBDLLHOOKSTRUCT& data) {
             notify(active->second, "up");
             momentary.erase(active);
         }
-        return;
+        return captured_down.erase(key) != 0;
     }
-    if (!down.insert(key).second) return;
-    if (key == VK_ESCAPE) {
-        notify("stop", "toggle");
-        return;
-    }
+    if (!down.insert(key).second) return captured_down.contains(key);
+    if (key == VK_ESCAPE) notify("stop", "toggle");
     unsigned modifiers = 0;
     for (const auto other : down) if (other != key) modifiers |= modifier(other);
+    if (capture && GetForegroundWindow() != capture->owner) finish_capture();
+    if (capture) {
+        if (modifier(key)) return false;
+        captured_down.insert(key);
+        if (key == VK_ESCAPE) {
+            finish_capture();
+        } else {
+            const auto shortcut = captured_shortcut(key, modifiers);
+            if (shortcut.empty()) capture_notify(capture->session, {}, "这个按键不受支持，请换一个。");
+            else finish_capture(shortcut);
+        }
+        return true;
+    }
+    if (key == VK_ESCAPE) return false;
     const bool allow_clicker_fallback = key >= VK_F1 && key <= VK_F24 &&
         (modifiers & ~(control | shift)) == 0;
     const Binding* matched = nullptr;
@@ -117,13 +151,14 @@ void Hotkeys::State::incoming(WPARAM event, const KBDLLHOOKSTRUCT& data) {
         }
         if (allow_clicker_fallback && binding.momentary) matched = &binding;
     }
-    if (!matched) return;
+    if (!matched) return false;
     if (matched->momentary) momentary[key] = matched->action;
     notify(matched->action, matched->momentary ? "down" : "toggle");
+    return false;
 }
 
-Hotkeys::Hotkeys(Notify notify, std::function<void(std::string_view)> log)
-    : state_(std::make_unique<State>(std::move(notify), std::move(log))) {
+Hotkeys::Hotkeys(Notify notify, CaptureNotify capture_notify, std::function<void(std::string_view)> log)
+    : state_(std::make_unique<State>(std::move(notify), std::move(capture_notify), std::move(log))) {
     std::promise<DWORD> ready;
     auto result = ready.get_future();
     state_->listener = std::jthread([state = state_.get(), promise = std::move(ready)]() mutable { state->run(std::move(promise)); });
@@ -132,6 +167,18 @@ Hotkeys::Hotkeys(Notify notify, std::function<void(std::string_view)> log)
 
 Hotkeys::~Hotkeys() {
     if (state_->thread_id) PostThreadMessageW(state_->thread_id, WM_QUIT, 0, 0);
+}
+
+void Hotkeys::begin_capture(HWND owner, std::string session) {
+    const std::lock_guard lock(state_->mutex);
+    if (!state_->thread_id) throw std::runtime_error("全局快捷键监听不可用");
+    if (GetForegroundWindow() != owner) throw std::runtime_error("请将主窗口切到前台后采集快捷键");
+    state_->capture = Capture{owner, std::move(session)};
+}
+
+void Hotkeys::cancel_capture(std::string_view session) {
+    const std::lock_guard lock(state_->mutex);
+    if (state_->capture && (session.empty() || state_->capture->session == session)) state_->finish_capture();
 }
 
 void Hotkeys::configure(const Json& settings) {

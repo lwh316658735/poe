@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {invoke, subscribe} from './bridge'
+import {editableRow} from './editableRow'
 import {Check, Modal} from './forms'
 import {isRunning, type Document, type Game, type Runtime, type State} from './model'
 import {AutomationPage, CoordinatesPage, GameStatus, SettingsPage, WorkflowPage} from './pages'
@@ -23,14 +24,17 @@ const panel = location.hash === '#panel'
 function Panel({state, run}: {state: State; run: (method: string, params?: object) => Promise<unknown>}) {
   const tasks = Object.values(state.reforge.tasks).filter(task => !task.is_subtask)
   return <div className="task-panel">
-    <div className="section-heading"><GameStatus value={state.window}/>
+    <div className="section-heading task-panel-header"><GameStatus value={state.window}/>
       <button className="danger quiet" onClick={() => void run('task.stopAll')}>停止</button></div>
     <ul>{tasks.map(task => {
       const active = isRunning(state.runtime, 'reforge', task.id)
-      return <li className={state.selectedTask === task.id ? 'selected' : ''} key={task.id}>
-        <button className="name-button" onClick={() => void run('task.select',{id:task.id})}>{task.name}</button>
+      const selected = state.selectedTask === task.id
+      const select = () => void run('task.select',{id:task.id})
+      const edit = () => void run('shell.editTask',{id:task.id})
+      return <li key={task.id} {...editableRow(selected, select, edit)}>
+        <button type="button" className="name-button" aria-pressed={selected}>{task.name}</button>
         <button className={active ? 'danger quiet' : 'quiet'} onClick={() => {
-          void run('task.select',{id:task.id})
+          select()
           void run(active ? 'task.stop' : 'task.start',{kind:'reforge',id:task.id,delayed:true})
         }}>{active ? '停止' : '运行'}</button></li>
     })}</ul>
@@ -78,6 +82,8 @@ function ClosePrompt({close, finish, defaultToTray}: {
 function App() {
   const [state, setState] = useState<State>()
   const [page, setPage] = useState<Page>('workflow')
+  const [editRequest, setEditRequest] = useState<string>()
+  const clearEditRequest = useCallback(() => setEditRequest(undefined), [])
   const [logs, setLogs] = useState<Log[]>([])
   const [error, setError] = useState('')
   const [prompt, setPrompt] = useState<AppClosePrompt>()
@@ -117,7 +123,11 @@ function App() {
       else if (event.event === 'task.state') setState(current => current && {...current,runtime:event.data as Runtime})
       else if (event.event === 'window.status') setState(current => current && {...current,window:event.data as Game})
       else if (event.event === 'task.selection') setState(current => current && {...current,selectedTask:String(event.data)})
-      else if (event.event === 'log.batch') {
+      else if (event.event === 'shell.taskEditRequested' && !panel && typeof event.data === 'string') {
+        if (document.querySelector('dialog[open]')) { report('请先关闭当前对话框，再编辑其他任务。'); return }
+        setPage('workflow')
+        setEditRequest(event.data)
+      } else if (event.event === 'log.batch') {
         const messages = (event.data as {messages: string[]}).messages
         const time = new Date().toLocaleTimeString('zh-CN',{hour12:false})
         setLogs(current => [...current,...messages.map(message => ({time,message}))].slice(-1000))
@@ -150,11 +160,13 @@ function App() {
           {state.window.available && <span className="window-position">窗口位置 {state.window.x}, {state.window.y}</span>}</div>
         <div className="workspace-status"><span className="execution-status" data-running={runningCount > 0}>
           {runningCount ? `${runningCount} 个任务运行中` : '无任务运行'}</span>
-          <button className="danger stop-all" disabled={!runningCount} onClick={() => void run('task.stopAll')}>全部停止</button></div>
+          <button className="danger stop-all" disabled={!runningCount} onClick={() => void run('task.stopAll')}>全部停止</button>
+          <button className="quiet" onClick={() => void run('shell.hide')}>缩小到托盘</button></div>
       </header>
       {error && <div className="error notification" role="alert"><span>{error}</span><button className="quiet" onClick={() => setError('')}>关闭</button></div>}
       <div className="page">
-        {page === 'workflow' && <WorkflowPage state={state} save={save} action={run} report={report} reportCloseState={reportCloseState}/>}
+        {page === 'workflow' && <WorkflowPage state={state} save={save} action={run} report={report}
+          reportCloseState={reportCloseState} editRequest={editRequest} onEditHandled={clearEditRequest}/>}
         {page === 'automation' && <AutomationPage state={state} save={save} action={run} report={report}/>}
         {page === 'coordinates' && <CoordinatesPage state={state} save={save} report={report}/>}
         {page === 'settings' && <SettingsPage state={state} save={save} action={run} report={report}/>}

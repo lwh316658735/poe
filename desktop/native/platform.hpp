@@ -45,5 +45,6 @@ public:
 
 std::unique_ptr<Platform> windows_platform();
 unsigned virtual_key(std::string_view key);
+std::string virtual_key_name(unsigned key);
 
 }

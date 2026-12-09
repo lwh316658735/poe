@@ -14,6 +14,9 @@ public:
     void configure(const Json& settings);
     void begin_capture(HWND owner, std::string session);
     void cancel_capture(std::string_view session = {});
+    static constexpr char cancel_coordinate_action[] = "cancelCoordinateCapture";
+    void begin_coordinate_capture(std::string_view session);
+    void end_coordinate_capture();
 
 private:
     struct State;

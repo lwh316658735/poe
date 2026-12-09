@@ -1,6 +1,6 @@
 #pragma once
 
-#include "platform.hpp"
+#include "coordinate_capture.hpp"
 
 #include <functional>
 #include <memory>
@@ -21,7 +21,8 @@ public:
     void stop_all();
     Json state() const;
     Json window_status() const;
-    Json capture_coordinate() const;
+    WindowInfo prepare_coordinate_capture(std::string_view expected_resolution) const;
+    Json capture_coordinate(const WindowInfo& target, ScreenPoint point) const;
 
 private:
     struct Impl;

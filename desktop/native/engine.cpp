@@ -182,12 +182,30 @@ Json Engine::window_status() const {
     };
 }
 
-Json Engine::capture_coordinate() const {
-    const auto result = window_status();
-    if (!flag(result, "available")) {
-        throw std::runtime_error("未找到可采集的 POE 窗口，请确认游戏已打开且未最小化");
+WindowInfo Engine::prepare_coordinate_capture(std::string_view expected_resolution) const {
+    if (!state().at("running").empty()) throw std::runtime_error("请先停止所有任务和连点，再采集坐标");
+    if (!expected_resolution.empty() && !supported_resolution(expected_resolution)) {
+        throw std::runtime_error("请先填写有效的分辨率（至少 800×600）或留空，再采集坐标");
     }
-    return {{"x", result.at("x")}, {"y", result.at("y")}, {"resolution", result.at("resolution")}};
+    const auto game = impl_->platform->game();
+    if (!game.available()) {
+        throw std::runtime_error("未找到可采集的 POE 窗口，请确认游戏已打开、未最小化且客户区至少为 800×600");
+    }
+    if (!expected_resolution.empty() && game.resolution() != expected_resolution) {
+        throw std::runtime_error("当前 POE 分辨率为 " + game.resolution() + "，请切换到 " +
+            std::string(expected_resolution) + " 后再采集坐标");
+    }
+    return game;
+}
+
+Json Engine::capture_coordinate(const WindowInfo& target, ScreenPoint point) const {
+    const auto game = impl_->platform->game();
+    if (!game.available() || game.handle != target.handle) throw std::runtime_error("POE 窗口已变化，请重新采集坐标");
+    if (game.width != target.width || game.height != target.height) {
+        throw std::runtime_error("POE 分辨率已变化，请重新采集坐标");
+    }
+    if (!game.contains(point.x, point.y)) throw std::runtime_error("请在 POE 游戏画面内采集坐标");
+    return {{"x", point.x - game.x}, {"y", point.y - game.y}, {"resolution", game.resolution()}};
 }
 
 }

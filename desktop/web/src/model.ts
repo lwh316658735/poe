@@ -14,7 +14,6 @@ export interface Game {
   x?: number
   y?: number
 }
-export interface CapturedCoordinate { name: string; resolution: string; x: number; y: number }
 export interface Step extends Fields {
   type: string
   step?: number

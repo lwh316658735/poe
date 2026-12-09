@@ -31,7 +31,7 @@ file(READ "${CMAKE_CURRENT_SOURCE_DIR}/workflow-ports.json" POE_FLOW_PORTS)
 configure_file(native/flow_ports.hpp.in flow_ports.hpp @ONLY)
 
 add_library(poe_core STATIC
-    native/config.cpp native/workflow.cpp native/flow_graph.cpp native/items.cpp
+    native/config.cpp native/coordinate_capture.cpp native/workflow.cpp native/flow_graph.cpp native/items.cpp
     native/platform.cpp native/task_execution.cpp native/engine.cpp
 )
 target_include_directories(poe_core PUBLIC native PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")

@@ -1,23 +1,23 @@
-import {useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent} from 'react'
-import {invoke, subscribe} from './bridge'
+import {useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent} from 'react'
 import {FlowCanvas} from './flowCanvas'
 import {analyzeFlowTopology, emptyGraph, ensureEndNode, flowNodeLabels, maxCycleLimit, setDestination, validateGraph} from './flowGraph'
 import {FlowInspector} from './flowInspector'
 import {Check, Field, InventoryFields, Modal, NumField} from './forms'
-import {str, type CapturedCoordinate, type FlowGraph, type FlowNode, type Game, type Inventory, type State, type Task} from './model'
+import {str, type FlowGraph, type FlowNode, type Inventory, type State, type Task} from './model'
+import {currentGameResolution, isCoordinateGroup, isSupportedResolution, minimumResolution} from './resolution'
 import {UnsavedChangesPrompt, type EditorCloseState} from './unsavedChanges'
 
 type DrawerPanel = {type: 'task'} | {type: 'node'; nodeId: string}
 
-function BagOptions({task, inventory, change, capture}: {
-  task: Task; inventory: Inventory; change: (next: Task) => void; capture: () => void;
+function BagOptions({task, inventory, change, expectedResolution}: {
+  task: Task; inventory: Inventory; change: (next: Task) => void; expectedResolution?: string;
 }) {
   const [row, col] = task.start_position ?? [0, 0]
   const position = (r: number, c: number) => change({...task, start_position:[r,c]})
   return <details className="condition">
     <summary>背包配置</summary>
-    <InventoryFields inventory={inventory} change={value => change({...task, inventory_config:value})}/>
-    <button type="button" onClick={capture}>3 秒后采集第一格</button>
+    <InventoryFields inventory={inventory} expectedResolution={expectedResolution}
+      change={value => change({...task, inventory_config:value})}/>
     <div className="fields">
       <NumField label="起始行" min={1} max={inventory.height} value={row + 1} change={value => position(value - 1, col)}/>
       <NumField label="起始列" min={1} max={inventory.width} value={col + 1} change={value => position(row, value - 1)}/>
@@ -31,8 +31,8 @@ function BagOptions({task, inventory, change, capture}: {
   </details>
 }
 
-function TaskOptions({task, inventory, game, change, capture, cyclic, limit, setLimit}: {
-  task: Task; inventory: Inventory; game: Game; change: (next: Task) => void; capture: () => void;
+function TaskOptions({task, inventory, gameResolution, expectedResolution, change, cyclic, limit, setLimit}: {
+  task: Task; inventory: Inventory; gameResolution?: string; expectedResolution?: string; change: (next: Task) => void;
   cyclic: boolean; limit?: number; setLimit: (value?: number) => void;
 }) {
   return <div className="stack">
@@ -48,12 +48,12 @@ function TaskOptions({task, inventory, game, change, capture, cyclic, limit, set
         value={limit ?? ''} onChange={event => setLimit(event.target.value === '' ? undefined : event.target.valueAsNumber)}/></Field>
       <p className="muted">走完一个闭合回路计 1 次，离开回路时清零。</p>
     </>}
-    <Field label="任务分辨率"><div className="inline">
+    <Field label={`任务分辨率（最低 ${minimumResolution}，可留空）`}><div className="inline">
       <input placeholder="例如 1920x1080" value={task.resolution ?? ''} onChange={event => change({...task, resolution:event.target.value})}/>
-      <button type="button" disabled={!game.available} onClick={() => change({...task, resolution:game.resolution})}>当前</button>
+      <button type="button" disabled={!gameResolution} onClick={() => change({...task, resolution:gameResolution})}>当前</button>
     </div></Field>
     <Check label="作为子任务" checked={Boolean(task.is_subtask)} change={value => change({...task, is_subtask:value})}/>
-    <BagOptions task={task} inventory={inventory} change={change} capture={capture}/>
+    <BagOptions task={task} inventory={inventory} change={change} expectedResolution={expectedResolution}/>
   </div>
 }
 
@@ -78,7 +78,6 @@ export function TaskEditor({initial, mode, state, close, save, reportCloseState}
   const [drawer, setDrawer] = useState<DrawerPanel>()
   const [reveal, setReveal] = useState<{id: string}>()
   const [error, setError] = useState('')
-  const [status, setStatus] = useState('')
   const [saved, setSaved] = useState<string>()
   const [saving, setSaving] = useState<'keep' | 'close'>()
   const [confirmClose, setConfirmClose] = useState(false)
@@ -92,15 +91,15 @@ export function TaskEditor({initial, mode, state, close, save, reportCloseState}
   const drawerClose = useRef<HTMLButtonElement>(null)
   const taskButton = useRef<HTMLButtonElement>(null)
   const nodeButton = useRef<HTMLButtonElement>(null)
-  const captureTimer = useRef<number>(0)
   const selectedNodeId = selected.size === 1 ? selected.values().next().value : undefined
   const node = drawer?.type === 'node' ? graph.nodes.find(entry => entry.id === drawer.nodeId) : undefined
   const activeDrawer = drawer?.type === 'node' && !node ? undefined : drawer?.type
-  const gameResolution = state.window.available ? state.window.resolution : undefined
-  const itemResolution = task.resolution === '未知' ? gameResolution : task.resolution || gameResolution
+  const gameResolution = currentGameResolution(state.window)
+  const expectedResolution = task.resolution === '未知' ? undefined : task.resolution
+  const itemResolution = isSupportedResolution(task.resolution) ? task.resolution : gameResolution
   const items = useMemo(() => {
     const names = itemResolution ? Object.keys(state.coordinates[itemResolution] ?? {})
-      : [...new Set(Object.values(state.coordinates).flatMap(entries => Object.keys(entries)))]
+      : [...new Set(Object.keys(state.coordinates).filter(isCoordinateGroup).flatMap(key => Object.keys(state.coordinates[key])))]
     return names.sort((left, right) => left.localeCompare(right, 'zh-CN', {numeric:true}))
   }, [itemResolution, state.coordinates])
   const childTasks = useMemo(() => Object.values(state.reforge.tasks).filter(item => item.id !== task.id && item.is_subtask),
@@ -114,24 +113,6 @@ export function TaskEditor({initial, mode, state, close, save, reportCloseState}
     reportCloseState(saving ? 'saving' : dirty ? 'dirty' : 'clean')
     return () => reportCloseState('clean')
   }, [dirty, saving, reportCloseState])
-
-  useEffect(() => {
-    void invoke('coordinate.target', {name:'背包第一格', draft:true}).catch(() => undefined)
-    const unsubscribe = subscribe(event => {
-      if (event.event !== 'coordinate.captured') return
-      const value = event.data as CapturedCoordinate
-      if (value.name === '背包第一格') {
-        setTask(previous => ({...previous, inventory_config:{...state.inventory, ...previous.inventory_config,
-          first_slot_x:value.x, first_slot_y:value.y}}))
-        setStatus('已采集背包第一格。')
-      }
-    })
-    return () => {
-      unsubscribe()
-      clearTimeout(captureTimer.current)
-      void invoke('coordinate.target', {}).catch(() => undefined)
-    }
-  }, [state.inventory])
 
   function report(message: string, nodeId?: string) {
     setError(message)
@@ -197,6 +178,10 @@ export function TaskEditor({initial, mode, state, close, save, reportCloseState}
     event.preventDefault()
     if (saveInFlight.current) return
     if (!task.name.trim()) { report('请输入任务名称。'); return }
+    if (task.resolution && task.resolution !== '未知' && !isSupportedResolution(task.resolution)) {
+      report(`请输入至少 ${minimumResolution} 的任务分辨率，格式如 800x600，也可留空。`)
+      return
+    }
     const {reachable} = topology
     const issue = validateGraph(graph, topology)
     if (issue) { report(issue.message, issue.nodeId); return }
@@ -209,7 +194,6 @@ export function TaskEditor({initial, mode, state, close, save, reportCloseState}
     saveInFlight.current = true
     setSaving(closeAfterSave ? 'close' : 'keep')
     setError('')
-    setStatus('')
     try {
       await save({...task, name:task.name.trim(), inventory_config:inventory, execution_steps:[], flow_graph:graph})
       if (closeAfterSave) close()
@@ -221,16 +205,6 @@ export function TaskEditor({initial, mode, state, close, save, reportCloseState}
       saveInFlight.current = false
       setSaving(undefined)
     }
-  }
-
-  function capture() {
-    setError('')
-    setStatus('将在 3 秒后记录鼠标位置作为背包第一格。')
-    clearTimeout(captureTimer.current)
-    captureTimer.current = window.setTimeout(() => {
-      void invoke('coordinate.capture', {name:'背包第一格', draft:true})
-        .catch(value => { setStatus(''); report(value instanceof Error ? value.message : String(value)) })
-    }, 3000)
   }
 
   function update(next: FlowNode) {
@@ -246,7 +220,7 @@ export function TaskEditor({initial, mode, state, close, save, reportCloseState}
       }}>节点属性</button>
   </>
 
-  const feedback = status || (saved === snapshot ? '已保存。' : '')
+  const feedback = saved === snapshot ? '已保存。' : ''
   return <><Modal title={{create:'创建流程图任务', edit:'编辑任务流程', convert:'另存为流程图'}[saved ? 'edit' : mode]}
     close={closeEditor} actions={settingsActions} onEscape={escapeEditor} onKeyDown={saveShortcut} fullViewport={fullViewport} large movable>
     <div className="task-edit">
@@ -259,13 +233,13 @@ export function TaskEditor({initial, mode, state, close, save, reportCloseState}
           </header>
           <form id={taskFormId} ref={taskForm} className="flow-drawer-scroll" hidden={activeDrawer !== 'task'}
             onInvalid={revealInvalidSetting} onSubmit={submit}>
-            <TaskOptions task={task} inventory={inventory} game={state.window} change={setTask} capture={capture}
+            <TaskOptions task={task} inventory={inventory} gameResolution={gameResolution} expectedResolution={expectedResolution} change={setTask}
               cyclic={topology.cyclic} limit={graph.max_steps}
               setLimit={max_steps => setGraph(previous => ({...previous, max_steps}))}/>
           </form>
           {activeDrawer === 'node' && node && <form ref={nodeForm} className="flow-drawer-scroll" key={node.id} noValidate
             onSubmit={event => {event.preventDefault(); taskForm.current?.requestSubmit()}}>
-            <FlowInspector node={node} graph={graph} labels={labels} items={items} tasks={childTasks}
+            <FlowInspector node={node} graph={graph} labels={labels} items={items} tasks={childTasks} expectedResolution={expectedResolution}
               update={update} connect={(port, to, input) => setGraph(previous => ({...previous,
                 edges:setDestination(previous.edges, node.id, port, to, {input})}))}/>
           </form>}

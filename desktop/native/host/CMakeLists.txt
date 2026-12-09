@@ -19,7 +19,7 @@ set(POE_MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/PoeDesktop.manifest")
 configure_file(app.rc.in "${CMAKE_CURRENT_BINARY_DIR}/app.rc" @ONLY)
 set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/app.rc" APPEND PROPERTY OBJECT_DEPENDS "${POE_MANIFEST}")
 add_executable(PoeDesktop WIN32
-    ../main.cpp browser.cpp file_dialogs.cpp hotkeys.cpp shell.cpp tray.cpp
+    ../main.cpp browser.cpp coordinate_overlay.cpp file_dialogs.cpp hotkeys.cpp shell.cpp tray.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/app.rc"
 )
 target_include_directories(PoeDesktop SYSTEM PRIVATE "${POE_WEBVIEW2_SDK}/build/native/include")

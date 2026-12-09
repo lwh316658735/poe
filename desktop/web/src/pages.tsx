@@ -1,14 +1,16 @@
-import {lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent} from 'react'
-import {invoke, subscribe} from './bridge'
-import {Check, Field, InventoryFields, Modal, NumField} from './forms'
-import {allocate, isRunning, num, str, type CapturedCoordinate, type Document, type Fields, type Game, type State, type Task, type Timing} from './model'
+import {lazy, Suspense, useCallback, useEffect, useState, type FormEvent} from 'react'
+import {invoke} from './bridge'
+import {Check, CoordinateFields, Field, InventoryFields, Modal, NumField} from './forms'
+import {allocate, isRunning, num, str, type Document, type Fields, type Game, type State, type Task, type Timing} from './model'
 import {emptyGraph} from './flowGraph'
 import {migrateGraphDelays} from './flowDelay'
 import {convertLegacy} from './legacyFlow'
 import {editableRow} from './editableRow'
 import {coordinateParentName, type CoordinateItem} from './coordinateItems'
 import {CoordinateTable} from './coordinateTable'
+import {CoordinateCaptureButton} from './coordinateCapture'
 import {HotkeySettings} from './hotkeySettings'
+import {currentGameResolution, isCoordinateGroup} from './resolution'
 import {type EditorCloseState} from './unsavedChanges'
 
 const TaskEditor = lazy(() => import('./flowTaskEditor').then(module => ({default: module.TaskEditor})))
@@ -41,7 +43,7 @@ export function WorkflowPage({state, save, action, report, reportCloseState, edi
     const id = String(allocate(state.reforge))
     setDraft({mode:'create', task:{id, name:'', description:'', loop_count:1, interval:0, is_subtask:subtasks,
       execution_steps:[], flow_graph:emptyGraph(), inventory_config:{...state.inventory},
-      resolution: state.window.available ? state.window.resolution : '', start_position:[0,0]}})
+      resolution:currentGameResolution(state.window) ?? '', start_position:[0,0]}})
   }
   function duplicate(task: Task) {
     const fromLegacy = !task.flow_graph
@@ -227,8 +229,8 @@ export function AutomationPage({state, save, action, report}: {state: State; sav
   </div>
 }
 
-function CoordinateEditor({entry, names, submit, close}: {
-  entry: CoordinateItem; names: string[];
+function CoordinateEditor({entry, names, expectedResolution, submit, close}: {
+  entry: CoordinateItem; names: string[]; expectedResolution?: string;
   submit: (value: CoordinateItem) => Promise<void>; close: () => void;
 }) {
   const [draft, setDraft] = useState(entry)
@@ -253,8 +255,8 @@ function CoordinateEditor({entry, names, submit, close}: {
       </Field>}
       <Field label="物品名称"><input required readOnly={Boolean(entry.name)} value={draft.name}
         onChange={event => setDraft({...draft,name:event.target.value})}/></Field>
-      <div className="fields"><NumField label="X" value={draft.x} min={0} change={x => setDraft({...draft,x})}/>
-        <NumField label="Y" value={draft.y} min={0} change={y => setDraft({...draft,y})}/></div>
+      <CoordinateFields x={draft.x} y={draft.y} expectedResolution={expectedResolution}
+        change={(x, y) => setDraft(current => ({...current, x, y}))}/>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions"><button type="button" onClick={close}>取消</button><button className="primary">保存</button></div>
     </form>
@@ -262,73 +264,79 @@ function CoordinateEditor({entry, names, submit, close}: {
 }
 
 const defaultItems = ['通货框','重铸石','点金石','混沌石','改造石','富豪石','制图钉','蜕变石','剥离石','机会石','崇高石','祝福石','增幅石','神圣石','远古石','瓦尔宝珠','背包第一格']
+const defaultCoordinateEntries = Object.fromEntries(defaultItems.map(name => [name,[0,0]]))
+
+type CoordinateEdit = {kind: 'edit'; resolution: string; entry: CoordinateItem}
+type CoordinateRemoval = {kind: 'remove'; resolution: string; name: string}
+
+function coordinateResolutionLabel(resolution: string) {
+  return resolution === 'default' ? '默认坐标' : resolution
+}
+
+function CoordinateResolutionSelect({detected, manual, saved, change}: {
+  detected: string; manual?: string; saved: string[]; change: (resolution?: string) => void;
+}) {
+  const resolutions = [...new Set(['default', manual ?? detected, ...saved])]
+    .filter(value => isCoordinateGroup(value) && (value !== detected || value === manual))
+  return <select aria-label="分辨率" value={manual ?? ''} onChange={event => change(event.target.value || undefined)}>
+    <option value="">跟随游戏（{coordinateResolutionLabel(detected)}）</option>
+    {resolutions.map(value => <option value={value} key={value}>{coordinateResolutionLabel(value)}</option>)}
+  </select>
+}
 
 export function CoordinatesPage({state, save, report}: {state: State; save: Save; report: (error: unknown) => void}) {
-  const [resolution, setResolution] = useState(state.window.available ? state.window.resolution ?? 'default' : 'default')
+  const [manualResolution, setManualResolution] = useState<string>()
   const [selected, setSelected] = useState('')
-  const [entry, setEntry] = useState<CoordinateItem>()
-  const [remove, setRemove] = useState('')
-  const [status, setStatus] = useState('')
+  const [dialog, setDialog] = useState<CoordinateEdit | CoordinateRemoval>()
   const [bag, setBag] = useState(state.inventory)
-  const captureTimer = useRef<number>(0)
-  const resolutions = [...new Set([resolution, ...(state.window.available ? [state.window.resolution ?? 'default'] : []), ...Object.keys(state.coordinates)])]
-  const entries = state.coordinates[resolution] ?? Object.fromEntries(defaultItems.map(name => [name,[0,0]]))
-  useEffect(() => {setBag(state.inventory)}, [state.inventory])
+  const detectedResolution = currentGameResolution(state.window) ?? 'default'
+  const resolution = manualResolution ?? detectedResolution
+  const entriesFor = (value: string) => state.coordinates[value] ?? defaultCoordinateEntries
+  const entries = entriesFor(resolution)
+  const hasSelectedItem = selected !== '' && Object.hasOwn(entries, selected)
   useEffect(() => {
-    const unsubscribe = subscribe(event => {
-      if (event.event !== 'coordinate.captured') return
-      const {name, resolution, x, y} = event.data as CapturedCoordinate
-      if (name) setResolution(resolution)
-      else setBag(value => ({...value,first_slot_x:x,first_slot_y:y}))
-      setStatus('已采集坐标。')
-    })
-    return () => {
-      unsubscribe()
-      clearTimeout(captureTimer.current)
-      void invoke('coordinate.target', {}).catch(() => undefined)
-    }
-  }, [])
-  function select(name: string) {
-    setSelected(name)
-    void invoke('coordinate.target',{name}).catch(report)
+    if (selected && !hasSelectedItem) setSelected('')
+  }, [selected, hasSelectedItem])
+  useEffect(() => {setBag(state.inventory)}, [state.inventory])
+  function edit(entry: CoordinateItem) { setDialog({kind:'edit', resolution, entry}) }
+  function remove(name: string) { setDialog({kind:'remove', resolution, name}) }
+  function closeDialog(target: CoordinateEdit | CoordinateRemoval) {
+    setDialog(current => current === target ? undefined : current)
   }
-  function capture(name: string) {
-    setStatus('将在 3 秒后记录鼠标当前位置。')
-    clearTimeout(captureTimer.current)
-    captureTimer.current = window.setTimeout(() => {
-      void invoke('coordinate.capture',{name,draft:!name}).catch(error => {setStatus('');report(error)})
-    }, 3000)
+  async function setEntryValue(target: CoordinateEdit, value: CoordinateItem) {
+    const entries = entriesFor(target.resolution)
+    if (!target.entry.name && Object.hasOwn(entries,value.name)) throw new Error('该物品位置已存在。')
+    await save('coordinates',{...state.coordinates,[target.resolution]:{...entries,[value.name]:[value.x,value.y]}})
   }
-  async function setEntryValue(value: CoordinateItem) {
-    if (!entry?.name && Object.hasOwn(entries,value.name)) throw new Error('该物品位置已存在。')
-    await save('coordinates',{...state.coordinates,[resolution]:{...entries,[value.name]:[value.x,value.y]}})
-  }
-  async function erase() {
-    const next = {...entries}; delete next[remove]
+  async function erase(target: CoordinateRemoval) {
+    const next = {...entriesFor(target.resolution)}
+    delete next[target.name]
     try {
-      await save('coordinates',{...state.coordinates,[resolution]:next})
-      if (remove === selected) select('')
-      setRemove('')
+      await save('coordinates',{...state.coordinates,[target.resolution]:next})
+      closeDialog(target)
     }
     catch (error) {report(error)}
   }
   return <div className="stack page-content">
-    <section className="section-heading"><div><h2>物品坐标</h2><p className="muted">按游戏分辨率保存位置。选中物品后可使用采集快捷键。</p></div>
-      <div className="toolbar"><select aria-label="分辨率" value={resolution} onChange={event => setResolution(event.target.value)}>
-        {resolutions.map(value => <option value={value} key={value}>{value === 'default' ? '默认坐标' : value}</option>)}</select>
-        <button onClick={() => setEntry({name:'',x:0,y:0})}>添加位置</button>
-        <button className="primary" disabled={!selected} onClick={() => void capture(selected)}>采集所选</button>
+    <section className="section-heading"><div><h2>物品坐标</h2><p className="muted">按游戏分辨率保存位置。</p></div>
+      <div className="toolbar"><CoordinateResolutionSelect detected={detectedResolution} manual={manualResolution}
+        saved={Object.keys(state.coordinates)} change={setManualResolution}/>
+        <button onClick={() => edit({name:'',x:0,y:0})}>添加位置</button>
+        <CoordinateCaptureButton label="采集所选" disabled={!hasSelectedItem} itemName={selected}
+          onCapture={() => setManualResolution(undefined)}/>
       </div></section>
-    {status && <p className="notice" role="status">{status}</p>}
-    <CoordinateTable entries={entries} selected={selected} actions={{select, edit:setEntry, remove:setRemove}}/>
+    <CoordinateTable entries={entries} selected={selected} actions={{select:setSelected, edit, remove}}/>
     <section className="sheet control stack"><div className="section-heading"><h3>背包默认配置</h3></div>
       <InventoryFields inventory={bag} change={setBag}/>
-      <div className="toolbar"><button onClick={() => void capture('')}>采集第一格</button>
+      <div className="toolbar">
         <button className="primary" onClick={() => void save('inventory',bag).catch(report)}>保存背包默认值</button></div>
     </section>
-    {entry && <CoordinateEditor entry={entry} names={Object.keys(entries)} submit={setEntryValue} close={() => setEntry(undefined)}/>}
-    {remove && <Modal title="删除物品坐标" close={() => setRemove('')}><p>删除「{remove}」的坐标？</p>
-      <div className="actions"><button onClick={() => setRemove('')}>取消</button><button className="danger" onClick={() => void erase()}>删除</button></div></Modal>}
+    {dialog?.kind === 'edit' && <CoordinateEditor entry={dialog.entry} names={Object.keys(entriesFor(dialog.resolution))}
+      expectedResolution={dialog.resolution === 'default' ? undefined : dialog.resolution}
+      submit={value => setEntryValue(dialog,value)} close={() => closeDialog(dialog)}/>}
+    {dialog?.kind === 'remove' && <Modal title="删除物品坐标" close={() => closeDialog(dialog)}><p>删除「{dialog.name}」的坐标？</p>
+      <div className="actions"><button onClick={() => closeDialog(dialog)}>取消</button>
+        <button className="danger" onClick={() => void erase(dialog)}>删除</button></div></Modal>}
   </div>
 }
 

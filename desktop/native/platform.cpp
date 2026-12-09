@@ -31,6 +31,10 @@ std::set<DWORD> game_processes() {
     return found;
 }
 
+bool read_game_client(HWND window, RECT& client) {
+    return GetClientRect(window, &client) && supported_resolution(client.right, client.bottom);
+}
+
 WindowMatch discover() {
     auto pids = game_processes();
     if (pids.empty()) return {};
@@ -39,8 +43,10 @@ WindowMatch discover() {
         auto& state = *reinterpret_cast<Search*>(reference);
         DWORD pid = 0;
         GetWindowThreadProcessId(window, &pid);
-        if (!state.pids.contains(pid) || !IsWindowVisible(window) ||
+        if (!state.pids.contains(pid) || !IsWindowVisible(window) || IsIconic(window) ||
             GetWindowTextLengthW(window) == 0) return TRUE;
+        RECT client{};
+        if (!read_game_client(window, client)) return TRUE;
         if (!state.match.pid || pid < state.match.pid) state.match = {window, pid};
         return pid != *state.pids.begin();
     }, reinterpret_cast<LPARAM>(&search));
@@ -121,7 +127,7 @@ WindowInfo WindowsPlatform::game() const {
         owner != target_.pid || !IsWindowVisible(target_.window) || IsIconic(target_.window)) return {};
     RECT client{};
     POINT origin{};
-    if (!GetClientRect(target_.window, &client) || !ClientToScreen(target_.window, &origin)) return {};
+    if (!read_game_client(target_.window, client) || !ClientToScreen(target_.window, &origin)) return {};
     return {
         reinterpret_cast<std::uintptr_t>(target_.window), GetForegroundWindow() == target_.window,
         static_cast<int>(origin.x), static_cast<int>(origin.y),

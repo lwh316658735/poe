@@ -4,7 +4,7 @@ import {str, type Fields} from './model'
 
 const bindings = [
   ['left_hotkey', '左键连点'], ['right_hotkey', '右键连点'], ['task_control_hotkey', '全部定时任务'],
-  ['reforge_hotkey', '洗练任务启停'], ['collect_hotkey', '坐标采集'],
+  ['reforge_hotkey', '洗练任务启停'],
 ] as const
 
 type BindingKey = typeof bindings[number][0]

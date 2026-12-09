@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../workflow.hpp"
+#include "../coordinate_capture.hpp"
 
 #include <windows.h>
 #include <filesystem>
@@ -16,6 +16,8 @@ struct DesktopApp {
     std::function<Json()> take_events;
     std::function<void()> stop;
     std::function<void(std::string_view)> diagnostic;
+    CoordinateCapture::Prepare prepare_coordinate_capture;
+    CoordinateCapture::Read capture_coordinate;
     bool smoke = false;
 };
 

@@ -1,5 +1,6 @@
 import {useEffect, useRef, type KeyboardEventHandler, type PointerEvent, type ReactNode} from 'react'
 import {affixCountEnabled, affixCountMetrics, affixCountOperators, maxAffixCount} from './affixCount'
+import {CoordinateCaptureButton} from './coordinateCapture'
 import {itemDetectionCheckLabels, keyboardActions, list, num, object, str, type Fields, type Inventory, type Task} from './model'
 
 function positionModal(dialog: HTMLDialogElement, left: number, top: number) {
@@ -88,14 +89,32 @@ export function Check({label, checked, change, disabled}: {
     onChange={event => change(event.target.checked)}/><span>{label}</span></label>
 }
 
-export function InventoryFields({inventory, change}: {inventory: Inventory; change: (next: Inventory) => void}) {
+export function CoordinateFields({x, y, change, expectedResolution, labels = ['X', 'Y'], min = 0}: {
+  x: unknown; y: unknown; change: (x: number, y: number) => void; expectedResolution?: string;
+  labels?: readonly [string, string]; min?: number;
+}) {
+  return <div className="stack">
+    <div className="fields">
+      <NumField label={labels[0]} value={x} min={min} change={value => change(value, num(y))}/>
+      <NumField label={labels[1]} value={y} min={min} change={value => change(num(x), value)}/>
+    </div>
+    <CoordinateCaptureButton expectedResolution={expectedResolution} onCapture={point => change(point.x, point.y)}/>
+  </div>
+}
+
+export function InventoryFields({inventory, change, expectedResolution}: {
+  inventory: Inventory; change: (next: Inventory) => void; expectedResolution?: string;
+}) {
   const fields = [
     ['width', '列数', 1], ['height', '行数', 1], ['cell_size', '格宽（像素）', 1],
-    ['first_slot_x', '第一格 X', -1], ['first_slot_y', '第一格 Y', -1],
   ] as const
-  return <div className="fields">
-    {fields.map(([key, name, min]) => <NumField key={key} label={name} value={inventory[key]} min={min}
-      change={value => change({...inventory, [key]: value})}/>)}
+  return <div className="stack">
+    <div className="fields">
+      {fields.map(([key, name, min]) => <NumField key={key} label={name} value={inventory[key]} min={min}
+        change={value => change({...inventory, [key]: value})}/>)}
+    </div>
+    <CoordinateFields labels={['第一格 X', '第一格 Y']} min={-1} x={inventory.first_slot_x} y={inventory.first_slot_y}
+      expectedResolution={expectedResolution} change={(x, y) => change({...inventory, first_slot_x:x, first_slot_y:y})}/>
   </div>
 }
 
@@ -187,8 +206,8 @@ function AffixCountFields({params, change}: {params: Fields; change: (value: Fie
   </div>
 }
 
-export function StepFields({type, params, change, items, tasks}: {
-  type: string; params: Fields; change: (value: Fields) => void; items: string[]; tasks: Task[];
+export function StepFields({type, params, change, items, tasks, expectedResolution}: {
+  type: string; params: Fields; change: (value: Fields) => void; items: string[]; tasks: Task[]; expectedResolution?: string;
 }) {
   const set = (key: string, value: unknown) => change({...params, [key]: value})
   const numberField = (key: string, label: string, min?: number, step?: string) => <NumField label={label}
@@ -203,7 +222,8 @@ export function StepFields({type, params, change, items, tasks}: {
       {params.type === 'item' ? <>
         <ItemPositionSelect value={str(params.item_name)} items={items} change={value => set('item_name', value)}/>
         <Check label="检查堆叠数量并尝试子项" checked={params.check_quantity === true} change={value => set('check_quantity', value)}/>
-      </> : <div className="fields">{numberField('x', 'X', 0)}{numberField('y', 'Y', 0)}</div>}
+      </> : <CoordinateFields x={params.x} y={params.y} expectedResolution={expectedResolution}
+        change={(x, y) => change({...params, x, y})}/>}
     </div>
     case 'use_item': return <div className="stack">
       <ItemPositionSelect value={str(params.item_name)} items={items} change={value => set('item_name', value)}/>

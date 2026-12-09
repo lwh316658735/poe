@@ -13,9 +13,10 @@ function LoopReference({node, graph, labels, update}: {
   </select></Field>
 }
 
-export function FlowInspector({node, graph, labels, update, connect, items, tasks}: {
+export function FlowInspector({node, graph, labels, update, connect, items, tasks, expectedResolution}: {
   node: FlowNode; graph: FlowGraph; labels: ReadonlyMap<string, string>; update: (node: FlowNode) => void;
   connect: (port: string, to: string, input?: FlowInputPort) => void; items: string[]; tasks: Task[];
+  expectedResolution?: string;
 }) {
   const {type, enabled, params} = node.step
   const removed = removedNodeLabel(type)
@@ -31,7 +32,8 @@ export function FlowInspector({node, graph, labels, update, connect, items, task
     {canDisable && <Check label="启用节点" checked={enabled !== false} change={value => update({...node, step:{...node.step, enabled:value}})}/>}
     {loopBreak && <LoopReference node={node} graph={graph} labels={labels} update={update}/>}
     {canDisable && !loopBreak && type !== 'item_detection_branch_start' && type !== 'continue' && <StepFields type={type} params={params}
-      items={items} tasks={tasks} change={value => update({...node, step:{...node.step, params:value}})}/>}
+      items={items} tasks={tasks} expectedResolution={expectedResolution}
+      change={value => update({...node, step:{...node.step, params:value}})}/>}
     {params.legacy_empty === true && <button type="button" onClick={() => update({...node,
       step:{...node.step, params:{...params, legacy_empty:false}}})}>启用旧版跳过的空流程</button>}
     {ports.length > 0 && <div className="flow-routing stack">

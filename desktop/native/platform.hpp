@@ -1,5 +1,6 @@
 #pragma once
 
+#include "resolution.hpp"
 #include "workflow.hpp"
 
 #include <cstdint>
@@ -22,7 +23,7 @@ struct WindowInfo {
     int y = 0;
     int width = 0;
     int height = 0;
-    bool available() const { return handle != 0 && width > 0 && height > 0; }
+    bool available() const { return handle != 0 && supported_resolution(width, height); }
     bool contains(int screen_x, int screen_y) const;
     std::string resolution() const;
 };

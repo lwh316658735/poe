@@ -1,5 +1,6 @@
 #include "config.hpp"
 #include "flow_graph.hpp"
+#include "resolution.hpp"
 
 #include <algorithm>
 #include <array>
@@ -43,7 +44,7 @@ Json defaults() {
         {"settings", {
             {"log_level", 3}, {"window_topmost", false}, {"left_hotkey", "f1"},
             {"right_hotkey", "f2"}, {"task_control_hotkey", ""}, {"reforge_hotkey", ""},
-            {"coord_hotkey", ""}, {"collect_hotkey", ""}, {"show_task_panel", true},
+            {"show_task_panel", true},
             {"task_panel_x", 10}, {"task_panel_y", 10}, {"task_panel_transparency", 0}, {"task_startup_delay", 500},
             {"timing_task_requires_poe_foreground", true}, {"prompt_on_close", true},
             {"minimize_to_tray_on_close", false},
@@ -144,6 +145,29 @@ Json normalized(std::string_view key, Json value, bool require_structure) {
     return value;
 }
 
+void validate_coordinate_resolutions(const Json& next, const Json& previous) {
+    for (const auto& [key, group] : next.items()) {
+        if (key == "default" || supported_resolution(key)) continue;
+        if (!previous.contains(key) || group != previous.at(key)) {
+            throw std::runtime_error("物品坐标分辨率须使用宽x高格式，且至少为 800×600：" + key);
+        }
+    }
+}
+
+void validate_task_resolutions(const Json& next, const Json& previous) {
+    const auto& previous_tasks = previous.at("tasks");
+    for (const auto& [id, task] : next.at("tasks").items()) {
+        const auto& resolution = member(task, "resolution");
+        if (resolution == member(member(previous_tasks, id), "resolution")) continue;
+        if (resolution.is_null()) continue;
+        if (resolution.is_string()) {
+            const auto& value = resolution.get_ref<const std::string&>();
+            if (value.empty() || value == "未知" || supported_resolution(value)) continue;
+        }
+        throw std::runtime_error("任务分辨率须使用宽x高格式，且至少为 800×600。可留空");
+    }
+}
+
 Json read_documents(const fs::path& directory, bool for_import) {
     auto data = defaults();
     bool found = false;
@@ -175,6 +199,9 @@ bool ConfigStore::has_local_data() const {
 void ConfigStore::save(std::string_view document, Json value) {
     const auto file = filename(document);
     auto checked = normalized(document, std::move(value), true);
+    // Legacy values pass through unchanged when saving other settings in the same document.
+    if (document == "coordinates") validate_coordinate_resolutions(checked, documents_.at("coordinates"));
+    if (document == "reforge") validate_task_resolutions(checked, documents_.at("reforge"));
     fs::create_directories(directory_);
     write_json(directory_ / file, checked);
     documents_[std::string(document)] = std::move(checked);

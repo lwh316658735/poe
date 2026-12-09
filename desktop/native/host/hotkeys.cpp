@@ -68,6 +68,7 @@ struct Hotkeys::State {
     std::set<unsigned> captured_down;
     std::map<unsigned, std::string> momentary;
     std::optional<Capture> capture;
+    std::string coordinate_session;
     DWORD thread_id = 0;
     std::jthread listener;
 
@@ -124,6 +125,12 @@ bool Hotkeys::State::incoming(WPARAM event, const KBDLLHOOKSTRUCT& data) {
     }
     if (!down.insert(key).second) return captured_down.contains(key);
     if (key == VK_ESCAPE) notify("stop", "toggle");
+    if (!coordinate_session.empty()) {
+        if (key != VK_ESCAPE) return false;
+        captured_down.insert(key);
+        notify(Hotkeys::cancel_coordinate_action, coordinate_session);
+        return true;
+    }
     unsigned modifiers = 0;
     for (const auto other : down) if (other != key) modifiers |= modifier(other);
     if (capture && GetForegroundWindow() != capture->owner) finish_capture();
@@ -172,6 +179,7 @@ Hotkeys::~Hotkeys() {
 void Hotkeys::begin_capture(HWND owner, std::string session) {
     const std::lock_guard lock(state_->mutex);
     if (!state_->thread_id) throw std::runtime_error("全局快捷键监听不可用");
+    if (!state_->coordinate_session.empty()) throw std::runtime_error("请先完成坐标采集");
     if (GetForegroundWindow() != owner) throw std::runtime_error("请将主窗口切到前台后采集快捷键");
     state_->capture = Capture{owner, std::move(session)};
 }
@@ -181,11 +189,22 @@ void Hotkeys::cancel_capture(std::string_view session) {
     if (state_->capture && (session.empty() || state_->capture->session == session)) state_->finish_capture();
 }
 
+void Hotkeys::begin_coordinate_capture(std::string_view session) {
+    const std::lock_guard lock(state_->mutex);
+    if (!state_->thread_id) throw std::runtime_error("无法监听 Esc，请重新启动应用后再采集坐标");
+    if (state_->capture) state_->finish_capture();
+    state_->coordinate_session = session;
+}
+
+void Hotkeys::end_coordinate_capture() {
+    const std::lock_guard lock(state_->mutex);
+    state_->coordinate_session.clear();
+}
+
 void Hotkeys::configure(const Json& settings) {
     const std::array definitions{
         std::pair{"left", text(settings, "left_hotkey", "f1")}, std::pair{"right", text(settings, "right_hotkey", "f2")},
         std::pair{"timing", text(settings, "task_control_hotkey")}, std::pair{"reforge", text(settings, "reforge_hotkey")},
-        std::pair{"collect", text(settings, "collect_hotkey", text(settings, "coord_hotkey"))},
         std::pair{"previous", std::string("ctrl+up")},
         std::pair{"next", std::string("ctrl+down")},
     };

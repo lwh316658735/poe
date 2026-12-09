@@ -51,11 +51,12 @@ public:
     Json take_events();
     void log(std::string_view message);
     void stop() { engine_.stop_all(); }
+    WindowInfo prepare_coordinate_capture(std::string_view expected) const { return engine_.prepare_coordinate_capture(expected); }
+    Json capture_coordinate(const WindowInfo& target, ScreenPoint point, std::string_view name);
 
 private:
     void emit(std::string event, Json data);
     Json snapshot();
-    Json coordinate(const Json& params);
     void hotkey(const Json& params);
     void toggle(std::string kind, std::string id = {}, bool delayed = false);
     bool running(std::string_view kind, std::string_view id = {}) const;
@@ -69,7 +70,6 @@ private:
     std::deque<Json> events_;
     Json window_ = {{"available", false}, {"foreground", false}, {"width", 0}, {"height", 0}};
     std::string selected_task_;
-    Json coordinate_target_ = Json::object();
     Engine engine_;
     std::jthread monitor_;
 };
@@ -206,15 +206,12 @@ void Runtime::apply_coordinate(const Json& params) {
     save_document("coordinates", configs);
 }
 
-Json Runtime::coordinate(const Json& params) {
-    auto result = engine_.capture_coordinate();
-    const auto name = text(params, "name");
-    if (!name.empty() && !flag(params, "draft")) {
+Json Runtime::capture_coordinate(const WindowInfo& target, ScreenPoint point, std::string_view name) {
+    auto result = engine_.capture_coordinate(target, point);
+    if (!name.empty()) {
         apply_coordinate({{"name", name}, {"resolution", result["resolution"]},
             {"position", Json::array({result["x"], result["y"]})}});
     }
-    result["name"] = name;
-    emit("coordinate.captured", result);
     return result;
 }
 
@@ -233,8 +230,6 @@ void Runtime::hotkey(const Json& params) {
         }
     } else if (action == "reforge") {
         if (!selected_task_.empty()) toggle("reforge", selected_task_, true);
-    } else if (action == "collect") {
-        if (!text(coordinate_target_, "name").empty()) coordinate(coordinate_target_);
     } else if (action == "previous" || action == "next") {
         std::vector<std::string> ids;
         for (const auto& [id, task] : configuration_.documents().at("reforge").at("tasks").items())
@@ -283,8 +278,6 @@ Json Runtime::invoke(std::string_view method, const Json& params, HWND owner) {
         }
     }
     else if (method == "task.stopAll") engine_.stop_all();
-    else if (method == "coordinate.target") coordinate_target_ = params;
-    else if (method == "coordinate.capture") return coordinate(params);
     else if (method == "hotkey.trigger") hotkey(params);
     else throw std::runtime_error("未授权的应用命令");
     return Json::object();
@@ -309,7 +302,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             options.directory, options.profile,
             [&](auto method, const auto& params, HWND window) { return runtime.invoke(method, params, window); },
             [&] { return runtime.take_events(); }, [&] { runtime.stop(); },
-            [&](auto message) { runtime.log(message); }, options.smoke,
+            [&](auto message) { runtime.log(message); },
+            [&](auto expected) { return runtime.prepare_coordinate_capture(expected); },
+            [&](const auto& target, auto point, auto name) { return runtime.capture_coordinate(target, point, name); },
+            options.smoke,
         });
     } catch (const std::exception& error) {
         if (!options.log.empty()) std::ofstream(options.log, std::ios::binary | std::ios::app) << error.what() << '\n';

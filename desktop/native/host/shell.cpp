@@ -1,6 +1,7 @@
 #include "host.hpp"
 #include "appearance.hpp"
 #include "browser.hpp"
+#include "coordinate_overlay.hpp"
 #include "hotkeys.hpp"
 #include "tray.hpp"
 #include "../win_text.hpp"
@@ -19,6 +20,7 @@ constexpr wchar_t window_class[] = L"PoeDesktopWindow";
 constexpr UINT dispatch_message = WM_APP + 1;
 constexpr UINT hotkey_message = WM_APP + 2;
 constexpr UINT exit_message = WM_APP + 3;
+constexpr UINT coordinate_capture_message = WM_APP + 4;
 constexpr UINT_PTR event_timer = 1, smoke_timer = 2;
 constexpr int main_min_width = 820, main_min_height = 620;
 
@@ -58,8 +60,12 @@ bool apply_panel_transparency(HWND window, int percent) {
 
 class Shell {
 public:
-    Shell(HINSTANCE instance, DesktopApp app) : instance_(instance), app_(std::move(app)) {}
-    ~Shell() { hotkeys_.reset(); }
+    Shell(HINSTANCE instance, DesktopApp app)
+        : instance_(instance), app_(std::move(app)), coordinate_overlay_(instance),
+          coordinate_capture_(app_.prepare_coordinate_capture, app_.capture_coordinate,
+              [this](auto session) { enter_coordinate_capture(session); },
+              [this](bool restore) { leave_coordinate_capture(restore); }) {}
+    ~Shell() { coordinate_capture_.discard(); hotkeys_.reset(); }
     int run();
 
 private:
@@ -82,8 +88,14 @@ private:
     void close(bool panel);
     void request_close(bool from_tray);
     void hide(bool remember);
+    void hide_windows();
     void remember_close(bool to_tray);
     void restore();
+    void enter_coordinate_capture(std::string_view session);
+    void leave_coordinate_capture(bool restore);
+    void finish_coordinate_capture(std::optional<ScreenPoint> point = {}, std::string_view error = {});
+    void dispatch_coordinate_capture();
+    Json coordinate_capture_command(Window& origin, std::string_view method, const Json& params);
     void edit_task_from_panel(const Json& params);
     void failure(const std::string& error);
     Json command(Window& origin, std::string_view method, const Json& params);
@@ -92,6 +104,8 @@ private:
     Window main_{this, false, nullptr, Browser{}}, panel_{this, true, nullptr, Browser{}};
     std::unique_ptr<Tray> tray_;
     std::unique_ptr<Hotkeys> hotkeys_;
+    CoordinateOverlay coordinate_overlay_;
+    CoordinateCapture coordinate_capture_;
     std::deque<std::pair<Window*, Json>> requests_;
     std::deque<Json> key_events_;
     std::mutex key_mutex_;
@@ -99,6 +113,8 @@ private:
     UINT taskbar_created_ = 0;
     bool dispatching_ = false;
     bool hidden_ = false;
+    bool capture_windows_hidden_ = false;
+    bool capture_panel_visible_ = false;
     bool failed_ = false;
 };
 
@@ -191,6 +207,7 @@ int Shell::run() {
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+    coordinate_capture_.discard();
     hotkeys_.reset();
     app_.stop();
     return failed_ ? 1 : static_cast<int>(message.wParam);
@@ -222,7 +239,7 @@ void Shell::configure(const Json& settings) {
         0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     if (hotkeys_) hotkeys_->configure(settings_);
     if (app_.smoke) return;
-    const bool show = flag(settings_, "show_task_panel", true) && !hidden_;
+    const bool show = flag(settings_, "show_task_panel", true) && !hidden_ && !coordinate_capture_.active();
     if (show && !panel_.handle) {
         create(panel_, integer(settings_, "task_panel_x", 10), integer(settings_, "task_panel_y", 10), 340, 250);
     }
@@ -248,6 +265,10 @@ void Shell::hide(bool remember) {
     if (!tray_ || !tray_->show()) throw std::runtime_error("Windows 未能注册托盘图标");
     if (remember) remember_close(true);
     hidden_ = true;
+    hide_windows();
+}
+
+void Shell::hide_windows() {
     main_.browser.visible(false);
     ShowWindow(main_.handle, SW_HIDE);
     if (panel_.handle) {
@@ -257,6 +278,7 @@ void Shell::hide(bool remember) {
 }
 
 void Shell::restore() {
+    if (coordinate_capture_.active()) { finish_coordinate_capture(); return; }
     const bool was_hidden = hidden_;
     hidden_ = false;
     const bool minimized = IsIconic(main_.handle);
@@ -266,6 +288,62 @@ void Shell::restore() {
         configure(settings_);
     }
     SetForegroundWindow(main_.handle);
+}
+
+void Shell::enter_coordinate_capture(std::string_view session) {
+    hotkeys_->begin_coordinate_capture(session);
+    {
+        std::lock_guard lock(key_mutex_);
+        std::erase_if(key_events_, [](const Json& event) {
+            const auto action = text(event, "action");
+            return !action.empty() && action != "stop" && action != Hotkeys::cancel_coordinate_action;
+        });
+    }
+    coordinate_overlay_.show(main_.handle, coordinate_capture_message);
+    capture_panel_visible_ = panel_.handle && IsWindowVisible(panel_.handle);
+    capture_windows_hidden_ = true;
+    hide_windows();
+}
+
+void Shell::leave_coordinate_capture(bool restore) {
+    coordinate_overlay_.close();
+    if (hotkeys_) hotkeys_->end_coordinate_capture();
+    const bool windows_hidden = std::exchange(capture_windows_hidden_, false);
+    const bool panel_visible = std::exchange(capture_panel_visible_, false);
+    if (!restore || !windows_hidden || !IsWindow(main_.handle)) return;
+    ShowWindow(main_.handle, SW_SHOW);
+    main_.browser.visible(true);
+    if (panel_visible && panel_.handle && flag(settings_, "show_task_panel", true)) {
+        ShowWindow(panel_.handle, SW_SHOWNOACTIVATE);
+        panel_.browser.visible(true);
+    }
+    SetForegroundWindow(main_.handle);
+}
+
+void Shell::finish_coordinate_capture(std::optional<ScreenPoint> point, std::string_view error) {
+    auto result = coordinate_capture_.finish(point, error);
+    if (!result.is_null()) main_.browser.send({{"v", 1}, {"event", "shell.coordinateCapture"}, {"data", std::move(result)}});
+}
+
+void Shell::dispatch_coordinate_capture() {
+    if (auto result = coordinate_overlay_.take_result()) finish_coordinate_capture(result->point, result->error);
+}
+
+Json Shell::coordinate_capture_command(Window& origin, std::string_view method, const Json& params) {
+    const auto session = text(params, "session");
+    if (origin.panel || !hotkeys_ || session.empty() || session.size() > 128) {
+        throw std::runtime_error("坐标采集请求无效");
+    }
+    if (method == "shell.coordinateCapture.cancel") {
+        if (coordinate_capture_.matches(session)) finish_coordinate_capture();
+        return Json::object();
+    }
+    if (coordinate_capture_.active()) throw std::runtime_error("已有坐标正在采集");
+    if (hidden_ || !IsWindowVisible(main_.handle) || IsIconic(main_.handle)) {
+        throw std::runtime_error("请先打开主窗口，再采集坐标");
+    }
+    coordinate_capture_.start({session, text(params, "expectedResolution"), text(params, "itemName")});
+    return Json::object();
 }
 
 void Shell::edit_task_from_panel(const Json& params) {
@@ -288,6 +366,7 @@ void Shell::close(bool panel) {
 }
 
 void Shell::request_close(bool from_tray) {
+    finish_coordinate_capture();
     if (main_.browser.ready()) {
         main_.browser.send({{"v", 1}, {"event", "shell.closeRequested"}, {"data", {{"fromTray", from_tray}}}});
     } else {
@@ -298,6 +377,7 @@ void Shell::request_close(bool from_tray) {
 void Shell::failure(const std::string& error) {
     if (failed_) return;
     failed_ = true;
+    coordinate_capture_.discard();
     app_.diagnostic(error);
     app_.stop();
     if (!app_.smoke) {
@@ -311,6 +391,12 @@ void Shell::failure(const std::string& error) {
 
 Json Shell::command(Window& origin, std::string_view method, const Json& params) {
     if (method == "hotkey.trigger") throw std::runtime_error("快捷键命令只能由 Windows 宿主触发");
+    if (method == "shell.coordinateCapture.start" || method == "shell.coordinateCapture.cancel") {
+        return coordinate_capture_command(origin, method, params);
+    }
+    if (coordinate_capture_.active() && (method == "task.start" || method == "task.startTiming" || method == "shell.hide")) {
+        throw std::runtime_error("请先完成坐标采集");
+    }
     if (method == "shell.hotkeyCapture.start" || method == "shell.hotkeyCapture.cancel") {
         const auto session = text(params, "session");
         if (origin.panel || !hotkeys_ || session.empty() || session.size() > 128) {
@@ -383,6 +469,12 @@ void Shell::dispatch_hotkeys() {
             main_.browser.send({{"v", 1}, {"event", "shell.hotkeyCapture"}, {"data", event.at("capture")}});
             continue;
         }
+        const auto action = text(event, "action");
+        if (action == Hotkeys::cancel_coordinate_action) {
+            if (coordinate_capture_.matches(text(event, "phase"))) finish_coordinate_capture();
+            continue;
+        }
+        if (coordinate_capture_.active() && action != "stop") continue;
         try { app_.command("hotkey.trigger", event, main_.handle); }
         catch (const std::exception& error) {
             main_.browser.send({{"v", 1}, {"event", "log.batch"}, {"data", {{"messages", Json::array({error.what()})}}}});
@@ -424,8 +516,13 @@ LRESULT Shell::message(Window& window, UINT id, WPARAM wparam, LPARAM lparam) {
     }
     if (id == dispatch_message) { dispatch(); return 0; }
     if (id == hotkey_message) { dispatch_hotkeys(); return 0; }
+    if (id == coordinate_capture_message) { dispatch_coordinate_capture(); return 0; }
+    if (id == WM_DISPLAYCHANGE && !window.panel && coordinate_capture_.active()) {
+        finish_coordinate_capture({}, "显示器设置已变化，请重新采集坐标");
+        return 0;
+    }
     if (id == exit_message) { DestroyWindow(main_.handle); return 0; }
-    if (id == WM_TIMER && wparam == event_timer) { forward_events(); return 0; }
+    if (id == WM_TIMER && wparam == event_timer) { dispatch_coordinate_capture(); forward_events(); return 0; }
     if (id == WM_TIMER && wparam == smoke_timer) { failure("WebView2 smoke handshake timed out"); return 0; }
     if (id == Tray::message && !window.panel && tray_) {
         const auto action = tray_->handle(wparam, lparam);
@@ -439,6 +536,7 @@ LRESULT Shell::message(Window& window, UINT id, WPARAM wparam, LPARAM lparam) {
         return 0;
     }
     if (id == WM_DESTROY && !window.panel) {
+        coordinate_capture_.discard();
         KillTimer(window.handle, event_timer);
         KillTimer(window.handle, smoke_timer);
         if (tray_) tray_->remove();

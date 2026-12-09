@@ -4,10 +4,9 @@ import {FlowCanvas} from './flowCanvas'
 import {analyzeFlowTopology, emptyGraph, ensureEndNode, flowNodeLabels, maxCycleLimit, setDestination, validateGraph} from './flowGraph'
 import {FlowInspector} from './flowInspector'
 import {Check, Field, InventoryFields, Modal, NumField} from './forms'
-import {str, type FlowGraph, type FlowNode, type Game, type Inventory, type State, type Task} from './model'
+import {str, type CapturedCoordinate, type FlowGraph, type FlowNode, type Game, type Inventory, type State, type Task} from './model'
 import {UnsavedChangesPrompt, type EditorCloseState} from './unsavedChanges'
 
-interface Capture { x: number; y: number; name?: string }
 type DrawerPanel = {type: 'task'} | {type: 'node'; nodeId: string}
 
 function BagOptions({task, inventory, change, capture}: {
@@ -119,8 +118,9 @@ export function TaskEditor({initial, mode, state, close, save, reportCloseState}
   useEffect(() => {
     void invoke('coordinate.target', {name:'背包第一格', draft:true}).catch(() => undefined)
     const unsubscribe = subscribe(event => {
-      const value = event.data as Capture
-      if (event.event === 'coordinate.captured' && value.name === '背包第一格') {
+      if (event.event !== 'coordinate.captured') return
+      const value = event.data as CapturedCoordinate
+      if (value.name === '背包第一格') {
         setTask(previous => ({...previous, inventory_config:{...state.inventory, ...previous.inventory_config,
           first_slot_x:value.x, first_slot_y:value.y}}))
         setStatus('已采集背包第一格。')
@@ -225,7 +225,7 @@ export function TaskEditor({initial, mode, state, close, save, reportCloseState}
 
   function capture() {
     setError('')
-    setStatus('请切换到 POE，3 秒后采集背包第一格。')
+    setStatus('将在 3 秒后记录鼠标位置作为背包第一格。')
     clearTimeout(captureTimer.current)
     captureTimer.current = window.setTimeout(() => {
       void invoke('coordinate.capture', {name:'背包第一格', draft:true})

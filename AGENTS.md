@@ -8,7 +8,7 @@
 
 这是一个面向 Windows x64 的《流放之路》桌面工具。界面使用 React、TypeScript 和 WebView2，任务执行和配置由 C++20 负责。
 
-- `start.ps1` 是根目录启动入口，调用 `desktop/start.ps1`。`desktop/build.ps1` 构建可运行目录和 ZIP 便携包。
+- `start.ps1` 是根目录启动入口，调用 `desktop/start.ps1`。`desktop/build.ps1` 更新固定的便携目录 `desktop/release/PoeDesktop-win-x64`。
 - `desktop/web/src/` 提供任务流程图、状态、日志与设置。
 - `desktop/native/` 负责任务执行、物品解析、配置与 Windows 输入。`desktop/native/host/` 负责窗口、WebView2、快捷键和托盘。
 - `desktop/tests/core_checks.cpp` 检查解析、配置兼容、任务执行和输入清理。

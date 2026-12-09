@@ -1,11 +1,13 @@
 import {lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent} from 'react'
-import {invoke} from './bridge'
+import {invoke, subscribe} from './bridge'
 import {Check, Field, InventoryFields, Modal, NumField} from './forms'
-import {allocate, isRunning, num, str, type Document, type Fields, type Game, type State, type Task, type Timing} from './model'
+import {allocate, isRunning, num, str, type CapturedCoordinate, type Document, type Fields, type Game, type State, type Task, type Timing} from './model'
 import {emptyGraph} from './flowGraph'
 import {migrateGraphDelays} from './flowDelay'
 import {convertLegacy} from './legacyFlow'
 import {editableRow} from './editableRow'
+import {coordinateParentName, type CoordinateItem} from './coordinateItems'
+import {CoordinateTable} from './coordinateTable'
 import {HotkeySettings} from './hotkeySettings'
 import {type EditorCloseState} from './unsavedChanges'
 
@@ -226,8 +228,8 @@ export function AutomationPage({state, save, action, report}: {state: State; sav
 }
 
 function CoordinateEditor({entry, names, submit, close}: {
-  entry: {name: string; x: number; y: number}; names: string[];
-  submit: (value: {name: string; x: number; y: number}) => Promise<void>; close: () => void;
+  entry: CoordinateItem; names: string[];
+  submit: (value: CoordinateItem) => Promise<void>; close: () => void;
 }) {
   const [draft, setDraft] = useState(entry)
   const [parent, setParent] = useState('')
@@ -247,7 +249,7 @@ function CoordinateEditor({entry, names, submit, close}: {
           let suffix = 1
           while (names.includes(name + '-' + suffix)) suffix++
           setDraft({...draft, name:name + '-' + suffix})
-        }}><option value="">独立位置</option>{names.filter(name => !/-\d+$/.test(name)).map(name => <option key={name}>{name}</option>)}</select>
+        }}><option value="">独立位置</option>{names.filter(name => coordinateParentName(name) === undefined).map(name => <option key={name}>{name}</option>)}</select>
       </Field>}
       <Field label="物品名称"><input required readOnly={Boolean(entry.name)} value={draft.name}
         onChange={event => setDraft({...draft,name:event.target.value})}/></Field>
@@ -264,7 +266,7 @@ const defaultItems = ['通货框','重铸石','点金石','混沌石','改造石
 export function CoordinatesPage({state, save, report}: {state: State; save: Save; report: (error: unknown) => void}) {
   const [resolution, setResolution] = useState(state.window.available ? state.window.resolution ?? 'default' : 'default')
   const [selected, setSelected] = useState('')
-  const [entry, setEntry] = useState<{name: string; x: number; y: number}>()
+  const [entry, setEntry] = useState<CoordinateItem>()
   const [remove, setRemove] = useState('')
   const [status, setStatus] = useState('')
   const [bag, setBag] = useState(state.inventory)
@@ -272,26 +274,32 @@ export function CoordinatesPage({state, save, report}: {state: State; save: Save
   const resolutions = [...new Set([resolution, ...(state.window.available ? [state.window.resolution ?? 'default'] : []), ...Object.keys(state.coordinates)])]
   const entries = state.coordinates[resolution] ?? Object.fromEntries(defaultItems.map(name => [name,[0,0]]))
   useEffect(() => {setBag(state.inventory)}, [state.inventory])
-  useEffect(() => () => {
-    clearTimeout(captureTimer.current)
-    void invoke('coordinate.target', {}).catch(() => undefined)
+  useEffect(() => {
+    const unsubscribe = subscribe(event => {
+      if (event.event !== 'coordinate.captured') return
+      const {name, resolution, x, y} = event.data as CapturedCoordinate
+      if (name) setResolution(resolution)
+      else setBag(value => ({...value,first_slot_x:x,first_slot_y:y}))
+      setStatus('已采集坐标。')
+    })
+    return () => {
+      unsubscribe()
+      clearTimeout(captureTimer.current)
+      void invoke('coordinate.target', {}).catch(() => undefined)
+    }
   }, [])
   function select(name: string) {
     setSelected(name)
     void invoke('coordinate.target',{name}).catch(report)
   }
   function capture(name: string) {
-    setStatus('请切换到 POE，3 秒后采集。')
+    setStatus('将在 3 秒后记录鼠标当前位置。')
     clearTimeout(captureTimer.current)
     captureTimer.current = window.setTimeout(() => {
-      void invoke<{resolution: string; x: number; y: number}>('coordinate.capture',{name,draft:!name}).then(result => {
-        if (name) setResolution(result.resolution)
-        else setBag(value => ({...value,first_slot_x:result.x,first_slot_y:result.y}))
-        setStatus('已采集坐标。')
-      }).catch(error => {setStatus('');report(error)})
+      void invoke('coordinate.capture',{name,draft:!name}).catch(error => {setStatus('');report(error)})
     }, 3000)
   }
-  async function setEntryValue(value: {name: string; x: number; y: number}) {
+  async function setEntryValue(value: CoordinateItem) {
     if (!entry?.name && Object.hasOwn(entries,value.name)) throw new Error('该物品位置已存在。')
     await save('coordinates',{...state.coordinates,[resolution]:{...entries,[value.name]:[value.x,value.y]}})
   }
@@ -312,19 +320,7 @@ export function CoordinatesPage({state, save, report}: {state: State; save: Save
         <button className="primary" disabled={!selected} onClick={() => void capture(selected)}>采集所选</button>
       </div></section>
     {status && <p className="notice" role="status">{status}</p>}
-    <div className="sheet scroll">
-      <table><thead><tr><th>物品</th><th>X</th><th>Y</th><th>操作</th></tr></thead><tbody>
-      {Object.entries(entries).filter(([,position]) => Array.isArray(position)).map(([name, value]) => {
-        const [x, y] = value as [number,number]
-        const edit = () => setEntry({name,x,y})
-        return <tr key={name} {...editableRow(name === selected, () => select(name), edit)}>
-          <td><button type="button" className="name-button" aria-pressed={name === selected}>{name}</button></td>
-          <td>{x}</td><td>{y}</td><td><div className="toolbar">
-            <button className="quiet" onClick={edit}>编辑</button>
-            <button className="quiet danger" onClick={() => setRemove(name)}>删除</button>
-          </div></td></tr>
-      })}</tbody></table>
-    </div>
+    <CoordinateTable entries={entries} selected={selected} actions={{select, edit:setEntry, remove:setRemove}}/>
     <section className="sheet control stack"><div className="section-heading"><h3>背包默认配置</h3></div>
       <InventoryFields inventory={bag} change={setBag}/>
       <div className="toolbar"><button onClick={() => void capture('')}>采集第一格</button>

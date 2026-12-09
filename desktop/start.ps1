@@ -31,13 +31,9 @@ if ($PackageDirectory) {
     if (-not (Test-DesktopPackage $package)) { throw "指定目录缺少桌面版运行文件。$package" }
 }
 else {
-    $release = Join-Path $PSScriptRoot 'release'
-    $latest = Get-ChildItem -LiteralPath $release -Directory -Filter 'PoeDesktop-win-x64-*' -ErrorAction SilentlyContinue |
-        Sort-Object Name -Descending |
-        Where-Object { Test-DesktopPackage $_.FullName } |
-        Select-Object -First 1
-    $package = if ($latest) { $latest.FullName } else { Find-DesktopBuild (Join-Path $PSScriptRoot 'build') }
-    if (-not $package) { throw '发布目录和构建目录中均缺少可启动的桌面版。请运行 .\desktop\build.ps1 -SkipTests，或用 -PackageDirectory 指定已解压的便携包。' }
+    $package = Join-Path $PSScriptRoot 'release/PoeDesktop-win-x64'
+    if (-not (Test-DesktopPackage $package)) { $package = Find-DesktopBuild (Join-Path $PSScriptRoot 'build') }
+    if (-not $package) { throw '发布目录和构建目录中均缺少可启动的桌面版。请运行 .\desktop\build.ps1 -SkipTests，或用 -PackageDirectory 指定可运行的便携目录。' }
 }
 
 $config = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ConfigDirectory)

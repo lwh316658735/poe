@@ -90,6 +90,16 @@ tr:last-child td { border-bottom: none; }
 .editable-row { cursor: pointer; }
 .editable-row:hover:not(.selected) { background: #1e2b36; }
 .editable-row.selected { background: #203431; }
+.coordinate-list { block-size: clamp(16rem, 50vh, 32rem); overflow: auto; scrollbar-gutter: stable; }
+.coordinate-list table { table-layout: fixed; min-inline-size: 28rem; }
+.coordinate-value-column { width: 20%; }
+.coordinate-actions-column { width: 10rem; }
+.coordinate-list th { position: sticky; top: 0; z-index: 1; background: var(--surface); box-shadow: 0 1px var(--line); }
+.coordinate-list td { overflow-wrap: anywhere; }
+.coordinate-name { display: grid; grid-template-columns: 24px minmax(0,1fr); align-items: center; gap: 6px; }
+.coordinate-name .name-button { grid-column: 2; justify-self: start; }
+.coordinate-name[data-child=true] .name-button { margin-inline-start: 14px; }
+button.coordinate-toggle { min-height: 26px; padding: 0; color: var(--muted); line-height: 1; }
 .row-actions { justify-content: flex-end; }
 .table-actions { text-align: right; }
 .segmented { display: flex; gap: 4px; align-self: flex-start; padding: 3px; border: 1px solid var(--line); border-radius: 8px; }

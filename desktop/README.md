@@ -2,15 +2,15 @@
 
 ## 启动和迁移
 
-解压 x64 便携包后运行 `PoeDesktop.exe`，并确认 Windows 弹出的管理员权限提示。请保留 EXE、`WebView2Loader.dll` 和 `web` 目录的相对位置。系统需要 Microsoft Edge WebView2 Evergreen 运行时。首次打开需要导入旧配置时，请在「应用设置」中选择旧版的 `configs` 文件夹。新版数据保存在 EXE 同级的 `configs` 中。整体导入会校验并一次性发布到新目录，原目录可用于回退。
+在 x64 便携目录中运行 `PoeDesktop.exe`，并确认 Windows 弹出的管理员权限提示。请保留 EXE、`WebView2Loader.dll` 和 `web` 目录的相对位置。系统需要 Microsoft Edge WebView2 Evergreen 运行时。首次打开需要导入旧配置时，请在「应用设置」中选择旧版的 `configs` 文件夹。新版数据保存在 EXE 同级的 `configs` 中。整体导入会校验并一次性发布到新目录，原目录可用于回退。
 
-在项目中开发时，从仓库根目录运行以下命令。脚本优先使用 `desktop\release` 中最新的完整便携包。发布包缺失或不完整时，会从 `desktop\build` 选择可运行的本地构建。两种方式都使用 `desktop\configs` 保存配置。
+在项目中开发时，从仓库根目录运行以下命令。脚本优先使用 `desktop\release\PoeDesktop-win-x64`。该目录缺少运行文件时，会从 `desktop\build` 选择可运行的本地构建。两种方式都使用 `desktop\configs` 保存配置。
 
 ```powershell
 .\start.ps1
 ```
 
-运行其他解压包时可以用 `-PackageDirectory` 指定路径。继续使用已有配置时可以用 `-ConfigDirectory` 指定目录，也可以启动后通过「应用设置」导入。
+可以用 `-PackageDirectory` 指定其他便携目录。继续使用已有配置时可以用 `-ConfigDirectory` 指定目录，也可以启动后通过「应用设置」导入。
 
 主窗口启动时按鼠标所在显示器的可用区域确定大小。主窗口和浮动任务面板在界面加载期间使用深色背景。流程图编辑器打开时尽量使用窗口空间，画布以 100% 缩放显示开始节点。点击「适应视图」可查看整个流程。拖动编辑器标题栏可在主窗口内移动弹窗，取消和保存按钮固定在底部。
 
@@ -43,6 +43,10 @@
 ## 操作列表
 
 在洗练任务、定时任务和物品坐标列表中，点击行内任意位置即可选中，双击进入编辑。行内的运行、停止和删除等按钮仍执行各自的操作。双击旧格式洗练任务会打开「另存为流程图」。
+
+物品坐标中，「机会石-1」这类编号子项默认折叠在同名主物品下。点主物品左侧的箭头可展开或折叠。展开后的子项在列表内滚动查看，表头和下方的背包配置位置保持稳定。折叠时会清除该组内已选中的子项。
+
+选中物品后，按「坐标采集」快捷键即可记录鼠标当前位置。只要能读取 POE 客户区，工具窗口可以保持在前台，鼠标也可以在游戏画面外。采集结果以 POE 客户区左上角为原点，列表会切换到保存坐标的游戏分辨率。
 
 浮动任务面板也支持单击整行选中。双击任务行会在主窗口打开编辑器。
 
@@ -90,7 +94,7 @@
 
 脚本会查找 CMake、Node.js 24 和 npm，并优先使用 Visual Studio 2022 的 C++ 组件和 Windows SDK。缺少 Visual Studio 2022 时，可使用 Ninja 和已有的 LLVM-MinGW 工具链。脚本会查找 `%TEMP%\poe-desktop-toolchain` 中的现有工具缓存，也可以用 `-ToolchainDirectory` 指定其他缓存目录。
 
-脚本会构建 Web 资源、编译 C++、运行核心测试，并在 `desktop\release` 下生成解压目录和 ZIP 便携包。只构建和打包时，传入 `-SkipTests`。CMake 和 npm 采用仓库声明的依赖版本。宿主通过 WebView2 加载随包提供的本地内容。流程画布采用 MIT 许可的 React Flow，C++ JSON 读写使用 nlohmann/json。依赖许可证随包提供。Windows 输入与窗口协议使用系统 API。
+脚本会构建 Web 资源、编译 C++、运行核心测试。每次构建更新 `desktop\release\PoeDesktop-win-x64` 内的程序文件，并保留其中已有的 `configs` 和 WebView2 数据。可直接运行目录中的 `PoeDesktop.exe`。需要跳过核心测试时，传入 `-SkipTests`。CMake 和 npm 采用仓库声明的依赖版本。宿主通过 WebView2 加载随包提供的本地内容。流程画布采用 MIT 许可的 React Flow，C++ JSON 读写使用 nlohmann/json。依赖许可证随包提供。Windows 输入与窗口协议使用系统 API。
 
 ## 命令行验收
 

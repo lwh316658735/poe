@@ -184,8 +184,8 @@ Json Engine::window_status() const {
 
 Json Engine::capture_coordinate() const {
     const auto result = window_status();
-    if (!flag(result, "foreground") || !flag(result, "mouse_inside")) {
-        throw std::runtime_error("请将鼠标移到前台 POE 窗口内");
+    if (!flag(result, "available")) {
+        throw std::runtime_error("未找到可采集的 POE 窗口，请确认游戏已打开且未最小化");
     }
     return {{"x", result.at("x")}, {"y", result.at("y")}, {"resolution", result.at("resolution")}};
 }

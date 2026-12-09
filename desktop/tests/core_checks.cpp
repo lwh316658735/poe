@@ -1,4 +1,5 @@
 #include "config.hpp"
+#include "engine.hpp"
 #include "items.hpp"
 #include "task_execution.hpp"
 
@@ -108,8 +109,8 @@ void persistence_checks() {
 
 class FakePlatform final : public Platform {
 public:
-    WindowInfo game() const override { return {1, true, 0, 0, 100, 100}; }
-    std::pair<int, int> cursor() const override { return {10, 10}; }
+    WindowInfo game() const override { return target; }
+    std::pair<int, int> cursor() const override { return pointer; }
     bool failsafe() const override { return false; }
     void move(int, int) override {}
     void click(std::string_view) override {}
@@ -119,8 +120,30 @@ public:
     void clear_clipboard() override {}
     std::uint32_t clipboard_sequence() const override { return 0; }
     std::string read_clipboard(std::optional<std::uint32_t>) override { return {}; }
+    WindowInfo target{1, true, 0, 0, 100, 100};
+    std::pair<int, int> pointer{10, 10};
     std::vector<std::string> held, released, pressed;
 };
+
+void coordinate_capture_checks() {
+    auto platform = std::make_unique<FakePlatform>();
+    auto* window = platform.get();
+    Engine engine([](const auto&, const auto&) {}, std::move(platform));
+    window->target = {1, true, -1600, 120, 1600, 900};
+    window->pointer = {-1500, 165};
+    const Json expected = {{"x", 100}, {"y", 45}, {"resolution", "1600x900"}};
+    expect(engine.capture_coordinate() == expected, "foreground coordinate capture failed");
+    window->target.foreground = false;
+    expect(engine.capture_coordinate() == expected, "background game coordinate capture failed");
+    window->pointer = {-1605, 105};
+    expect(engine.capture_coordinate() == Json{{"x", -5}, {"y", -15}, {"resolution", "1600x900"}},
+        "coordinate capture outside the game client area failed");
+
+    window->target = {};
+    try { engine.capture_coordinate(); }
+    catch (const std::runtime_error&) { return; }
+    throw std::runtime_error("coordinate capture accepted an unavailable game window");
+}
 
 void reference_checks() {
     Json parent = {{"execution_steps", Json::array({
@@ -168,6 +191,7 @@ int main() {
         sequence_checks();
         parser_checks();
         persistence_checks();
+        coordinate_capture_checks();
         reference_checks();
         cleanup_checks();
         std::cout << "C++ workflow, parsing, configuration and cleanup checks passed\n";

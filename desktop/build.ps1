@@ -144,8 +144,75 @@ function Build-WebAssets([string]$Npm, [string]$Node, [string]$WebDirectory) {
     }
 }
 
+function Update-DesktopBundle([string]$Bundle, [string]$StagedBundle, [string]$Backup) {
+    # Keep the executable absent while replacing the DLL and Web assets.
+    $entries = @(Get-ChildItem -LiteralPath $StagedBundle -Force | Sort-Object { $_.Name -ne 'PoeDesktop.exe' })
+    $installed = [Collections.Generic.List[string]]::new()
+    try {
+        foreach ($entry in $entries) {
+            $destination = Join-Path $Bundle $entry.Name
+            if (Test-Path -LiteralPath $destination) {
+                Move-Item -LiteralPath $destination -Destination $Backup
+            }
+        }
+        [Array]::Reverse($entries)
+        foreach ($entry in $entries) {
+            Move-Item -LiteralPath $entry.FullName -Destination $Bundle
+            $installed.Add($entry.Name)
+        }
+    }
+    catch {
+        $publishError = $_
+        try {
+            foreach ($name in $installed) {
+                Move-Item -LiteralPath (Join-Path $Bundle $name) -Destination $StagedBundle
+            }
+            $previous = Get-ChildItem -LiteralPath $Backup -Force | Sort-Object { $_.Name -eq 'PoeDesktop.exe' }
+            foreach ($entry in $previous) {
+                Move-Item -LiteralPath $entry.FullName -Destination $Bundle
+            }
+        }
+        catch {
+            throw "发布失败：$($publishError.Exception.Message)。恢复上一版时出错：$($_.Exception.Message)。备份目录：$Backup"
+        }
+        throw $publishError
+    }
+}
+
+function Publish-DesktopBundle([string]$Bundle, [string]$CMake, [string]$Build, [string]$Node, [string]$Web) {
+    $null = [IO.Directory]::CreateDirectory($Bundle)
+    $lockPath = Join-Path $Bundle '.publish.lock'
+    $work = Join-Path $Bundle ".publish-$([guid]::NewGuid())"
+    $stage = Join-Path $work 'package'
+    $backup = Join-Path $work 'backup'
+    $published = $false
+    $lock = [IO.FileStream]::new($lockPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite,
+        [IO.FileShare]::None, 4096, [IO.FileOptions]::DeleteOnClose)
+    try {
+        $null = [IO.Directory]::CreateDirectory($backup)
+        Invoke-NativeCommand $CMake @('--install', $Build, '--config', 'Release', '--prefix', $stage)
+        Invoke-NativeCommand $Node @((Join-Path $Web 'scripts/licenses.mjs'), (Join-Path $stage 'licenses'))
+        Update-DesktopBundle $Bundle $stage $backup
+        $published = $true
+    }
+    finally {
+        try {
+            $remainingBackup = if (Test-Path -LiteralPath $backup -PathType Container) {
+                Get-ChildItem -LiteralPath $backup -Force | Select-Object -First 1
+            }
+            if (($published -or -not $remainingBackup) -and (Test-Path -LiteralPath $work -PathType Container)) {
+                Remove-Item -LiteralPath $work -Recurse -Force
+            }
+        }
+        finally {
+            $lock.Dispose()
+        }
+    }
+}
+
 $resolvePath = $ExecutionContext.SessionState.Path
 $output = $resolvePath.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+$bundle = Join-Path $output 'PoeDesktop-win-x64'
 if (-not (Test-Administrator)) {
     $forwarded = @{
         Generator = $Generator
@@ -157,7 +224,7 @@ if (-not (Test-Administrator)) {
     if ($BuildDirectory) { $forwarded.BuildDirectory = $resolvePath.GetUnresolvedProviderPathFromPSPath($BuildDirectory) }
     Write-Host '构建需要管理员权限，请确认 Windows 的 UAC 提示。'
     Invoke-AdministratorBuild $PSCommandPath $forwarded ($resolvePath.GetUnresolvedProviderPathFromPSPath('.'))
-    Write-Output "构建完成，产物位于 $output"
+    Write-Output "构建完成，产物位于 $bundle"
     return
 }
 
@@ -199,13 +266,6 @@ if (-not $SkipTests) {
     Invoke-NativeCommand $ctest @('--test-dir', $build, '-C', 'Release', '--output-on-failure')
 }
 
-$stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
-$bundle = Join-Path $output "PoeDesktop-win-x64-$stamp"
-$archive = "$bundle.zip"
-Invoke-NativeCommand $cmake @('--install', $build, '--config', 'Release', '--prefix', $bundle)
-Invoke-NativeCommand $node @(
-    (Join-Path $web 'scripts/licenses.mjs'), (Join-Path $bundle 'licenses')
-)
-Compress-Archive -LiteralPath $bundle -DestinationPath $archive
+Publish-DesktopBundle $bundle $cmake $build $node $web
+Write-Output "便携目录：$bundle"
 Write-Output "启动文件：$(Join-Path $bundle 'PoeDesktop.exe')"
-Write-Output "便携包：$archive"

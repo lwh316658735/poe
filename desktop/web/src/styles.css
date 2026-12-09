@@ -175,17 +175,42 @@ button.flow-palette-node:active { cursor: grabbing; }
 .flow-canvas .react-flow__edge-path { stroke-width: 1.7px; }
 .flow-canvas .flow-edge-dormant .react-flow__edge-path { stroke-dasharray: 6 4; opacity: .55; }
 .flow-canvas .react-flow__edge.selected .react-flow__edge-path { stroke: var(--accent); stroke-width: 2.5px; }
-.flow-node { width: 190px; padding: 8px 12px; background: #202e3b; border: 1px solid #466073; border-radius: 8px; box-shadow: 0 2px 6px #080c1288; }
-.flow-node[data-type=start], .flow-node[data-type=end] { background: #1c352f; border-color: #447265; }
-.flow-node[data-type=stop] { background: #3e262c; border-color: #80505a; }
+.flow-node {
+  --flow-node-muted: #c0ccda;
+  width: 190px; padding: 8px 12px; background: #202e3b; border: 1px solid #466073;
+  border-radius: 8px; box-shadow: 0 2px 6px #080c1288;
+}
+.flow-node[data-type=start] { background: #135632; border-color: #489265; }
+.flow-node[data-type=end] { background: #434e0f; border-color: #7a8841; }
+.flow-node[data-type=stop] { background: #811d3a; border-color: #c4576f; }
+.flow-node[data-type=delay] { background: #5b3501; border-color: #a67440; }
+.flow-node[data-type=continue] { background: #01433b; border-color: #2e9284; }
+.flow-node[data-type=mouse_move] { background: #03537d; border-color: #3d9bd7; }
+.flow-node[data-type=use_item] { background: #763c14; border-color: #c87d50; }
+.flow-node[data-type=click] { background: #193874; border-color: #557ecb; }
+.flow-node[data-type=keyboard] { background: #4d3a7f; border-color: #8470c6; }
+.flow-node[data-type=clear_clipboard] { background: #025362; border-color: #2f8ea2; }
+.flow-node[data-type=place_item] { background: #681e10; border-color: #bf614e; }
+.flow-node[data-type=reference_task] { background: #4d2860; border-color: #996ab2; }
+.flow-node[data-type=backpack_position] { background: #3f4324; }
+.flow-node[data-type=move_cell] { background: #254850; }
+.flow-node[data-type=move_to_bag_index] { background: #59342b; }
+.flow-node[data-type=move_to_inventory_start] { background: #1a451b; border-color: #5b8f5a; }
+.flow-node[data-type=move_inventory_cells] { background: #035646; border-color: #37927c; }
+.flow-node[data-type=loop_start] { background: #654e02; border-color: #ab8f43; }
+.flow-node[data-type=loop_break] { background: #483901; border-color: #977e26; }
+.flow-node[data-type=item_detection] { background: #3c458b; border-color: #7b8ae3; }
+.flow-node[data-type=rarity_switch] { background: #503c55; }
+.flow-node[data-type=item_detection_branch_start] { background: #024458; border-color: #2e8cad; }
+.flow-node[data-type=reforge_item] { background: #703160; border-color: #af619a; }
 .flow-node[data-selected=true] { outline: 2px solid var(--accent); outline-offset: 1px; }
 .flow-node[data-disabled=true] { border-style: dashed; }
 .flow-node[data-removed=true] { border-color: #987747; }
 .flow-node-heading { display: flex; align-items: baseline; gap: 6px; overflow-wrap: anywhere; }
-.flow-node-heading span { color: var(--muted); font-size: .8rem; flex: none; }
+.flow-node-heading span { color: var(--flow-node-muted); font-size: .8rem; flex: none; }
 .flow-node-heading .flow-node-warning { color: #ffd891; }
 .flow-node-order { font-variant-numeric: tabular-nums; }
-.flow-port { position: relative; color: var(--muted); text-align: right; padding-right: 6px; min-height: 22px; font-size: .84rem; }
+.flow-port { position: relative; color: var(--flow-node-muted); text-align: right; padding-right: 6px; min-height: 22px; font-size: .84rem; }
 .flow-port[data-dormant=true] { opacity: .55; }
 .flow-node .react-flow__handle { width: 11px; height: 11px; background: var(--accent); border: 2px solid #244239; }
 .flow-node .react-flow__handle-left { left: 0; }

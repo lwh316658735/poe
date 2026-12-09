@@ -6,3 +6,4 @@ image/
 dist/
 data/
 release/
+/desktop/configs.window-size.json

@@ -18,6 +18,7 @@ const portNames: Record<string, string> = {
 const defaults: Record<string, Step['params']> = {
   mouse_move: {type: 'coordinate', x: 0, y: 0}, click: {click_type: '左键点击'},
   use_item: {item_name: '', interval_ms: defaultUseItemIntervalMs, continuous_use_enabled: false},
+  place_item: {hold_shift: false},
   keyboard: {key: 'a', action: 'press'}, loop_start: {loop_count: 1, interval: 0},
   item_detection: {rarity_check_enabled: false, unidentified_check_enabled: false, corruption_check_enabled: false,
     affix_count_check_enabled: false, clear_clipboard_before_copy: false},
@@ -28,7 +29,7 @@ const defaults: Record<string, Step['params']> = {
 }
 
 export const removedNodeLabel = (type: string) => definitions[type]?.removed
-export const isFixedNode = (type: string) => type === 'start' || type === 'end'
+export const isFixedNode = (type: string) => type === 'start'
 export const canAddNode = (type: string) => !isFixedNode(type) && !['delay', 'continue', 'item_detection_branch_start'].includes(type) &&
   Object.hasOwn(definitions, type) && !removedNodeLabel(type)
 export const isTerminal = (type: string) => type === 'end' || type === 'stop'
@@ -131,8 +132,16 @@ export function setDestination(edges: FlowEdge[], from: string, port: string, to
   return [...others, next]
 }
 
+export function deletableNodeIds(nodes: readonly FlowNode[], ids: ReadonlySet<string>): Set<string> {
+  const active = new Set(nodes.filter(node => !isFixedNode(node.step.type) && ids.has(node.id)).map(node => node.id))
+  const endings = nodes.filter(node => node.step.type === 'end')
+  if (endings.length && endings.every(node => active.has(node.id))) active.delete(endings[0].id)
+  return active
+}
+
 export function removeNodes(graph: FlowGraph, ids: ReadonlySet<string>): FlowGraph {
-  const active = new Set(graph.nodes.filter(node => !isFixedNode(node.step.type) && ids.has(node.id)).map(node => node.id))
+  const active = deletableNodeIds(graph.nodes, ids)
+  if (!active.size) return graph
   return {...graph, nodes: graph.nodes.filter(node => !active.has(node.id)),
     edges: graph.edges.filter(edge => !active.has(edge.from) && !active.has(edge.to))}
 }
@@ -260,6 +269,7 @@ export function validateGraph(graph: FlowGraph, {reachable, cyclic}: FlowTopolog
   if (removed) return {message: `请先替换旧节点「${nodeName(removed)}」。`, nodeId: removed.id}
   const entries = graph.nodes.filter(node => node.step.type === 'start')
   if (entries.length !== 1) return {message: '流程图需要一个开始节点。'}
+  if (!graph.nodes.some(node => node.step.type === 'end')) return {message: '流程图至少需要一个结束本轮节点。'}
   const byId = new Map(graph.nodes.map(node => [node.id, node]))
   const exits = new Map<string, Map<string, string>>()
   for (const edge of graph.edges) {

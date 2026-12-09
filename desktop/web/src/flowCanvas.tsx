@@ -6,7 +6,8 @@ import {
 import '@xyflow/react/dist/style.css'
 import {edgeEndpointLength, fallbackEdgePath, type EdgeRoute, type NodeBounds} from './edgeRouting'
 import {FlowDelayDialog} from './flowDelayDialog'
-import {canAddNode, edgeKey, hiddenRarityPort, isFixedNode, makeNode, outputPorts, pasteNodes, portLabel, portLocked, removedNodeLabel, removeNodes, setDestination, visibleOutputPorts, type FlowClipboard} from './flowGraph'
+import {canAddNode, deletableNodeIds, edgeKey, hiddenRarityPort, isFixedNode, makeNode, outputPorts, pasteNodes, portLabel,
+  portLocked, removedNodeLabel, removeNodes, setDestination, visibleOutputPorts, type FlowClipboard} from './flowGraph'
 import {flowInputLabels, flowInputPort, isFlowInputPort, type FlowGraph, type FlowNode, typeNames} from './model'
 import {useFlowRoutes} from './useFlowRoutes'
 
@@ -171,7 +172,7 @@ function Canvas({graph, labels, setGraph, selected, select, onNodeClick, onPaneC
     return {
       id: node.id, type: 'step', data: {...node, order:index + 1, label, connectedPorts:connectedPorts.get(node.id) ?? emptyPorts},
       position: {x: node.x, y: node.y}, measured: measurements.get(node.id),
-      selected: selected.has(node.id), deletable: !isFixedNode(node.step.type),
+      selected: selected.has(node.id),
       ariaLabel: `${index + 1}. ${label}${removedNodeLabel(node.step.type) ? '，待替换' : ''}`,
     }
   }), [graph.nodes, labels, connectedPorts, measurements, selected])
@@ -193,6 +194,8 @@ function Canvas({graph, labels, setGraph, selected, select, onNodeClick, onPaneC
   const routeLayout = useMemo(() => ({routes, fallbackMask:boxes.length ? fallbackMask : undefined}), [routes, boxes, fallbackMask])
   const edges = useMemo(() => displayedEdges.map(edge => ({...edge, selected:selectedEdges.has(edge.id)})), [displayedEdges, selectedEdges])
   const selectedVisibleEdges = edges.filter(edge => edge.selected)
+  const canErase = selectedVisibleEdges.length > 0 || deletableNodeIds(graph.nodes, selected).size > 0
+  const copyableNodes = graph.nodes.filter(node => selected.has(node.id) && !isFixedNode(node.step.type) && !removedNodeLabel(node.step.type))
 
   useEffect(() => {
     if (reveal) void flow.fitView({nodes: [reveal], duration: 180, maxZoom: 1.2})
@@ -233,10 +236,9 @@ function Canvas({graph, labels, setGraph, selected, select, onNodeClick, onPaneC
   }
 
   function copy() {
-    const nodes = graph.nodes.filter(node => selected.has(node.id) && !isFixedNode(node.step.type) && !removedNodeLabel(node.step.type))
-    if (!nodes.length) return
-    const ids = new Set(nodes.map(node => node.id))
-    clipboard = structuredClone({nodes, edges: graph.edges.filter(edge => ids.has(edge.from) && ids.has(edge.to))})
+    if (!copyableNodes.length) return
+    const ids = new Set(copyableNodes.map(node => node.id))
+    clipboard = structuredClone({nodes:copyableNodes, edges:graph.edges.filter(edge => ids.has(edge.from) && ids.has(edge.to))})
     setHasClipboard(true)
   }
 
@@ -250,7 +252,7 @@ function Canvas({graph, labels, setGraph, selected, select, onNodeClick, onPaneC
   }
 
   function erase() {
-    if (!selected.size && !selectedVisibleEdges.length) return
+    if (!canErase) return
     const edgeIds = new Set(selectedVisibleEdges.map(edge => edge.id))
     setGraph(current => {
       const updated = removeNodes(current, selected)
@@ -311,12 +313,11 @@ function Canvas({graph, labels, setGraph, selected, select, onNodeClick, onPaneC
     selectEdges(new Set())
   }
 
-  const canErase = selectedVisibleEdges.length > 0 || nodes.some(node => node.selected && node.deletable)
   const selectedEdge = selectedVisibleEdges.length === 1 ? selectedVisibleEdges[0] : undefined
   return <section className="flow-workspace" aria-label="流程图编辑器" onKeyDown={shortcuts}
     onPointerCancelCapture={() => {boxDrag.current = false}}>
     <div className="toolbar">
-      <button type="button" disabled={!nodes.some(node => node.selected && node.deletable && !removedNodeLabel(node.data.step.type))} onClick={copy}>复制</button>
+      <button type="button" disabled={!copyableNodes.length} onClick={copy}>复制</button>
       <button type="button" disabled={!hasClipboard} onClick={paste}>粘贴</button>
       <button type="button" className="danger" disabled={!canErase} onClick={erase}>删除</button>
       <button type="button" disabled={!selectedEdge} onClick={() => editDelay(selectedEdge?.id)}>连线延迟</button>

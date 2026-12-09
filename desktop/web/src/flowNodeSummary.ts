@@ -61,7 +61,7 @@ export function nodeSummary({type, params}: Step, context: NodeSummaryContext): 
       const label = Object.hasOwn(keyboardActions, action) ? keyboardActions[action] : '动作未设置'
       return key ? `${label} ${key}` : '未设置按键'
     }
-    case 'place_item': return 'Ctrl+Shift+左键'
+    case 'place_item': return params.hold_shift === true ? 'Ctrl+Shift+左键' : 'Ctrl+左键'
     case 'loop_start': {
       if (params.legacy_empty === true) return '跳过空循环'
       const count = iterationCount(num(params.loop_count, 1))

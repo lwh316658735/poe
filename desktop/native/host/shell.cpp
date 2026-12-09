@@ -3,6 +3,7 @@
 #include "browser.hpp"
 #include "coordinate_overlay.hpp"
 #include "hotkeys.hpp"
+#include "main_window_layout.hpp"
 #include "tray.hpp"
 #include "../win_text.hpp"
 
@@ -17,12 +18,14 @@ namespace {
 
 constexpr wchar_t title[] = L"流放之路工具";
 constexpr wchar_t window_class[] = L"PoeDesktopWindow";
-constexpr UINT dispatch_message = WM_APP + 1;
-constexpr UINT hotkey_message = WM_APP + 2;
-constexpr UINT exit_message = WM_APP + 3;
-constexpr UINT coordinate_capture_message = WM_APP + 4;
-constexpr UINT_PTR event_timer = 1, smoke_timer = 2;
-constexpr int main_min_width = 820, main_min_height = 620;
+enum : UINT {
+    dispatch_message = WM_APP + 1,
+    hotkey_message,
+    exit_message,
+    tray_message,
+    coordinate_capture_message,
+};
+enum : UINT_PTR { event_timer = 1, smoke_timer, window_size_timer };
 
 RECT work_area(HMONITOR monitor) {
     MONITORINFO info{};
@@ -61,7 +64,7 @@ bool apply_panel_transparency(HWND window, int percent) {
 class Shell {
 public:
     Shell(HINSTANCE instance, DesktopApp app)
-        : instance_(instance), app_(std::move(app)), coordinate_overlay_(instance),
+        : instance_(instance), app_(std::move(app)), main_window_layout_(app_, window_size_timer), coordinate_overlay_(instance),
           coordinate_capture_(app_.prepare_coordinate_capture, app_.capture_coordinate,
               [this](auto session) { enter_coordinate_capture(session); },
               [this](bool restore) { leave_coordinate_capture(restore); }) {}
@@ -77,7 +80,7 @@ private:
     };
     static LRESULT CALLBACK procedure(HWND hwnd, UINT id, WPARAM wparam, LPARAM lparam);
     LRESULT message(Window& window, UINT id, WPARAM wparam, LPARAM lparam);
-    void create_main();
+    int create_main();
     void create(Window& window, int x, int y, int width, int height);
     void configure(const Json& settings);
     void dispatch();
@@ -101,6 +104,7 @@ private:
     Json command(Window& origin, std::string_view method, const Json& params);
     HINSTANCE instance_;
     DesktopApp app_;
+    MainWindowLayout main_window_layout_;
     Window main_{this, false, nullptr, Browser{}}, panel_{this, true, nullptr, Browser{}};
     std::unique_ptr<Tray> tray_;
     std::unique_ptr<Hotkeys> hotkeys_;
@@ -150,27 +154,18 @@ void Shell::create(Window& window, int x, int y, int width, int height) {
         }, [this](std::string error) { failure(error); });
 }
 
-void Shell::create_main() {
+int Shell::create_main() {
     POINT cursor{};
     GetCursorPos(&cursor);
     const auto area = work_area(MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST));
     if (IsRectEmpty(&area)) {
         create(main_, CW_USEDEFAULT, CW_USEDEFAULT, 1180, 820);
-        return;
+    } else {
+        const int width = area.right - area.left, height = area.bottom - area.top;
+        create(main_, area.left, area.top, std::min(width, MainWindowLayout::minimum_width),
+            std::min(height, MainWindowLayout::minimum_height));
     }
-
-    const int width = area.right - area.left;
-    const int height = area.bottom - area.top;
-    create(main_, area.left, area.top, std::min(width, main_min_width), std::min(height, main_min_height));
-    const auto dpi = GetDpiForWindow(main_.handle);
-    const auto fit = [dpi](int available, int minimum, int limit) {
-        const auto scaled_limit = dpi ? MulDiv(limit, dpi, USER_DEFAULT_SCREEN_DPI) : limit;
-        return std::min(available, std::max(minimum, std::min(available * 9 / 10, scaled_limit)));
-    };
-    const auto window_width = fit(width, main_min_width, 1680);
-    const auto window_height = fit(height, main_min_height, 1080);
-    SetWindowPos(main_.handle, nullptr, area.left + (width - window_width) / 2,
-        area.top + (height - window_height) / 2, window_width, window_height, SWP_NOZORDER | SWP_NOACTIVATE);
+    return main_window_layout_.prepare(main_.handle, area);
 }
 
 int Shell::run() {
@@ -188,18 +183,23 @@ int Shell::run() {
         throw std::runtime_error("无法注册应用窗口");
     }
     taskbar_created_ = RegisterWindowMessageW(L"TaskbarCreated");
-    create_main();
+    const auto startup_state = create_main();
     if (!app_.smoke) {
         if (taskbar_created_) {
             // Explorer may run at a lower integrity level than the desktop host.
             ChangeWindowMessageFilterEx(main_.handle, taskbar_created_, MSGFLT_ALLOW, nullptr);
         }
-        tray_ = std::make_unique<Tray>(main_.handle);
+        tray_ = std::make_unique<Tray>(main_.handle, tray_message);
         if (!tray_->show()) app_.diagnostic("Windows 未能注册托盘图标");
         configure_hotkeys();
     }
     configure(app_.command("app.get", Json::object(), main_.handle).at("settings"));
-    if (!app_.smoke) ShowWindow(main_.handle, SW_SHOW);
+    if (!app_.smoke) {
+        ShowWindow(main_.handle, startup_state);
+        // The launcher can override the first ShowWindow call via STARTUPINFO.
+        if (startup_state == SW_SHOWMAXIMIZED && !IsZoomed(main_.handle)) ShowWindow(main_.handle, startup_state);
+        main_window_layout_.begin_tracking();
+    }
     SetTimer(main_.handle, event_timer, 60, nullptr);
     if (app_.smoke) SetTimer(main_.handle, smoke_timer, 15000, nullptr);
     MSG message{};
@@ -264,6 +264,7 @@ void Shell::hide(bool remember) {
     if (hidden_) return;
     if (!tray_ || !tray_->show()) throw std::runtime_error("Windows 未能注册托盘图标");
     if (remember) remember_close(true);
+    main_window_layout_.flush();
     hidden_ = true;
     hide_windows();
 }
@@ -484,16 +485,20 @@ void Shell::dispatch_hotkeys() {
 
 LRESULT Shell::message(Window& window, UINT id, WPARAM wparam, LPARAM lparam) {
     if (id == WM_CLOSE) { close(window.panel); return 0; }
-    if (id == WM_SIZE) { window.browser.resize(window.handle); return 0; }
+    if (id == WM_SIZE) {
+        window.browser.resize(window.handle);
+        if (!window.panel) main_window_layout_.resized(wparam);
+        return 0;
+    }
     if (id == WM_ACTIVATE && !window.panel && LOWORD(wparam) == WA_INACTIVE && hotkeys_) {
         hotkeys_->cancel_capture();
     }
     if (id == WM_GETMINMAXINFO && !window.panel) {
         auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
         const auto area = work_area(MonitorFromWindow(window.handle, MONITOR_DEFAULTTONEAREST));
-        info->ptMinTrackSize = IsRectEmpty(&area) ? POINT{main_min_width, main_min_height}
-            : POINT{std::min<LONG>(main_min_width, area.right - area.left),
-                    std::min<LONG>(main_min_height, area.bottom - area.top)};
+        info->ptMinTrackSize = IsRectEmpty(&area) ? POINT{MainWindowLayout::minimum_width, MainWindowLayout::minimum_height}
+            : POINT{std::min<LONG>(MainWindowLayout::minimum_width, area.right - area.left),
+                    std::min<LONG>(MainWindowLayout::minimum_height, area.bottom - area.top)};
         return 0;
     }
     if (id == WM_DPICHANGED && !window.panel) {
@@ -524,8 +529,10 @@ LRESULT Shell::message(Window& window, UINT id, WPARAM wparam, LPARAM lparam) {
     if (id == exit_message) { DestroyWindow(main_.handle); return 0; }
     if (id == WM_TIMER && wparam == event_timer) { dispatch_coordinate_capture(); forward_events(); return 0; }
     if (id == WM_TIMER && wparam == smoke_timer) { failure("WebView2 smoke handshake timed out"); return 0; }
-    if (id == Tray::message && !window.panel && tray_) {
-        const auto action = tray_->handle(wparam, lparam);
+    if (id == WM_TIMER && wparam == window_size_timer && !window.panel) { main_window_layout_.flush(); return 0; }
+    if (id == WM_ENDSESSION && wparam && !window.panel) main_window_layout_.flush();
+    if (id == tray_message && !window.panel && tray_) {
+        const auto action = tray_->handle(lparam);
         if (action == Tray::Action::restore) restore();
         if (action == Tray::Action::quit) request_close(true);
         return 0;
@@ -537,6 +544,7 @@ LRESULT Shell::message(Window& window, UINT id, WPARAM wparam, LPARAM lparam) {
     }
     if (id == WM_DESTROY && !window.panel) {
         coordinate_capture_.discard();
+        main_window_layout_.flush();
         KillTimer(window.handle, event_timer);
         KillTimer(window.handle, smoke_timer);
         if (tray_) tray_->remove();

@@ -247,7 +247,9 @@ Flow TaskExecution::action(const Step& step, Task& task, bool in_loop) {
         else throw std::runtime_error("键盘操作无效");
     } else if (step.type == "place_item") {
         require_game(true);
-        input_.with_keys({"ctrl", "shift"}, [this] { platform_.click("left"); });
+        const auto click_left = [this] { platform_.click("left"); };
+        if (flag(params, "hold_shift")) input_.with_keys({"ctrl", "shift"}, click_left);
+        else input_.with_keys({"ctrl"}, click_left);
     } else if (step.type == "reforge_item") return reforge(params, in_loop);
     else if (step.type == "reference_task") return run(text(params, "task_id"), true);
     else if (step.type == "move_to_inventory_start" || step.type == "move_inventory_cells") {

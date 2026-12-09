@@ -31,6 +31,23 @@ Json step(std::string type, Json params = Json::object()) {
     return {{"type", std::move(type)}, {"params", std::move(params)}, {"enabled", true}};
 }
 
+Json round_end_graph() {
+    const auto node = [](std::string_view id, Json action) {
+        return Json{{"id", id}, {"x", 0}, {"y", 0}, {"step", std::move(action)}};
+    };
+    const auto edge = [](std::string_view from, std::string_view port, std::string_view to) {
+        return Json{{"from", from}, {"port", port}, {"to", to}};
+    };
+    return {{"version", 2}, {"nodes", Json::array({
+        node("start", step("start")), node("branch", step("move_to_inventory_start", {{"round", 1}})),
+        node("first", step("keyboard", {{"key", "a"}})), node("later", step("keyboard", {{"key", "b"}})),
+        node("end-first", step("end")), node("end-later", step("end")),
+    })}, {"edges", Json::array({
+        edge("start", "next", "branch"), edge("branch", "hit", "first"), edge("branch", "miss", "later"),
+        edge("first", "next", "end-first"), edge("later", "next", "end-later"),
+    })}};
+}
+
 Json branched() {
     return Json::array({
         step("loop_start", {{"loop_count", 3}}),
@@ -141,13 +158,25 @@ void persistence_checks() {
     write_text_file(scratch / "old" / fs::path(u8"洗练任务.json"),
         R"({"tasks":{"1":{"name":"旧任务","resolution":"48x33","execution_steps":[]}}})");
     ConfigStore target(scratch / "new");
+    expect(!target.load_main_window_size(), "missing window size had no default fallback");
+    const MainWindowSize window_size{1080, 740, true};
+    target.save_main_window_size(window_size);
+    expect(!target.has_local_data(), "saved window size blocked legacy import");
     target.import_legacy(scratch / "old");
     expect(target.documents().at("settings").at("未知设置") == Json::array({1, 2}), "unknown field lost");
     expect(text(target.documents().at("settings"), "collect_hotkey") == "f4" &&
         text(target.documents().at("settings"), "coord_hotkey") == "f5", "legacy coordinate hotkeys lost");
     resolution_persistence_checks(target);
+    auto tasks = target.documents().at("reforge");
+    tasks["tasks"]["3"] = {{"name", "多个结束本轮"}, {"flow_graph", round_end_graph()}};
+    target.save("reforge", tasks);
     ConfigStore reloaded(scratch / "new");
     expect(reloaded.documents() == target.documents(), "migration does not round trip");
+    expect(reloaded.load_main_window_size() == window_size && !source.load_main_window_size(),
+        "window size was not restored or affected another config directory");
+    expect(ConfigStore(scratch / "new" / "").load_main_window_size() == window_size,
+        "trailing separator changed the window size path");
+    expect_rejected([&] { reloaded.save_main_window_size({0, 600, false}); }, "窗口宽高须为正整数");
     try {
         target.import_legacy(scratch / "old");
     } catch (const std::runtime_error&) {
@@ -162,7 +191,7 @@ public:
     std::pair<int, int> cursor() const override { return pointer; }
     bool failsafe() const override { return false; }
     void move(int, int) override {}
-    void click(std::string_view) override {}
+    void click(std::string_view button) override { if (on_click) on_click(button); }
     void press(std::string_view key, bool) override { pressed.emplace_back(key); }
     void hold(std::string_view key) override { held.emplace_back(key); }
     void release(std::string_view key) override { released.emplace_back(key); }
@@ -171,8 +200,52 @@ public:
     std::string read_clipboard(std::optional<std::uint32_t>) override { return {}; }
     WindowInfo target{1, true, 0, 0, 800, 600};
     std::pair<int, int> pointer{10, 10};
+    std::function<void(std::string_view)> on_click;
     std::vector<std::string> held, released, pressed;
 };
+
+void place_item_checks() {
+    for (const auto& params : {Json::object(), Json{{"hold_shift", false}}, Json{{"hold_shift", true}}}) {
+        const bool shift = flag(params, "hold_shift");
+        const std::vector<std::string> expected_keys = shift ? std::vector<std::string>{"ctrl", "shift"}
+            : std::vector<std::string>{"ctrl"};
+        const auto expected_releases = std::vector<std::string>(expected_keys.rbegin(), expected_keys.rend());
+        const Json task = {{"execution_steps", Json::array({step("place_item", params)})}};
+        const Json documents = {{"reforge", {{"tasks", {{"task", task}}}}}};
+        for (bool fail : {false, true}) {
+            FakePlatform platform;
+            int clicks = 0;
+            platform.on_click = [&](auto button) {
+                expect(button == "left", "place item used the wrong mouse button");
+                expect(platform.held == expected_keys && platform.released.empty(), "wrong modifiers at left click");
+                ++clicks;
+                if (fail) throw std::runtime_error("simulated left click failure");
+            };
+            std::mutex clipboard;
+            TaskExecution execution(platform, clipboard, documents, {}, [](const auto&, const auto&) {});
+            if (fail) expect_rejected([&] { execution.run("task"); }, "simulated left click failure");
+            else expect(execution.run("task") == Flow::proceed, "place item stopped the task");
+            expect(clicks == 1 && platform.released == expected_releases, "place item did not clean up its modifiers");
+        }
+    }
+}
+
+void round_end_checks() {
+    auto graph = round_end_graph();
+    auto single = graph;
+    single["nodes"].erase(single["nodes"].size() - 1);
+    single["edges"].back()["to"] = "end-first";
+    for (const auto& flow_graph : {graph, single}) {
+        const Json task = {{"flow_graph", flow_graph}, {"loop_count", 3},
+            {"inventory_config", {{"first_slot_x", 10}, {"first_slot_y", 10}}}};
+        const Json documents = {{"reforge", {{"tasks", {{"task", task}}}}}};
+        FakePlatform platform;
+        std::mutex clipboard;
+        TaskExecution execution(platform, clipboard, documents, {}, [](const auto&, const auto&) {});
+        expect(execution.run("task") == Flow::proceed, "round-end graph stopped the task early");
+        expect(platform.pressed == std::vector<std::string>{"a", "b", "b"}, "round-end nodes counted the wrong number of rounds");
+    }
+}
 
 void coordinate_capture_checks() {
     auto platform = std::make_unique<FakePlatform>();
@@ -306,6 +379,8 @@ int main() {
         sequence_checks();
         parser_checks();
         persistence_checks();
+        place_item_checks();
+        round_end_checks();
         coordinate_capture_checks();
         coordinate_session_checks();
         coordinate_task_guard_checks();

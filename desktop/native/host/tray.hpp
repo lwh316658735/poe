@@ -7,15 +7,15 @@ namespace poe {
 
 class Tray {
 public:
-    static constexpr UINT message = WM_APP + 4;
     enum class Action { none, restore, quit };
-    explicit Tray(HWND owner);
+    Tray(HWND owner, UINT callback_message);
     ~Tray();
     bool show();
     void remove();
-    Action handle(WPARAM position, LPARAM event);
+    Action handle(LPARAM event);
 
 private:
+    Action show_menu();
     NOTIFYICONDATAW icon_{};
     bool visible_ = false;
 };

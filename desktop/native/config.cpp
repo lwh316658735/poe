@@ -96,6 +96,21 @@ void write_atomic(const fs::path& file, std::string_view value) {
 
 void write_json(const fs::path& file, const Json& value) { write_atomic(file, value.dump(2) + '\n'); }
 
+fs::path window_size_path(const fs::path& directory) {
+    auto path = directory.lexically_normal();
+    if (!path.has_filename() && path.has_relative_path()) path = path.parent_path();
+    // Layout is written independently, including before the first config import.
+    path += ".window-size.json";
+    return path;
+}
+
+int window_dimension(const Json& value) {
+    if (!value.is_number_integer() || value.get<double>() <= 0 || value.get<double>() > std::numeric_limits<int>::max()) {
+        throw std::runtime_error("窗口宽高须为正整数");
+    }
+    return value.get<int>();
+}
+
 void validate_task(Json& task, std::string_view id, bool require_structure) {
     if (!task.is_object() || text(task, "name").empty()) throw std::runtime_error("洗练任务缺少名称");
     if (!task.contains("id")) task["id"] = id;
@@ -194,6 +209,21 @@ ConfigStore::ConfigStore(std::filesystem::path directory)
 
 bool ConfigStore::has_local_data() const {
     return fs::exists(directory_);
+}
+
+std::optional<MainWindowSize> ConfigStore::load_main_window_size() const {
+    const auto path = window_size_path(directory_);
+    if (!fs::exists(path)) return {};
+    const auto value = read_json(path);
+    return MainWindowSize{window_dimension(member(value, "width")), window_dimension(member(value, "height")),
+        flag(value, "maximized")};
+}
+
+void ConfigStore::save_main_window_size(const MainWindowSize& size) const {
+    if (size.width <= 0 || size.height <= 0) throw std::runtime_error("窗口宽高须为正整数");
+    const auto path = window_size_path(directory_);
+    if (path.has_parent_path()) fs::create_directories(path.parent_path());
+    write_json(path, {{"width", size.width}, {"height", size.height}, {"maximized", size.maximized}});
 }
 
 void ConfigStore::save(std::string_view document, Json value) {

@@ -242,6 +242,8 @@ export function StepFields({type, params, change, items, tasks, expectedResoluti
       {params.click_type === '左键点击' && <Check label="检查物品是否已拾起" checked={params.check_item_picked === true}
         change={value => set('check_item_picked', value)}/>}
     </div>
+    case 'place_item': return <Check label="按住 Shift" checked={params.hold_shift === true}
+      change={value => set('hold_shift', value)}/>
     case 'keyboard': return <div className="fields">
       <Field label="按键"><input value={str(params.key)} onChange={event => set('key', event.target.value)}/></Field>
       <Field label="动作"><select value={str(params.action, 'press')} onChange={event => set('action', event.target.value)}>

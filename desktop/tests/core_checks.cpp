@@ -143,6 +143,31 @@ void resolution_persistence_checks(ConfigStore& config) {
     config.save("reforge", tasks);
 }
 
+void settings_persistence_checks(ConfigStore& imported, const fs::path& scratch) {
+    auto expected = imported.documents().at("settings");
+    imported.update_settings({{"task_panel_transparency", 30}});
+    imported.update_settings({{"task_panel_x", -100}, {"task_panel_y", 120}});
+    const auto updated = imported.update_settings({{"left_hotkey", "f8"}, {"log_level", 2}});
+    expected.update({{"task_panel_transparency", 30}, {"task_panel_x", -100}, {"task_panel_y", 120},
+        {"left_hotkey", "f8"}, {"log_level", 2}});
+    expect(updated == expected, "settings update lost another field or returned stale values");
+    expect_rejected([&] { imported.update_settings(Json::array()); }, "应用设置改动须为 JSON 对象");
+    expect(imported.documents().at("settings") == expected, "invalid settings update changed the document");
+
+    const auto directory = scratch / "blocked-settings";
+    ConfigStore blocked(directory);
+    const auto before = blocked.documents().at("settings");
+    const auto destination = directory / fs::path(u8"应用设置.json");
+    fs::create_directories(destination);
+    expect_rejected([&] { blocked.update_settings({{"log_level", 1}}); }, "无法替换配置文件");
+    expect(fs::is_directory(destination) && blocked.documents().at("settings") == before,
+        "failed settings write changed the destination or published a new value");
+    fs::remove(destination);
+    const auto retried = blocked.update_settings({{"log_level", 1}});
+    expect(integer(retried, "log_level") == 1 && ConfigStore(directory).documents().at("settings") == retried,
+        "settings update did not persist after retrying");
+}
+
 void persistence_checks() {
     const auto scratch = fs::temp_directory_path() / ("poe-core-checks-" +
         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -166,6 +191,7 @@ void persistence_checks() {
     expect(target.documents().at("settings").at("未知设置") == Json::array({1, 2}), "unknown field lost");
     expect(text(target.documents().at("settings"), "collect_hotkey") == "f4" &&
         text(target.documents().at("settings"), "coord_hotkey") == "f5", "legacy coordinate hotkeys lost");
+    settings_persistence_checks(target, scratch);
     resolution_persistence_checks(target);
     auto tasks = target.documents().at("reforge");
     tasks["tasks"]["3"] = {{"name", "多个结束本轮"}, {"flow_graph", round_end_graph()}};

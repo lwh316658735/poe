@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <deque>
 #include <mutex>
+#include <utility>
 
 namespace poe {
 namespace {
@@ -70,7 +71,7 @@ public:
           coordinate_capture_(app_.prepare_coordinate_capture, app_.capture_coordinate,
               [this](auto session) { enter_coordinate_capture(session); },
               [this](bool restore) { leave_coordinate_capture(restore); }) {}
-    ~Shell() { coordinate_capture_.discard(); hotkeys_.reset(); }
+    ~Shell() { coordinate_capture_.discard(); hotkeys_.reset(); destroy_panel(); }
     int run();
 
 private:
@@ -84,7 +85,10 @@ private:
     LRESULT message(Window& window, UINT id, WPARAM wparam, LPARAM lparam);
     int create_main();
     void create(Window& window, int x, int y, int width, int height);
-    void configure(const Json& settings);
+    void configure(Json settings);
+    Json update_settings(const Json& changes);
+    void set_panel_visible(bool show);
+    void destroy_panel();
     void dispatch();
     void forward_events();
     void forward_trade_auth();
@@ -95,7 +99,7 @@ private:
     void close(bool panel);
     void request_close(bool from_tray);
     void hide(bool remember);
-    void hide_windows();
+    void hide_main();
     void remember_close(bool to_tray);
     void restore();
     void enter_coordinate_capture(std::string_view session);
@@ -126,7 +130,6 @@ private:
     bool dispatching_ = false;
     bool hidden_ = false;
     bool capture_windows_hidden_ = false;
-    bool capture_panel_visible_ = false;
     bool failed_ = false;
 };
 
@@ -151,7 +154,7 @@ void Shell::create(Window& window, int x, int y, int width, int height) {
     const auto style = window.panel ? WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN : WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
     const auto ex_style = window.panel ? WS_EX_TOOLWINDOW | WS_EX_TOPMOST : 0;
     const auto hwnd = CreateWindowExW(ex_style, window_class, window.panel ? L"任务面板" : title,
-        style, x, y, width, height, window.panel ? main_.handle : nullptr, nullptr, instance_, &window);
+        style, x, y, width, height, nullptr, nullptr, instance_, &window);
     if (!hwnd) throw std::runtime_error("无法创建应用窗口");
     if (!window.panel) style_caption(hwnd);
     window.browser.open(hwnd, app_.directory, app_.profile, window.panel,
@@ -241,31 +244,50 @@ void Shell::queue_key_event(Json event) {
     PostMessageW(main_.handle, hotkey_message, 0, 0);
 }
 
-void Shell::configure(const Json& settings) {
-    settings_ = settings;
-    SetWindowPos(main_.handle, flag(settings_, "window_topmost") ? HWND_TOPMOST : HWND_NOTOPMOST,
-        0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    if (hotkeys_) hotkeys_->configure(settings_);
+void Shell::configure(Json settings) {
+    const auto previous = std::exchange(settings_, std::move(settings));
+    const bool topmost = flag(settings_, "window_topmost");
+    if (previous.empty() || topmost != flag(previous, "window_topmost")) {
+        SetWindowPos(main_.handle, topmost ? HWND_TOPMOST : HWND_NOTOPMOST,
+            0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+    if (hotkeys_) hotkeys_->configure(settings_, previous);
     if (app_.smoke) return;
-    const bool show = flag(settings_, "show_task_panel", true) && !hidden_ && !coordinate_capture_.active();
-    if (show && !panel_.handle) {
+    const bool enabled = flag(settings_, "show_task_panel", true);
+    const bool create_panel = enabled && !panel_.handle;
+    if (create_panel) {
         create(panel_, integer(settings_, "task_panel_x", 10), integer(settings_, "task_panel_y", 10), 340, 250);
     }
-    if (panel_.handle) {
-        if (!apply_panel_transparency(panel_.handle, integer(settings_, "task_panel_transparency"))) {
-            app_.diagnostic("Windows 未能设置浮动任务面板透明度");
-        }
-        ShowWindow(panel_.handle, show ? SW_SHOWNOACTIVATE : SW_HIDE);
-        panel_.browser.visible(show);
+    const int transparency = integer(settings_, "task_panel_transparency");
+    if (panel_.handle && (create_panel || transparency != integer(previous, "task_panel_transparency")) &&
+        !apply_panel_transparency(panel_.handle, transparency)) {
+        app_.diagnostic("Windows 未能设置浮动任务面板透明度");
     }
+    set_panel_visible(enabled && !coordinate_capture_.active());
+}
+
+Json Shell::update_settings(const Json& changes) {
+    auto settings = app_.command("config.updateSettings", {{"changes", changes}}, main_.handle);
+    configure(settings);
+    return settings;
+}
+
+void Shell::set_panel_visible(bool show) {
+    if (!panel_.handle) return;
+    if ((IsWindowVisible(panel_.handle) != FALSE) != show) {
+        ShowWindow(panel_.handle, show ? SW_SHOWNOACTIVATE : SW_HIDE);
+    }
+    panel_.browser.visible(show);
+}
+
+void Shell::destroy_panel() {
+    if (!panel_.handle) return;
+    DestroyWindow(panel_.handle);
+    panel_.handle = nullptr;
 }
 
 void Shell::remember_close(bool to_tray) {
-    auto changed = settings_;
-    changed["prompt_on_close"] = false;
-    changed["minimize_to_tray_on_close"] = to_tray;
-    app_.command("config.save", {{"document", "settings"}, {"value", changed}}, main_.handle);
-    settings_ = std::move(changed);
+    update_settings({{"prompt_on_close", false}, {"minimize_to_tray_on_close", to_tray}});
 }
 
 void Shell::hide(bool remember) {
@@ -277,16 +299,12 @@ void Shell::hide(bool remember) {
     trade_login_.close();
     trade_login_closed_ = true;
     hidden_ = true;
-    hide_windows();
+    hide_main();
 }
 
-void Shell::hide_windows() {
+void Shell::hide_main() {
     main_.browser.visible(false);
     ShowWindow(main_.handle, SW_HIDE);
-    if (panel_.handle) {
-        ShowWindow(panel_.handle, SW_HIDE);
-        panel_.browser.visible(false);
-    }
 }
 
 void Shell::restore() {
@@ -295,10 +313,7 @@ void Shell::restore() {
     hidden_ = false;
     const bool minimized = IsIconic(main_.handle);
     if (was_hidden || minimized) ShowWindow(main_.handle, minimized ? SW_RESTORE : SW_SHOW);
-    if (was_hidden) {
-        main_.browser.visible(true);
-        configure(settings_);
-    }
+    if (was_hidden) main_.browser.visible(true);
     SetForegroundWindow(main_.handle);
 }
 
@@ -312,23 +327,19 @@ void Shell::enter_coordinate_capture(std::string_view session) {
         });
     }
     coordinate_overlay_.show(main_.handle, coordinate_capture_message);
-    capture_panel_visible_ = panel_.handle && IsWindowVisible(panel_.handle);
     capture_windows_hidden_ = true;
-    hide_windows();
+    hide_main();
+    set_panel_visible(false);
 }
 
 void Shell::leave_coordinate_capture(bool restore) {
     coordinate_overlay_.close();
     if (hotkeys_) hotkeys_->end_coordinate_capture();
     const bool windows_hidden = std::exchange(capture_windows_hidden_, false);
-    const bool panel_visible = std::exchange(capture_panel_visible_, false);
     if (!restore || !windows_hidden || !IsWindow(main_.handle)) return;
     ShowWindow(main_.handle, SW_SHOW);
     main_.browser.visible(true);
-    if (panel_visible && panel_.handle && flag(settings_, "show_task_panel", true)) {
-        ShowWindow(panel_.handle, SW_SHOWNOACTIVATE);
-        panel_.browser.visible(true);
-    }
+    set_panel_visible(flag(settings_, "show_task_panel", true));
     SetForegroundWindow(main_.handle);
 }
 
@@ -371,10 +382,7 @@ void Shell::edit_task_from_panel(const Json& params) {
 
 void Shell::close(bool panel) {
     if (!panel) { request_close(false); return; }
-    auto settings = settings_;
-    settings["show_task_panel"] = false;
-    app_.command("config.save", {{"document", "settings"}, {"value", settings}}, main_.handle);
-    configure(settings);
+    update_settings({{"show_task_panel", false}});
 }
 
 void Shell::request_close(bool from_tray) {
@@ -431,8 +439,9 @@ Json Shell::command(Window& origin, std::string_view method, const Json& params)
         PostMessageW(main_.handle, exit_message, 0, 0);
         return Json::object();
     }
+    if (method == "config.updateSettings") return update_settings(member(params, "changes"));
     auto result = app_.command(method, params, origin.handle);
-    if ((method == "config.save" && text(params, "document") == "settings") || method == "config.importLegacy") {
+    if (method == "config.importLegacy") {
         configure(app_.command("app.get", Json::object(), main_.handle).at("settings"));
     }
     if (app_.smoke && method == "app.ready" && !origin.panel) {
@@ -557,11 +566,7 @@ LRESULT Shell::message(Window& window, UINT id, WPARAM wparam, LPARAM lparam) {
     if (id == WM_EXITSIZEMOVE && window.panel) {
         RECT bounds{};
         if (GetWindowRect(window.handle, &bounds)) {
-            auto settings = settings_;
-            settings["task_panel_x"] = bounds.left;
-            settings["task_panel_y"] = bounds.top;
-            app_.command("config.save", {{"document", "settings"}, {"value", settings}}, main_.handle);
-            settings_ = std::move(settings);
+            update_settings({{"task_panel_x", bounds.left}, {"task_panel_y", bounds.top}});
         }
         return 0;
     }
@@ -596,6 +601,7 @@ LRESULT Shell::message(Window& window, UINT id, WPARAM wparam, LPARAM lparam) {
     if (id == WM_DESTROY && !window.panel) {
         trade_login_.close();
         coordinate_capture_.discard();
+        destroy_panel();
         main_window_layout_.flush();
         KillTimer(window.handle, event_timer);
         KillTimer(window.handle, smoke_timer);

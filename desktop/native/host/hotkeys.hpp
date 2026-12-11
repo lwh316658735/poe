@@ -11,7 +11,7 @@ public:
     using CaptureNotify = std::function<void(std::string_view session, std::string_view shortcut, std::string_view error)>;
     Hotkeys(Notify notify, CaptureNotify capture_notify, std::function<void(std::string_view)> log);
     ~Hotkeys();
-    void configure(const Json& settings);
+    void configure(const Json& settings, const Json& previous);
     void begin_capture(HWND owner, std::string session);
     void cancel_capture(std::string_view session = {});
     static constexpr char cancel_coordinate_action[] = "cancelCoordinateCapture";

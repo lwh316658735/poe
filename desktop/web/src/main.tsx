@@ -3,8 +3,9 @@ import {createRoot} from 'react-dom/client'
 import {invoke, subscribe} from './bridge'
 import {editableRow} from './editableRow'
 import {Check, Modal} from './forms'
-import {isRunning, type Document, type Game, type Runtime, type State} from './model'
+import {isRunning, type Document, type Fields, type Game, type Runtime, type State} from './model'
 import {AutomationPage, CoordinatesPage, GameStatus, SettingsPage, WorkflowPage} from './pages'
+import {useSettingsAutosave} from './settingsAutosave'
 import {TradeAuthPage} from './tradeAuthPage'
 import {UnsavedChangesPrompt, type EditorCloseState} from './unsavedChanges'
 import gameIcon from '../../../game.ico'
@@ -91,7 +92,9 @@ function App() {
   const [prompt, setPrompt] = useState<AppClosePrompt>()
   const editorCloseState = useRef<EditorCloseState>('clean')
   const reportCloseState = useCallback((value: EditorCloseState) => {editorCloseState.current = value}, [])
-  const report = (value: unknown) => setError(value instanceof Error ? value.message : String(value))
+  const report = useCallback((value: unknown) => setError(value instanceof Error ? value.message : String(value)), [])
+  const confirmSettings = useCallback((settings: Fields) => setState(current => current && {...current,settings}), [])
+  const {pending: pendingSettings, change: changeSetting, wait: waitForSettings} = useSettingsAutosave(confirmSettings, report)
   async function refresh() { setState(await invoke<State>('app.get')) }
   async function save(document: Document, value: object) { await invoke('config.save', {document,value}) }
   async function run(method: string, params: object = {}) {
@@ -100,6 +103,7 @@ function App() {
     catch (value) { report(value); return undefined }
   }
   async function exit(remember: boolean) {
+    await waitForSettings()
     await invoke('shell.exit', {remember})
     setPrompt(undefined)
   }
@@ -138,7 +142,7 @@ function App() {
           void finish(false, false, true).catch(report)
           return
         }
-        void invoke<State>('app.get').then(current => {
+        void waitForSettings().then(() => invoke<State>('app.get')).then(current => {
           if (current.settings.prompt_on_close === false) return finish(current.settings.minimize_to_tray_on_close === true,false)
           setPrompt(previous => previous ?? {kind:'close'})
         }).catch(report)
@@ -148,6 +152,7 @@ function App() {
   if (!state) return <main className="opening" role="status"><h1>流放之路工具</h1>
     <p>{error || '正在载入应用…'}</p>{error && <button onClick={() => void refresh().catch(report)}>重试</button>}</main>
   if (panel) return <><Panel state={state} run={run}/>{error && <p className="error" role="alert">{error}</p>}</>
+  const settings = {...state.settings, ...pendingSettings}
   const runningCount = state.runtime.running.length
   return <div className="app-layout">
     <aside className="sidebar">
@@ -162,17 +167,18 @@ function App() {
           {state.window.available && <span className="window-position">窗口位置 {state.window.x}, {state.window.y}</span>}</div>
         <div className="workspace-status"><span className="execution-status" data-running={runningCount > 0}>
           {runningCount ? `${runningCount} 个任务运行中` : '无任务运行'}</span>
-          <button className="danger stop-all" disabled={!runningCount} onClick={() => void run('task.stopAll')}>全部停止</button>
-          <button className="quiet" onClick={() => void run('shell.hide')}>缩小到托盘</button></div>
+          <button className="danger stop-all" disabled={!runningCount} onClick={() => void run('task.stopAll')}>全部停止</button></div>
       </header>
       {error && <div className="error notification" role="alert"><span>{error}</span><button className="quiet" onClick={() => setError('')}>关闭</button></div>}
       <div className="page">
         {page === 'workflow' && <WorkflowPage state={state} save={save} action={run} report={report}
           reportCloseState={reportCloseState} editRequest={editRequest} onEditHandled={clearEditRequest}/>}
-        {page === 'automation' && <AutomationPage state={state} save={save} action={run} report={report}/>}
+        {page === 'automation' && <AutomationPage state={{...state,settings}} save={save} changeSetting={changeSetting}
+          action={run} report={report}/>}
         {page === 'coordinates' && <CoordinatesPage state={state} save={save} report={report}/>}
         {page === 'trade' && <TradeAuthPage/>}
-        {page === 'settings' && <SettingsPage state={state} save={save} action={run} report={report}/>}
+        {page === 'settings' && <SettingsPage settings={settings} canImportLegacy={state.canImportLegacy}
+          change={changeSetting} action={run} report={report}/>}
         {page === 'logs' && <LogPage logs={logs} clear={() => setLogs([])} run={run}/>}
       </div>
     </main>

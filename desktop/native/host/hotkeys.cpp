@@ -76,7 +76,8 @@ struct Hotkeys::State {
         : notify(std::move(send)), capture_notify(std::move(send_capture)), log(std::move(report)) {}
     void run(std::promise<DWORD> ready);
     bool incoming(WPARAM event, const KBDLLHOOKSTRUCT& data);
-    void finish_capture(std::string_view shortcut = {});
+    void cancel_capture();
+    bool capture_key(unsigned key, unsigned modifiers);
     static LRESULT CALLBACK hook(int code, WPARAM event, LPARAM data);
 };
 
@@ -106,10 +107,24 @@ LRESULT CALLBACK Hotkeys::State::hook(int code, WPARAM event, LPARAM data) {
     return CallNextHookEx(nullptr, code, event, data);
 }
 
-void Hotkeys::State::finish_capture(std::string_view shortcut) {
+void Hotkeys::State::cancel_capture() {
     auto session = std::move(capture->session);
     capture.reset();
-    capture_notify(session, shortcut, {});
+    capture_notify(session, {}, {});
+}
+
+bool Hotkeys::State::capture_key(unsigned key, unsigned modifiers) {
+    // 录入时保留 Tab 焦点导航和系统窗口切换快捷键。
+    const bool navigation = key == VK_TAB && (modifiers & (control | alt | windows)) != control;
+    if (modifier(key) || navigation) return false;
+    captured_down.insert(key);
+    if (key == VK_ESCAPE) {
+        cancel_capture();
+    } else {
+        const auto shortcut = captured_shortcut(key, modifiers);
+        capture_notify(capture->session, shortcut, shortcut.empty() ? "这个按键不受支持，请换一个。" : "");
+    }
+    return true;
 }
 
 bool Hotkeys::State::incoming(WPARAM event, const KBDLLHOOKSTRUCT& data) {
@@ -133,19 +148,8 @@ bool Hotkeys::State::incoming(WPARAM event, const KBDLLHOOKSTRUCT& data) {
     }
     unsigned modifiers = 0;
     for (const auto other : down) if (other != key) modifiers |= modifier(other);
-    if (capture && GetForegroundWindow() != capture->owner) finish_capture();
-    if (capture) {
-        if (modifier(key)) return false;
-        captured_down.insert(key);
-        if (key == VK_ESCAPE) {
-            finish_capture();
-        } else {
-            const auto shortcut = captured_shortcut(key, modifiers);
-            if (shortcut.empty()) capture_notify(capture->session, {}, "这个按键不受支持，请换一个。");
-            else finish_capture(shortcut);
-        }
-        return true;
-    }
+    if (capture && GetForegroundWindow() != capture->owner) cancel_capture();
+    if (capture) return capture_key(key, modifiers);
     if (key == VK_ESCAPE) return false;
     const bool allow_clicker_fallback = key >= VK_F1 && key <= VK_F24 &&
         (modifiers & ~(control | shift)) == 0;
@@ -186,13 +190,13 @@ void Hotkeys::begin_capture(HWND owner, std::string session) {
 
 void Hotkeys::cancel_capture(std::string_view session) {
     const std::lock_guard lock(state_->mutex);
-    if (state_->capture && (session.empty() || state_->capture->session == session)) state_->finish_capture();
+    if (state_->capture && (session.empty() || state_->capture->session == session)) state_->cancel_capture();
 }
 
 void Hotkeys::begin_coordinate_capture(std::string_view session) {
     const std::lock_guard lock(state_->mutex);
     if (!state_->thread_id) throw std::runtime_error("无法监听 Esc，请重新启动应用后再采集坐标");
-    if (state_->capture) state_->finish_capture();
+    if (state_->capture) state_->cancel_capture();
     state_->coordinate_session = session;
 }
 
@@ -201,19 +205,23 @@ void Hotkeys::end_coordinate_capture() {
     state_->coordinate_session.clear();
 }
 
-void Hotkeys::configure(const Json& settings) {
-    const std::array definitions{
-        std::pair{"left", text(settings, "left_hotkey", "f1")}, std::pair{"right", text(settings, "right_hotkey", "f2")},
-        std::pair{"timing", text(settings, "task_control_hotkey")}, std::pair{"reforge", text(settings, "reforge_hotkey")},
-        std::pair{"previous", std::string("ctrl+up")},
-        std::pair{"next", std::string("ctrl+down")},
+void Hotkeys::configure(const Json& settings, const Json& previous) {
+    const auto definitions = [](const Json& values) {
+        using Shortcut = std::pair<std::string_view, std::string>;
+        return std::array{
+            Shortcut{"left", text(values, "left_hotkey", "f1")}, Shortcut{"right", text(values, "right_hotkey", "f2")},
+            Shortcut{"timing", text(values, "task_control_hotkey")}, Shortcut{"reforge", text(values, "reforge_hotkey")},
+            Shortcut{"previous", "ctrl+up"}, Shortcut{"next", "ctrl+down"},
+        };
     };
+    const auto configured = definitions(settings);
+    if (!previous.empty() && configured == definitions(previous)) return;
     std::vector<Binding> bindings;
     std::set<std::pair<unsigned, unsigned>> used;
-    for (const auto& [action, key] : definitions) {
+    for (const auto& [action, key] : configured) {
         if (key.empty()) continue;
         try {
-            auto binding = parse(action, key);
+            auto binding = parse(std::string(action), key);
             if (binding.key == VK_ESCAPE) throw std::runtime_error("Esc 已保留为紧急停止键");
             if (!used.emplace(binding.key, binding.modifiers).second) throw std::runtime_error("快捷键重复：" + key);
             bindings.push_back(std::move(binding));

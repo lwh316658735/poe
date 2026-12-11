@@ -249,8 +249,16 @@ void Runtime::hotkey(const Json& params) {
 Json Runtime::invoke(std::string_view method, const Json& params, HWND owner) {
     if (method == "app.get") return snapshot();
     if (method == "app.ready") return Json::object();
-    if (method == "config.save") save_document(text(params, "document"), member(params, "value"));
-    else if (method == "config.importLegacy") {
+    if (method == "config.updateSettings") {
+        const auto& settings = configuration_.update_settings(member(params, "changes"));
+        emit("app.changed", Json::object());
+        return settings;
+    }
+    if (method == "config.save") {
+        const auto document = text(params, "document");
+        if (document == "settings") throw std::runtime_error("应用设置须按字段更新");
+        save_document(document, member(params, "value"));
+    } else if (method == "config.importLegacy") {
         if (!engine_.state().at("running").empty()) throw std::runtime_error("导入配置前请停止所有任务");
         if (auto path = pick_folder(owner)) {
             configuration_.import_legacy(*path);

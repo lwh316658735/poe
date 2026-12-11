@@ -73,6 +73,8 @@ button.stop-all:disabled { opacity: 1; color: #889aaa; border-color: var(--line)
 .page { padding: clamp(16px, 1.8vw, 32px) var(--workspace-gutter); }
 .page-content { min-width: 0; gap: clamp(16px, 1.4vw, 26px); }
 .page-content > .section-heading { flex-wrap: wrap; }
+.trade-auth-page summary { cursor: pointer; }
+.trade-auth-page details p { margin-top: 6px; }
 .game-status { display: inline-flex; gap: 7px; align-items: center; padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--muted); white-space: nowrap; }
 .game-status[data-connected=true] { color: var(--accent); border-color: #31524b; background: #182d2b; }
 .game-status .resolution { color: var(--muted); border-left: 1px solid currentColor; padding-left: 7px; font-variant-numeric: tabular-nums; }

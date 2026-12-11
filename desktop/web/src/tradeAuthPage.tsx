@@ -1,0 +1,84 @@
+import {useEffect, useState, type FormEvent} from 'react'
+import {invoke, subscribe} from './bridge'
+
+type TradeAuthState = {
+  status: 'signedOut' | 'unverified' | 'valid' | 'expired'
+  pending: 'idle' | 'signingIn' | 'verifying'
+  message: string
+  canVerify: boolean
+  canClear: boolean
+}
+type TradeAuthAction = 'get' | 'openLogin' | 'submit' | 'verify' | 'clear'
+const sessionInputLimit = 256 + 'POESESSID='.length
+
+const statusLabels: Record<TradeAuthState['status'], string> = {
+  signedOut: '未登录', unverified: '会话待验证', valid: '已登录', expired: '会话已失效',
+}
+
+export function TradeAuthPage() {
+  const [state, setState] = useState<TradeAuthState>()
+  const [requesting, setRequesting] = useState(false)
+  const [error, setError] = useState('')
+
+  async function send(action: TradeAuthAction, params?: {sessionId: string}) {
+    setRequesting(true)
+    setError('')
+    try { setState(await invoke<TradeAuthState>(`trade.auth.${action}`, params)) }
+    catch (value) { setError(value instanceof Error ? value.message : '无法更新登录状态。') }
+    finally { setRequesting(false) }
+  }
+
+  useEffect(() => {
+    const dispose = subscribe(event => {
+      if (event.event === 'trade.auth.changed') setState(event.data as TradeAuthState)
+    })
+    void send('get')
+    return dispose
+  }, [])
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const sessionId = String(new FormData(form).get('sessionId') ?? '')
+    form.reset()
+    void send('submit', {sessionId})
+  }
+
+  const available = !requesting && state?.pending === 'idle'
+  const message = error || state?.message
+  return <div className="stack page-content trade-auth-page">
+    <h2>查价器</h2>
+    <div className="control-grid">
+      <section className="sheet control stack" aria-labelledby="trade-status-heading">
+        <h3 id="trade-status-heading">国服交易站登录</h3>
+        <div role="status" className={state?.status === 'valid' ? 'good' : undefined}>
+          {state ? statusLabels[state.status] : error ? '登录状态获取失败' : '正在读取登录状态…'}
+          {state?.pending === 'signingIn' && <p className="muted">请在官网窗口完成 QQ 或微信登录。</p>}
+          {state?.pending === 'verifying' && <p className="muted">正在验证会话…</p>}
+        </div>
+        {message && <p className="error" role="alert">{message}</p>}
+        <div className="toolbar">
+          {!state && error && <button disabled={requesting} onClick={() => void send('get')}>重试</button>}
+          <button className="primary" disabled={!available} onClick={() => void send('openLogin')}>
+            {state?.status === 'valid' ? '使用官网切换账号' : '打开官网登录'}
+          </button>
+          <button disabled={!available || !state?.canVerify} onClick={() => void send('verify')}>重新验证</button>
+          <button className="danger" disabled={requesting || !state?.canClear} onClick={() => void send('clear')}>清除本地登录</button>
+        </div>
+      </section>
+      <form className="sheet control stack" onSubmit={submit}>
+        <h3>手动填写会话</h3>
+        <label htmlFor="trade-session">POESESSID</label>
+        <div className="inline">
+          <input id="trade-session" name="sessionId" type="password" autoComplete="off" spellCheck={false}
+            disabled={!available} required maxLength={sessionInputLimit}/>
+          <button type="submit" disabled={!available}>验证并保存</button>
+        </div>
+        <details><summary>如何获取 POESESSID</summary>
+          <p className="muted">在浏览器登录国服交易站后打开开发者工具，在「应用」「Cookie」中选择
+            poe.game.qq.com，复制 POESESSID 的值并粘贴到这里。</p>
+        </details>
+      </form>
+    </div>
+  </div>
+}

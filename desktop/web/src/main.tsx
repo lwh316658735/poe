@@ -5,6 +5,7 @@ import {editableRow} from './editableRow'
 import {Check, Modal} from './forms'
 import {isRunning, type Document, type Game, type Runtime, type State} from './model'
 import {AutomationPage, CoordinatesPage, GameStatus, SettingsPage, WorkflowPage} from './pages'
+import {TradeAuthPage} from './tradeAuthPage'
 import {UnsavedChangesPrompt, type EditorCloseState} from './unsavedChanges'
 import gameIcon from '../../../game.ico'
 import './styles.css'
@@ -13,6 +14,7 @@ const pages = [
   ['workflow','洗练任务'],
   ['automation','连点与定时'],
   ['coordinates','物品与背包'],
+  ['trade','查价器'],
   ['logs','执行日志'],
   ['settings','应用设置'],
 ] as const
@@ -169,6 +171,7 @@ function App() {
           reportCloseState={reportCloseState} editRequest={editRequest} onEditHandled={clearEditRequest}/>}
         {page === 'automation' && <AutomationPage state={state} save={save} action={run} report={report}/>}
         {page === 'coordinates' && <CoordinatesPage state={state} save={save} report={report}/>}
+        {page === 'trade' && <TradeAuthPage/>}
         {page === 'settings' && <SettingsPage state={state} save={save} action={run} report={report}/>}
         {page === 'logs' && <LogPage logs={logs} clear={() => setLogs([])} run={run}/>}
       </div>

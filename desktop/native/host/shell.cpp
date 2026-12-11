@@ -4,6 +4,8 @@
 #include "coordinate_overlay.hpp"
 #include "hotkeys.hpp"
 #include "main_window_layout.hpp"
+#include "trade_auth.hpp"
+#include "trade_login.hpp"
 #include "tray.hpp"
 #include "../win_text.hpp"
 
@@ -85,6 +87,8 @@ private:
     void configure(const Json& settings);
     void dispatch();
     void forward_events();
+    void forward_trade_auth();
+    Json trade_auth_command(Window& origin, std::string_view method, const Json& params);
     void configure_hotkeys();
     void queue_key_event(Json event);
     void dispatch_hotkeys();
@@ -110,6 +114,10 @@ private:
     std::unique_ptr<Hotkeys> hotkeys_;
     CoordinateOverlay coordinate_overlay_;
     CoordinateCapture coordinate_capture_;
+    TradeAuth trade_auth_{windows_trade_auth()};
+    TradeLoginWindow trade_login_;
+    bool trade_login_closed_ = false;
+    bool trade_auth_changed_ = false;
     std::deque<std::pair<Window*, Json>> requests_;
     std::deque<Json> key_events_;
     std::mutex key_mutex_;
@@ -265,6 +273,9 @@ void Shell::hide(bool remember) {
     if (!tray_ || !tray_->show()) throw std::runtime_error("Windows 未能注册托盘图标");
     if (remember) remember_close(true);
     main_window_layout_.flush();
+    trade_auth_.cancel_login();
+    trade_login_.close();
+    trade_login_closed_ = true;
     hidden_ = true;
     hide_windows();
 }
@@ -392,6 +403,7 @@ void Shell::failure(const std::string& error) {
 
 Json Shell::command(Window& origin, std::string_view method, const Json& params) {
     if (method == "hotkey.trigger") throw std::runtime_error("快捷键命令只能由 Windows 宿主触发");
+    if (method.starts_with("trade.auth.")) return trade_auth_command(origin, method, params);
     if (method == "shell.coordinateCapture.start" || method == "shell.coordinateCapture.cancel") {
         return coordinate_capture_command(origin, method, params);
     }
@@ -456,6 +468,40 @@ void Shell::forward_events() {
         event["v"] = 1;
         main_.browser.send(event);
         if (panel_.handle) panel_.browser.send(event);
+    }
+}
+
+Json Shell::trade_auth_command(Window& origin, std::string_view method, const Json& params) {
+    if (origin.panel || app_.smoke) throw std::runtime_error("请从主窗口打开查价器。");
+    if (method == "trade.auth.get") return trade_auth_.get();
+    if (method == "trade.auth.openLogin") {
+        trade_auth_.begin_login();
+        trade_login_closed_ = false;
+        try {
+            trade_login_.open(main_.handle, app_.directory, app_.profile, [this](std::string_view value) {
+                trade_login_closed_ = !trade_auth_.login_cookie(value);
+                trade_auth_changed_ = true;
+            }, [this](std::string_view reason) {
+                trade_auth_.cancel_login(reason);
+                trade_login_closed_ = true;
+            });
+        } catch (const std::exception& error) { trade_auth_.cancel_login(error.what()); }
+    } else if (method == "trade.auth.submit") trade_auth_.submit(text(params, "sessionId"));
+    else if (method == "trade.auth.verify") trade_auth_.verify();
+    else if (method == "trade.auth.clear") {
+        trade_login_.close();
+        trade_auth_.clear();
+    } else throw std::runtime_error("未知的查价器命令。");
+    return trade_auth_.snapshot();
+}
+
+void Shell::forward_trade_auth() {
+    const auto updated = trade_auth_.poll();
+    const bool closed = std::exchange(trade_login_closed_, false);
+    const bool changed = std::exchange(trade_auth_changed_, false);
+    if (closed || updated == TradeAuth::Update::login_finished) trade_login_.close();
+    if (closed || changed || updated != TradeAuth::Update::none) {
+        main_.browser.send({{"v", 1}, {"event", "trade.auth.changed"}, {"data", trade_auth_.snapshot()}});
     }
 }
 
@@ -527,7 +573,12 @@ LRESULT Shell::message(Window& window, UINT id, WPARAM wparam, LPARAM lparam) {
         return 0;
     }
     if (id == exit_message) { DestroyWindow(main_.handle); return 0; }
-    if (id == WM_TIMER && wparam == event_timer) { dispatch_coordinate_capture(); forward_events(); return 0; }
+    if (id == WM_TIMER && wparam == event_timer) {
+        dispatch_coordinate_capture();
+        forward_events();
+        forward_trade_auth();
+        return 0;
+    }
     if (id == WM_TIMER && wparam == smoke_timer) { failure("WebView2 smoke handshake timed out"); return 0; }
     if (id == WM_TIMER && wparam == window_size_timer && !window.panel) { main_window_layout_.flush(); return 0; }
     if (id == WM_ENDSESSION && wparam && !window.panel) main_window_layout_.flush();
@@ -543,6 +594,7 @@ LRESULT Shell::message(Window& window, UINT id, WPARAM wparam, LPARAM lparam) {
         return 0;
     }
     if (id == WM_DESTROY && !window.panel) {
+        trade_login_.close();
         coordinate_capture_.discard();
         main_window_layout_.flush();
         KillTimer(window.handle, event_timer);

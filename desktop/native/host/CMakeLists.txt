@@ -20,10 +20,16 @@ configure_file(app.rc.in "${CMAKE_CURRENT_BINARY_DIR}/app.rc" @ONLY)
 set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/app.rc" APPEND PROPERTY OBJECT_DEPENDS "${POE_MANIFEST}")
 add_executable(PoeDesktop WIN32
     ../main.cpp browser.cpp coordinate_overlay.cpp file_dialogs.cpp hotkeys.cpp main_window_layout.cpp shell.cpp tray.cpp
+    trade_auth.cpp trade_auth_windows.cpp trade_login.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/app.rc"
 )
 target_include_directories(PoeDesktop SYSTEM PRIVATE "${POE_WEBVIEW2_SDK}/build/native/include")
-target_link_libraries(PoeDesktop PRIVATE poe_core ole32 uuid shell32 user32 gdi32 dwmapi)
+target_link_libraries(PoeDesktop PRIVATE poe_core ole32 uuid shell32 user32 gdi32 dwmapi advapi32 winhttp)
+if(BUILD_TESTING)
+    add_executable(poe_trade_auth_checks ../../tests/trade_auth_checks.cpp trade_auth.cpp)
+    target_link_libraries(poe_trade_auth_checks PRIVATE poe_core)
+    add_test(NAME poe_trade_auth_checks COMMAND poe_trade_auth_checks)
+endif()
 if(MSVC)
     # The application resource already embeds its UAC manifest.
     target_link_options(PoeDesktop PRIVATE /MANIFEST:NO)

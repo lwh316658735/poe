@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react'
 import {normalizeResourceSearch, resourceName, resourcePageSize, type ResourceListing} from './resourceIndexModel'
 import {ResourceDetails} from './resourceDetails'
 import {ResourceOptimizationSettings} from './resourceOptimizationSettings'
+import type {OptimizationPanel} from './resourceOptimizationPanels'
 import type {ResourceIndexRequest, ResourceIndexResponse} from './resourceIndexWorker'
 import type {ChangeSetting} from './settingsAutosave'
 import {useResourceIndex} from './useResourceIndex'
@@ -16,6 +17,7 @@ export function GameResourcesPage({savedDirectory, change, report}: {
 }) {
   const {directory, opened, stage, error, canceled, open, cancel} = useResourceIndex(savedDirectory, change, report)
   const [view, setView] = useState<'optimization' | 'browser'>('optimization')
+  const [optimizationPanel, setOptimizationPanel] = useState<OptimizationPanel>('display')
   const [cameraBusy, setCameraBusy] = useState(false)
   const [optimizationMessage, setOptimizationMessage] = useState('')
   const loadedSavedDirectory = useRef(false)
@@ -24,11 +26,12 @@ export function GameResourcesPage({savedDirectory, change, report}: {
     loadedSavedDirectory.current = true
     if (!opened && !stage) open('reload')
   }, [savedDirectory, opened, stage])
-  return <div className="stack page-content">
+  return <div className="stack page-content game-resources-page">
     <div className="section-heading">
       <h2>游戏优化</h2>
       <div className="toolbar">
-        <button type="button" className="primary" disabled={!!stage || cameraBusy} onClick={() => open('choose')}>选择游戏目录</button>
+        <button type="button" className={view === 'optimization' && directory ? undefined : 'primary'} disabled={!!stage || cameraBusy}
+          onClick={() => open('choose')}>选择游戏目录</button>
         {directory && <button type="button" disabled={!!stage || cameraBusy} onClick={() => open('reload')}>重新加载</button>}
         {stage && stage !== 'choose' && <button type="button" onClick={cancel}>取消加载</button>}
       </div>
@@ -45,10 +48,11 @@ export function GameResourcesPage({savedDirectory, change, report}: {
       <button type="button" className="quiet" aria-current={view === 'browser' ? 'page' : undefined} disabled={cameraBusy}
         onClick={() => setView('browser')}>资源浏览</button>
     </nav>}
-    {opened && view === 'optimization' && <ResourceOptimizationSettings {...opened} busy={setCameraBusy} changed={message => {
-      setOptimizationMessage(message ?? '')
-      open('reload')
-    }}/>}
+    {opened && view === 'optimization' && <ResourceOptimizationSettings {...opened} busy={setCameraBusy}
+      panel={optimizationPanel} selectPanel={setOptimizationPanel} changed={message => {
+        setOptimizationMessage(message ?? '')
+        open('reload')
+      }}/>}
     {opened && view === 'browser' && <ResourceBrowser key={opened.indexId} {...opened}/>}
   </div>
 }

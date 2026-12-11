@@ -4,9 +4,12 @@ import {copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:f
 import {tmpdir} from 'node:os'
 import {dirname, join} from 'node:path'
 import {decodeDdsPreview} from '../src/ddsPreview.ts'
+import {cameraZoomDraft, maximumCameraZoom, minimumCameraZoom} from '../src/resourceCameraModel.ts'
 import {datIdRows, datRows, inspectDatTable} from '../src/resourceDatTable.ts'
 import {saveResourceBytes} from '../src/resourceFile.ts'
 import {resourcePathHashes} from '../src/resourcePathHash.ts'
+import {searchResourceMods} from '../src/resourceVisualModCatalog.ts'
+import chineseModLabels from '../src/resourceVisualModLabels.zh-CN.json' with {type:'json'}
 
 const gameDirectory = process.argv[2]
 const cameraChecks = process.argv[3]
@@ -62,7 +65,7 @@ function fixture(directory, names, records = names.map((_, index) => words(index
     ...names.flatMap(name => [words(1), Buffer.from(name + '\0')]),
   ])
   return bundle(Buffer.concat([
-    words(1, 1), Buffer.from('b'), words(size, names.length), ...records,
+    words(1, 1), Buffer.from('b'), words(size, records.length), ...records,
     words(1, 0, 0, 0, section.length, section.length), bundle(section),
   ]))
 }
@@ -182,6 +185,30 @@ function checkDatArrays() {
   assert.equal(datRows(arrayBuffer(bytes), info, 0, 1)[0][3], null)
 }
 
+function checkOptimizationSettings() {
+  assert.deepEqual(cameraZoomDraft(), {enabled:false, tenths:24})
+  assert.deepEqual(cameraZoomDraft(0), {enabled:false, tenths:24})
+  for (const zoom of [minimumCameraZoom, 37, maximumCameraZoom]) {
+    assert.deepEqual(cameraZoomDraft(zoom), {enabled:true, tenths:zoom})
+  }
+
+  const mods = searchResourceMods('')
+  assert.deepEqual(mods.map(({id}) => id).sort(), Object.keys(chineseModLabels).sort())
+  for (const {label, category} of mods) {
+    assert.match(label, /\p{Script=Han}/u)
+    assert.match(category, /\p{Script=Han}/u)
+    assert.doesNotMatch(label, /[<>{}\[\]\\]/)
+  }
+  const damageId = 'map_monsters_damage_+%'
+  const [damage] = searchResourceMods(damageId)
+  assert.equal(damage.id, damageId)
+  assert.ok(searchResourceMods('怪物伤害提高').includes(damage))
+  assert.ok(searchResourceMods('  MONSTER DAMAGE  ').includes(damage))
+  assert.ok(searchResourceMods('怪物').includes(damage))
+  assert.ok(searchResourceMods('保险箱').some(mod => mod.id === 'chest_display_ice_nova'))
+  assert.deepEqual(searchResourceMods('无匹配测试词缀'), [])
+}
+
 const fileNames = [...Array.from({length:205}, (_, i) => 'Item-' + String(i).padStart(3, '0') + '.dds'), '中文.datc64']
 const input = fixture('数据/图标', fileNames)
 assert.deepEqual(await open(input), {kind:'ready', fileCount:206})
@@ -203,10 +230,17 @@ messages.length = 0
 assert.deepEqual(await open(fixture('另一个资源目录', ['test.txt'])), {kind:'ready', fileCount:1})
 assert.equal((await roundTrip(list(10, '', 0, 'Item-'))).result.total, 0)
 assert.match((await open(input.subarray(0, 12))).message, /格式无效/)
+const records = [words(0, 0, 0, 0, 1), words(1, 0, 0, 1, 1)]
+assert.deepEqual(await open(fixture('数据', ['test.txt'], records, 2)), {kind:'ready', fileCount:1})
+assert.deepEqual((await roundTrip(list(10, '数据', 0))).result, {
+  entries:[{kind:'file', path:'数据/test.txt'}], total:1,
+})
+assert.match((await open(fixture('数据', ['test.txt', 'extra.txt'], records.slice(0, 1)))).message, /格式无效/)
 checkDdsFormats()
 await checkExtraction()
 checkDatRows()
 checkDatArrays()
+checkOptimizationSettings()
 
 async function checkNamedTables(readBundle, basePath) {
   const base = await selectedFile('real-data', basePath, readBundle)

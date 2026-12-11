@@ -217,9 +217,9 @@ function addDirectory(directories: Map<string, Directory>, path: string) {
   return directories.get(path)!
 }
 
-function catalogDirectories(paths: IndexBytes, sections: PathSection[], fileCount: number) {
+function catalogDirectories(paths: IndexBytes, sections: PathSection[], recordCount: number) {
   const directories = new Map<string, Directory>([['', {children:[], sections:[], fileCount:0}]])
-  let total = 0
+  let fileCount = 0
   for (const section of sections) {
     let directoryPath: string | undefined
     let count = 0
@@ -227,7 +227,7 @@ function catalogDirectories(paths: IndexBytes, sections: PathSection[], fileCoun
       const parent = parentDirectory(path)
       requireIndex(path && !path.startsWith('/') && !path.endsWith('/') && !path.includes('//'))
       directoryPath ??= parent
-      requireIndex(parent === directoryPath && ++total <= fileCount)
+      requireIndex(parent === directoryPath && ++fileCount <= recordCount)
       count++
     }
     if (directoryPath === undefined) continue
@@ -235,16 +235,15 @@ function catalogDirectories(paths: IndexBytes, sections: PathSection[], fileCoun
     directory.sections.push(section)
     directory.fileCount += count
   }
-  requireIndex(total === fileCount)
   for (const directory of directories.values()) directory.children.sort()
-  return directories
+  // The file table can also contain records without a path in the directory table.
+  return {directories, fileCount}
 }
 
 export class ResourceIndex {
   private constructor(private readonly paths: IndexBytes, private readonly directories: Map<string, Directory>,
-                      private readonly filesTable: FileTable) {}
+                      private readonly filesTable: FileTable, readonly fileCount: number) {}
 
-  get fileCount() { return this.filesTable.count }
   hasDirectory(path: string) { return this.directories.has(path) }
 
   static open(bytes: Uint8Array) {
@@ -252,7 +251,8 @@ export class ResourceIndex {
     const fileTable = readFileTable(index)
     const sections = readSections(index)
     const paths = new IndexBytes(decompressResourceBundle(index.bytes.subarray(index.position), '资源路径表'))
-    return new ResourceIndex(paths, catalogDirectories(paths, sections, fileTable.count), fileTable)
+    const {directories, fileCount} = catalogDirectories(paths, sections, fileTable.count)
+    return new ResourceIndex(paths, directories, fileTable, fileCount)
   }
 
   locate(path: string): ResourceLocation {

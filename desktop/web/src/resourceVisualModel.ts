@@ -13,7 +13,6 @@ export type Sweep = keyof typeof data.keep
 export type ModGroup = keyof typeof modGroups
 export const modGroups = {dangerous:'危险', annoying:'棘手', good:'有利', great:'极佳', neutral:'中性'} as const
 export const visualKeep = data.keep
-export const modCatalog = data.mods.poe1 as [string, string, string][]
 type IconTarget = {name: string; icon: string; files: string[]; kind: string; activated?: boolean; look?: string}
 export const iconObjects: Record<string, IconTarget> = {
   breach:{name:'裂隙箱', icon:'RewardChestBreach', files:['metadata/chests/breach/brequelchestbase.ot'], kind:'chest'},
@@ -22,8 +21,7 @@ export const iconObjects: Record<string, IconTarget> = {
 }
 export const rarityIcons = {normal:'普通怪物', magic:'魔法怪物', rare:'稀有怪物', unique:'传奇怪物', bosses:'首领'}
 
-export type VisualProfile = {
-  camera: number
+export type VisualOptions = {
   enabled: VisualSwitch[]
   minimap: {reveal: number; floor: string; floorOpacity: number; edge: string; edgeOpacity: number}
   kept: Partial<Record<Sweep, string[]>>
@@ -33,8 +31,10 @@ export type VisualProfile = {
   iconRows: Record<string, number>
 }
 
-export function defaultVisualProfile(): VisualProfile {
-  return {camera:0, enabled:[], minimap:{reveal:0.18, floor:'#000000', floorOpacity:0.3, edge:'#ffffff', edgeOpacity:0.1},
+export type VisualProfile = VisualOptions & {camera: number}
+
+export function defaultVisualOptions(): VisualOptions {
+  return {enabled:[], minimap:{reveal:0.18, floor:'#000000', floorOpacity:0.3, edge:'#ffffff', edgeOpacity:0.1},
     kept:{}, colors:{dangerous:'#d12e2e', annoying:'#ead500', good:'#55d440', great:'#38a6ff', neutral:'#ff86c7'},
     mods:{}, icons:{}, iconRows:{}}
 }

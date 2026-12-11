@@ -237,6 +237,14 @@ void ConfigStore::save(std::string_view document, Json value) {
     documents_[std::string(document)] = std::move(checked);
 }
 
+const Json& ConfigStore::update_settings(const Json& changes) {
+    if (!changes.is_object()) throw std::runtime_error("应用设置改动须为 JSON 对象");
+    auto settings = documents_.at("settings");
+    settings.update(changes);
+    if (settings != documents_.at("settings")) save("settings", std::move(settings));
+    return documents_.at("settings");
+}
+
 void ConfigStore::import_legacy(const fs::path& source) {
     if (has_local_data()) throw std::runtime_error("新版已有配置目录，无法整体导入");
     auto imported = read_documents(source, true);

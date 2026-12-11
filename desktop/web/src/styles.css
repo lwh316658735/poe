@@ -109,7 +109,7 @@ button.coordinate-toggle { min-height: 26px; padding: 0; color: var(--muted); li
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field > span { color: var(--muted); }
 .field > div.inline { flex-wrap: nowrap; }
-.hotkey-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; }
+.hotkey-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .hotkey-controls input { min-width: 0; width: 100%; }
 .panel-transparency { display: flex; align-items: center; gap: 12px; }
 .panel-transparency input[type=range] {

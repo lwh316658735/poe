@@ -1,7 +1,7 @@
 export type Fields = Record<string, unknown>
 export type Kind = 'left' | 'right' | 'timing' | 'reforge'
 export type Rarity = 'normal' | 'magic' | 'rare' | 'unique'
-export type Document = 'settings' | 'coordinates' | 'timing' | 'reforge' | 'inventory'
+export type Document = 'coordinates' | 'timing' | 'reforge' | 'inventory'
 export interface Job { kind: Kind; id: string; stopping?: boolean }
 export interface Runtime { running: Job[] }
 export interface Game {

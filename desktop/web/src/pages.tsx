@@ -1,4 +1,4 @@
-import {lazy, Suspense, useCallback, useEffect, useState, type FormEvent} from 'react'
+import {lazy, Suspense, useEffect, useState, type FormEvent} from 'react'
 import {invoke} from './bridge'
 import {Check, CoordinateFields, Field, InventoryFields, Modal, NumField} from './forms'
 import {allocate, isRunning, num, str, type Document, type Fields, type Game, type State, type Task, type Timing} from './model'
@@ -11,6 +11,7 @@ import {CoordinateTable} from './coordinateTable'
 import {CoordinateCaptureButton} from './coordinateCapture'
 import {HotkeySettings} from './hotkeySettings'
 import {currentGameResolution, isCoordinateGroup} from './resolution'
+import {type ChangeSetting} from './settingsAutosave'
 import {type EditorCloseState} from './unsavedChanges'
 
 const TaskEditor = lazy(() => import('./flowTaskEditor').then(module => ({default: module.TaskEditor})))
@@ -18,6 +19,7 @@ const TaskEditor = lazy(() => import('./flowTaskEditor').then(module => ({defaul
 type Save = (document: Document, value: object) => Promise<void>
 type Action = (method: string, params?: object) => Promise<unknown>
 const maxPanelTransparency = 80
+const maxStartupDelayMs = 2147483647
 
 export function GameStatus({value}: {value: Game}) {
   return <span className="game-status" data-connected={value.available}>
@@ -154,7 +156,9 @@ function TimingEditor({task, save, close}: {task: Timing; save: (value: Timing) 
   </form></Modal>
 }
 
-export function AutomationPage({state, save, action, report}: {state: State; save: Save; action: Action; report: (error: unknown) => void}) {
+export function AutomationPage({state, save, changeSetting, action, report}: {
+  state: State; save: Save; changeSetting: ChangeSetting; action: Action; report: (error: unknown) => void;
+}) {
   const [timing, setTiming] = useState<Timing>()
   const [selectedTiming, setSelectedTiming] = useState('')
   const [pendingDelete, setPendingDelete] = useState<Timing>()
@@ -182,7 +186,7 @@ export function AutomationPage({state, save, action, report}: {state: State; sav
       return <div className="sheet control" key={kind}>
         <div className="section-heading"><h3>{kind === 'left' ? 'Ctrl + 左键' : '右键'}</h3>{running && <span className="good">运行中</span>}</div>
         <div className="inline click-controls"><NumField label="间隔（毫秒）" min={1} value={state.settings[interval] ?? 20}
-          change={value => { if (value > 0) void save('settings',{...state.settings,[interval]:value}).catch(report) }}/>
+          change={value => { if (value > 0) changeSetting(interval,value) }}/>
           <RunButton running={running} toggle={() => void action(running ? 'task.stop' : 'task.start',{kind})}/></div>
       </div>
     })}</div>
@@ -340,39 +344,50 @@ export function CoordinatesPage({state, save, report}: {state: State; save: Save
   </div>
 }
 
-export function SettingsPage({state, save, action, report}: {state: State; save: Save; action: Action; report: (error: unknown) => void}) {
-  const [draft, setDraft] = useState<Fields>(state.settings)
-  useEffect(() => {setDraft(state.settings)}, [state.settings])
-  const set = useCallback((key: string, value: unknown) => setDraft(current => ({...current,[key]:value})), [])
-  const panelTransparency = Math.min(maxPanelTransparency, Math.max(0, num(draft.task_panel_transparency)))
+function StartupDelayField({value, change}: {value: unknown; change: (value: number) => void}) {
+  const [invalidInput, setInvalidInput] = useState<string>()
+  return <Field label="洗练任务启动延迟（毫秒）">
+    <input type="number" min={0} max={maxStartupDelayMs} step={1} value={invalidInput ?? num(value,500)}
+      onBlur={() => setInvalidInput(undefined)} onChange={({currentTarget}) => {
+        const delay = currentTarget.valueAsNumber
+        if (currentTarget.validity.valid && Number.isInteger(delay)) {
+          setInvalidInput(undefined)
+          change(delay)
+        } else setInvalidInput(currentTarget.value)
+      }}/>
+  </Field>
+}
+
+export function SettingsPage({settings, canImportLegacy, change, action, report}: {
+  settings: Fields; canImportLegacy: boolean; change: ChangeSetting; action: Action; report: (error: unknown) => void;
+}) {
+  const panelTransparency = Math.min(maxPanelTransparency, Math.max(0, num(settings.task_panel_transparency)))
   const toggles = [
     ['window_topmost','主窗口置顶',false], ['show_task_panel','显示浮动任务面板',true],
     ['prompt_on_close','关闭时询问',true], ['minimize_to_tray_on_close','默认缩小到托盘',false],
     ['timing_task_requires_poe_foreground','定时任务仅在 POE 窗口前台运行',true],
   ] as const
   return <div className="stack page-content">
-    <div className="section-heading"><div><h2>应用设置</h2><p className="muted">调整窗口、任务运行条件和快捷键。</p></div>
-      <button className="primary" onClick={() => void save('settings',draft).catch(report)}>保存设置</button></div>
+    <div className="section-heading"><div><h2>应用设置</h2><p className="muted">更改会自动保存。</p></div></div>
     <div className="control-grid">
       <section className="sheet control stack">
         <h3>窗口与任务</h3>{toggles.map(([key,label, fallback]) => <Check key={key} label={label}
-          checked={Boolean(draft[key] ?? fallback)} change={value => set(key,value)}/>)}
+          checked={Boolean(settings[key] ?? fallback)} change={value => change(key,value)}/>)}
         <Field label="浮动任务面板透明度">
           <div className="panel-transparency">
             <input type="range" min={0} max={maxPanelTransparency} value={panelTransparency}
-              aria-valuetext={panelTransparency + '%'} onChange={event => set('task_panel_transparency', event.target.valueAsNumber)}/>
+              aria-valuetext={panelTransparency + '%'} onChange={event => change('task_panel_transparency', event.target.valueAsNumber)}/>
             <output aria-hidden="true">{panelTransparency}%</output>
           </div>
         </Field>
-        <NumField label="洗练任务启动延迟（毫秒）" min={0} value={draft.task_startup_delay}
-          change={value => set('task_startup_delay',value)}/>
-        <Field label="日志级别"><select value={num(draft.log_level,3)} onChange={event => set('log_level',Number(event.target.value))}>
+        <StartupDelayField value={settings.task_startup_delay} change={value => change('task_startup_delay',value)}/>
+        <Field label="日志级别"><select value={num(settings.log_level,3)} onChange={event => change('log_level',Number(event.target.value))}>
           {['关闭','错误','警告','信息','详细'].map((key,index) => <option key={key} value={index}>{key}</option>)}
         </select></Field>
       </section>
-      <HotkeySettings settings={draft} change={set} report={report}/>
+      <HotkeySettings settings={settings} change={change} report={report}/>
     </div>
-    {state.canImportLegacy && <section className="sheet control section-heading">
+    {canImportLegacy && <section className="sheet control section-heading">
       <div><h3>旧版数据</h3><p className="muted">选择旧版 configs 文件夹，把设置、坐标和任务导入新版。</p></div>
       <button onClick={() => void action('config.importLegacy')}>导入旧版配置</button>
     </section>}

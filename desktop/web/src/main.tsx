@@ -6,7 +6,9 @@ import {Check, Modal} from './forms'
 import {isRunning, type Document, type Fields, type Game, type Runtime, type State} from './model'
 import {AutomationPage, CoordinatesPage, GameStatus, SettingsPage, WorkflowPage} from './pages'
 import {useSettingsAutosave} from './settingsAutosave'
-import {TradeAuthPage} from './tradeAuthPage'
+import {TradeAuthPage, type TradeAuthState} from './tradeAuthPage'
+import {TradePricePopup} from './tradePrices'
+import {TradeItemPreviewPage} from './tradeItemPreview'
 import {UnsavedChangesPrompt, type EditorCloseState} from './unsavedChanges'
 import gameIcon from '../../../game.ico'
 import './styles.css'
@@ -85,6 +87,7 @@ function ClosePrompt({close, finish, defaultToTray}: {
 function App() {
   const [state, setState] = useState<State>()
   const [page, setPage] = useState<Page>('workflow')
+  const [tradeRecoveryFailed, setTradeRecoveryFailed] = useState(false)
   const [editRequest, setEditRequest] = useState<string>()
   const clearEditRequest = useCallback(() => setEditRequest(undefined), [])
   const [logs, setLogs] = useState<Log[]>([])
@@ -128,6 +131,7 @@ function App() {
       if (event.event === 'app.changed') void refresh().catch(report)
       else if (event.event === 'task.state') setState(current => current && {...current,runtime:event.data as Runtime})
       else if (event.event === 'window.status') setState(current => current && {...current,window:event.data as Game})
+      else if (event.event === 'trade.auth.changed') setTradeRecoveryFailed((event.data as TradeAuthState).startupRecoveryFailed)
       else if (event.event === 'task.selection') setState(current => current && {...current,selectedTask:String(event.data)})
       else if (event.event === 'shell.taskEditRequested' && !panel && typeof event.data === 'string') {
         if (document.querySelector('dialog[open]')) { report('请先关闭当前对话框，再编辑其他任务。'); return }
@@ -164,7 +168,9 @@ function App() {
     <main className="workspace">
       <header className="workspace-header">
         <div className="workspace-status"><GameStatus value={state.window}/>
-          {state.window.available && <span className="window-position">窗口位置 {state.window.x}, {state.window.y}</span>}</div>
+          {state.window.available && <span className="window-position">窗口位置 {state.window.x}, {state.window.y}</span>}
+          {tradeRecoveryFailed && <button className="danger quiet" type="button" title="打开查价器"
+            onClick={() => {setPage('trade');setError('')}}>查价器登录恢复失败</button>}</div>
         <div className="workspace-status"><span className="execution-status" data-running={runningCount > 0}>
           {runningCount ? `${runningCount} 个任务运行中` : '无任务运行'}</span>
           <button className="danger stop-all" disabled={!runningCount} onClick={() => void run('task.stopAll')}>全部停止</button></div>
@@ -176,7 +182,7 @@ function App() {
         {page === 'automation' && <AutomationPage state={{...state,settings}} save={save} changeSetting={changeSetting}
           action={run} report={report}/>}
         {page === 'coordinates' && <CoordinatesPage state={state} save={save} report={report}/>}
-        {page === 'trade' && <TradeAuthPage/>}
+        {page === 'trade' && <TradeAuthPage settings={settings} change={changeSetting} report={report}/>}
         {page === 'settings' && <SettingsPage settings={settings} canImportLegacy={state.canImportLegacy}
           change={changeSetting} action={run} report={report}/>}
         {page === 'logs' && <LogPage logs={logs} clear={() => setLogs([])} run={run}/>}
@@ -189,4 +195,9 @@ function App() {
 }
 
 const element = document.getElementById('root')
-if (element) createRoot(element).render(<App/>)
+if (element) {
+  const root = createRoot(element)
+  if (location.hash === '#trade-prices') root.render(<TradePricePopup/>)
+  else if (location.hash === '#trade-preview') root.render(<TradeItemPreviewPage/>)
+  else root.render(<App/>)
+}

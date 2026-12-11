@@ -51,16 +51,27 @@ Json TradeAuth::snapshot() const {
     case Status::valid: status = "valid"; break;
     case Status::expired: status = "expired"; break;
     }
-    const auto pending = result_.valid() ? "verifying" : login_open_ ? "signingIn" : "idle";
+    auto pending = result_.valid() ? "verifying" : "idle";
+    if (browser_work_ == BrowserWork::clearing) pending = "clearing";
+    else if (browser_work_ == BrowserWork::restoring) pending = "restoring";
+    else if (browser_work_ == BrowserWork::signing_in && !result_.valid()) pending = "signingIn";
     return {{"status", status}, {"pending", pending}, {"message", message_},
-        {"canVerify", saved_.has_value() || !loaded_},
-        {"canClear", saved_.has_value() || !loaded_ || login_open_ || (result_.valid() && !discard_result_)}};
+        {"canVerify", saved_.has_value() || !loaded_}, {"canClear", browser_work_ != BrowserWork::clearing},
+        {"startupRecoveryFailed", startup_recovery_ == StartupRecovery::failed}};
 }
 
 Json TradeAuth::get() {
     if (!attempted_load_) {
         load();
-        if (saved_) start(*saved_, Source::saved);
+        if (!loaded_) startup_recovery_ = StartupRecovery::failed;
+        else if (saved_) {
+            startup_recovery_ = StartupRecovery::running;
+            try { start(saved_->value, Source::saved); }
+            catch (...) {
+                finish_startup_recovery(false);
+                message_ = "无法启动登录验证，请重试。";
+            }
+        }
     }
     return snapshot();
 }
@@ -69,7 +80,9 @@ void TradeAuth::load() {
     attempted_load_ = true;
     try {
         auto value = access_.read();
-        if (value && (value->empty() || session_value(*value) != *value)) throw std::runtime_error("Windows 凭据格式无效");
+        if (value && (value->value.empty() || session_value(value->value) != value->value)) {
+            throw std::runtime_error("Windows 凭据格式无效");
+        }
         saved_ = std::move(value);
         loaded_ = true;
         if (saved_) status_ = Status::unverified;
@@ -79,17 +92,18 @@ void TradeAuth::load() {
 }
 
 void TradeAuth::require_idle() const {
-    if (login_open_ || result_.valid()) throw std::runtime_error("请先完成或取消当前登录验证。");
+    if (browser_work_ != BrowserWork::idle || result_.valid()) throw std::runtime_error("请先完成或取消当前登录操作。");
 }
 
-void TradeAuth::begin_login() {
+bool TradeAuth::begin_login() {
     require_idle();
-    login_open_ = true;
+    browser_work_ = BrowserWork::signing_in;
     message_.clear();
+    return status_ == Status::valid || !saved_ || !saved_->has_browser_profile;
 }
 
 bool TradeAuth::login_cookie(std::string_view value) {
-    if (!login_open_ || result_.valid()) return false;
+    if ((browser_work_ != BrowserWork::signing_in && browser_work_ != BrowserWork::restoring) || result_.valid()) return false;
     value = session_value(value);
     if (value.empty()) {
         cancel_login("官网登录未返回有效的 POESESSID，请重试或手动填写。");
@@ -99,15 +113,39 @@ bool TradeAuth::login_cookie(std::string_view value) {
     return true;
 }
 
-void TradeAuth::cancel_login(std::string_view message) {
-    if (!login_open_) return;
-    login_open_ = false;
+bool TradeAuth::cancel_login(std::string_view message) {
+    if (browser_work_ != BrowserWork::signing_in && browser_work_ != BrowserWork::restoring) return false;
+    if (browser_work_ == BrowserWork::restoring && message.empty()) message = check_message(TradeCheck::expired);
+    browser_work_ = BrowserWork::idle;
     if (result_.valid() && source_ == Source::login) {
         discard_result_ = true;
         candidate_.clear();
         worker_.request_stop();
     }
     message_ = message;
+    finish_startup_recovery(false);
+    return true;
+}
+
+bool TradeAuth::interactive_login() const { return browser_work_ == BrowserWork::signing_in; }
+
+std::string_view TradeAuth::browser_session() const {
+    if (saved_ && saved_->has_browser_profile && status_ == Status::expired &&
+        (browser_work_ == BrowserWork::restoring || browser_work_ == BrowserWork::signing_in)) return saved_->value;
+    return {};
+}
+
+std::optional<TradeSession> TradeAuth::current_session() const {
+    if (!saved_ || status_ != Status::valid || browser_work_ != BrowserWork::idle || result_.valid()) return std::nullopt;
+    return TradeSession{saved_->value, session_revision_};
+}
+
+TradeAuth::Update TradeAuth::reject_session(std::uint64_t revision, bool allow_recovery) {
+    if (revision != session_revision_ || status_ != Status::valid) return Update::none;
+    ++session_revision_;
+    status_ = Status::expired;
+    message_ = check_message(TradeCheck::expired);
+    return allow_recovery && recover_browser() ? Update::restore_browser : Update::state;
 }
 
 void TradeAuth::submit(std::string_view value) {
@@ -121,12 +159,15 @@ void TradeAuth::verify() {
     require_idle();
     message_.clear();
     if (!loaded_) load();
-    if (saved_) start(*saved_, Source::saved);
+    if (saved_) start(saved_->value, Source::saved);
+    else if (loaded_) finish_startup_recovery(true);
 }
 
-void TradeAuth::clear() {
+bool TradeAuth::clear() {
+    if (browser_work_ == BrowserWork::clearing) throw std::runtime_error("正在清除本地登录，请稍后重试。");
     attempted_load_ = true;
-    login_open_ = false;
+    if (startup_recovery_ == StartupRecovery::running) startup_recovery_ = StartupRecovery::idle;
+    browser_work_ = BrowserWork::idle;
     discard_result_ = result_.valid();
     candidate_.clear();
     worker_.request_stop();
@@ -134,11 +175,22 @@ void TradeAuth::clear() {
         access_.erase();
         loaded_ = true;
         saved_.reset();
+        ++session_revision_;
         status_ = Status::signed_out;
+        finish_startup_recovery(true);
         message_.clear();
+        browser_work_ = BrowserWork::clearing;
+        return true;
     } catch (...) {
         message_ = "无法清除 Windows 中保存的登录，请重试。";
+        return false;
     }
+}
+
+void TradeAuth::finish_clear(std::string_view message) {
+    if (browser_work_ != BrowserWork::clearing) return;
+    browser_work_ = BrowserWork::idle;
+    message_ = message;
 }
 
 void TradeAuth::start(std::string value, Source source) {
@@ -159,10 +211,26 @@ TradeAuth::Update TradeAuth::poll() {
     if (!result_.valid() || result_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return Update::none;
     const auto checked = result_.get();
     if (discard_result_) return Update::state;
-    login_open_ = false;
+    browser_work_ = BrowserWork::idle;
     finish(checked, source_);
     candidate_.clear();
+    if (source_ == Source::saved && checked == TradeCheck::expired && recover_browser()) {
+        return Update::restore_browser;
+    }
+    finish_startup_recovery(status_ == Status::valid);
     return source_ == Source::login ? Update::login_finished : Update::state;
+}
+
+bool TradeAuth::recover_browser() {
+    if (!saved_ || !saved_->has_browser_profile || browser_work_ != BrowserWork::idle || result_.valid()) return false;
+    browser_work_ = BrowserWork::restoring;
+    message_.clear();
+    return true;
+}
+
+void TradeAuth::finish_startup_recovery(bool succeeded) {
+    if (succeeded) startup_recovery_ = StartupRecovery::idle;
+    else if (startup_recovery_ == StartupRecovery::running) startup_recovery_ = StartupRecovery::failed;
 }
 
 void TradeAuth::finish(TradeCheck checked, Source source) {
@@ -173,9 +241,11 @@ void TradeAuth::finish(TradeCheck checked, Source source) {
         return;
     }
     if (source != Source::saved) {
-        try { access_.save(candidate_); }
+        TradeCredential credential{std::move(candidate_), source == Source::login};
+        try { access_.save(credential); }
         catch (...) { message_ = "会话验证成功，但 Windows 未能保存登录，请重试。"; return; }
-        saved_ = std::move(candidate_);
+        saved_ = std::move(credential);
+        ++session_revision_;
         loaded_ = true;
     }
     status_ = Status::valid;

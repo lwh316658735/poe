@@ -6,7 +6,10 @@
 #include "main_window_layout.hpp"
 #include "trade_auth.hpp"
 #include "trade_login.hpp"
+#include "trade_lookup.hpp"
+#include "trade_price_window.hpp"
 #include "tray.hpp"
+#include "../trade_settings.hpp"
 #include "../win_text.hpp"
 
 #include <dwmapi.h>
@@ -81,6 +84,10 @@ private:
         HWND handle = nullptr;
         Browser browser;
     };
+    struct TradeLookupRecovery {
+        TradeLookupRequest request;
+        Json failure;
+    };
     static LRESULT CALLBACK procedure(HWND hwnd, UINT id, WPARAM wparam, LPARAM lparam);
     LRESULT message(Window& window, UINT id, WPARAM wparam, LPARAM lparam);
     int create_main();
@@ -92,6 +99,14 @@ private:
     void dispatch();
     void forward_events();
     void forward_trade_auth();
+    void start_trade_lookup();
+    void search_trade(const Json& params);
+    void start_trade_request(TradeLookupRequest request);
+    void forward_trade_lookup();
+    bool recover_trade_lookup(TradeLookupUpdate& update);
+    void resume_trade_lookup();
+    void cancel_trade_lookup();
+    void start_trade_browser(TradeLoginWindow::Mode mode);
     Json trade_auth_command(Window& origin, std::string_view method, const Json& params);
     void configure_hotkeys();
     void queue_key_event(Json event);
@@ -118,8 +133,12 @@ private:
     std::unique_ptr<Hotkeys> hotkeys_;
     CoordinateOverlay coordinate_overlay_;
     CoordinateCapture coordinate_capture_;
-    TradeAuth trade_auth_{windows_trade_auth()};
+    TradeAuth trade_auth_{windows_trade_auth(app_.profile)};
     TradeLoginWindow trade_login_;
+    TradeLookup trade_lookup_{request_trade};
+    std::optional<TradeLookupRecovery> trade_lookup_recovery_;
+    TradePriceWindow trade_price_window_{instance_, app_, [this] { cancel_trade_lookup(); },
+        [this](const Json& params) { search_trade(params); }, [this] { start_trade_request(MoreTradeListings{}); }};
     bool trade_login_closed_ = false;
     bool trade_auth_changed_ = false;
     std::deque<std::pair<Window*, Json>> requests_;
@@ -157,7 +176,7 @@ void Shell::create(Window& window, int x, int y, int width, int height) {
         style, x, y, width, height, nullptr, nullptr, instance_, &window);
     if (!hwnd) throw std::runtime_error("无法创建应用窗口");
     if (!window.panel) style_caption(hwnd);
-    window.browser.open(hwnd, app_.directory, app_.profile, window.panel,
+    window.browser.open(hwnd, app_.directory, app_.profile, window.panel ? Browser::Page::task_panel : Browser::Page::main,
         [this, &window](Json request) {
             if (requests_.size() >= 128) return;
             requests_.emplace_back(&window, std::move(request));
@@ -251,7 +270,12 @@ void Shell::configure(Json settings) {
         SetWindowPos(main_.handle, topmost ? HWND_TOPMOST : HWND_NOTOPMOST,
             0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
-    if (hotkeys_) hotkeys_->configure(settings_, previous);
+    if (hotkeys_) {
+        hotkeys_->configure(settings_, previous);
+        if (main_.browser.ready()) {
+            main_.browser.send({{"v", 1}, {"event", "trade.shortcut.changed"}, {"data", hotkeys_->trade_warning()}});
+        }
+    }
     if (app_.smoke) return;
     const bool enabled = flag(settings_, "show_task_panel", true);
     const bool create_panel = enabled && !panel_.handle;
@@ -267,6 +291,7 @@ void Shell::configure(Json settings) {
 }
 
 Json Shell::update_settings(const Json& changes) {
+    Hotkeys::validate_changes(settings_, changes);
     auto settings = app_.command("config.updateSettings", {{"changes", changes}}, main_.handle);
     configure(settings);
     return settings;
@@ -295,9 +320,11 @@ void Shell::hide(bool remember) {
     if (!tray_ || !tray_->show()) throw std::runtime_error("Windows 未能注册托盘图标");
     if (remember) remember_close(true);
     main_window_layout_.flush();
-    trade_auth_.cancel_login();
-    trade_login_.close();
-    trade_login_closed_ = true;
+    if (trade_auth_.interactive_login()) {
+        trade_auth_.cancel_login();
+        trade_login_.close();
+        trade_login_closed_ = true;
+    }
     hidden_ = true;
     hide_main();
 }
@@ -318,6 +345,7 @@ void Shell::restore() {
 }
 
 void Shell::enter_coordinate_capture(std::string_view session) {
+    cancel_trade_lookup();
     hotkeys_->begin_coordinate_capture(session);
     {
         std::lock_guard lock(key_mutex_);
@@ -362,6 +390,7 @@ Json Shell::coordinate_capture_command(Window& origin, std::string_view method, 
         return Json::object();
     }
     if (coordinate_capture_.active()) throw std::runtime_error("已有坐标正在采集");
+    if (trade_lookup_.capturing()) throw std::runtime_error("正在读取查价物品，请稍后采集坐标");
     if (hidden_ || !IsWindowVisible(main_.handle) || IsIconic(main_.handle)) {
         throw std::runtime_error("请先打开主窗口，再采集坐标");
     }
@@ -412,6 +441,7 @@ void Shell::failure(const std::string& error) {
 Json Shell::command(Window& origin, std::string_view method, const Json& params) {
     if (method == "hotkey.trigger") throw std::runtime_error("快捷键命令只能由 Windows 宿主触发");
     if (method.starts_with("trade.auth.")) return trade_auth_command(origin, method, params);
+    if (method == "trade.shortcut.get" && !origin.panel) return hotkeys_ ? hotkeys_->trade_warning() : std::string{};
     if (method == "shell.coordinateCapture.start" || method == "shell.coordinateCapture.cancel") {
         return coordinate_capture_command(origin, method, params);
     }
@@ -444,9 +474,14 @@ Json Shell::command(Window& origin, std::string_view method, const Json& params)
     if (method == "config.importLegacy") {
         configure(app_.command("app.get", Json::object(), main_.handle).at("settings"));
     }
-    if (app_.smoke && method == "app.ready" && !origin.panel) {
-        app_.diagnostic("WebView2 page and bridge ready");
-        PostMessageW(main_.handle, exit_message, 0, 0);
+    if (method == "app.ready" && !origin.panel) {
+        if (app_.smoke) {
+            app_.diagnostic("WebView2 page and bridge ready");
+            PostMessageW(main_.handle, exit_message, 0, 0);
+        } else {
+            trade_auth_.get();
+            trade_auth_changed_ = true;
+        }
     }
     return result;
 }
@@ -484,34 +519,120 @@ Json Shell::trade_auth_command(Window& origin, std::string_view method, const Js
     if (origin.panel || app_.smoke) throw std::runtime_error("请从主窗口打开查价器。");
     if (method == "trade.auth.get") return trade_auth_.get();
     if (method == "trade.auth.openLogin") {
-        trade_auth_.begin_login();
-        trade_login_closed_ = false;
-        try {
-            trade_login_.open(main_.handle, app_.directory, app_.profile, [this](std::string_view value) {
-                trade_login_closed_ = !trade_auth_.login_cookie(value);
-                trade_auth_changed_ = true;
-            }, [this](std::string_view reason) {
-                trade_auth_.cancel_login(reason);
-                trade_login_closed_ = true;
-            });
-        } catch (const std::exception& error) { trade_auth_.cancel_login(error.what()); }
-    } else if (method == "trade.auth.submit") trade_auth_.submit(text(params, "sessionId"));
-    else if (method == "trade.auth.verify") trade_auth_.verify();
-    else if (method == "trade.auth.clear") {
-        trade_login_.close();
-        trade_auth_.clear();
+        const bool fresh = trade_auth_.begin_login();
+        cancel_trade_lookup();
+        start_trade_browser(fresh ? TradeLoginWindow::Mode::switch_account : TradeLoginWindow::Mode::sign_in);
+    } else if (method == "trade.auth.submit") {
+        trade_auth_.submit(text(params, "sessionId"));
+        cancel_trade_lookup();
+    } else if (method == "trade.auth.verify") {
+        trade_auth_.verify();
+        if (trade_lookup_.busy()) cancel_trade_lookup();
+    } else if (method == "trade.auth.clear") {
+        cancel_trade_lookup();
+        if (trade_auth_.clear()) start_trade_browser(TradeLoginWindow::Mode::clear);
+        else trade_login_.close();
     } else throw std::runtime_error("未知的查价器命令。");
+    trade_auth_changed_ = true;
     return trade_auth_.snapshot();
 }
 
+void Shell::start_trade_browser(TradeLoginWindow::Mode mode) {
+    trade_login_closed_ = false;
+    const auto closed = [this, mode](std::string_view reason) {
+        if (mode == TradeLoginWindow::Mode::clear) trade_auth_.finish_clear(reason);
+        else trade_auth_.cancel_login(reason);
+        trade_login_closed_ = true;
+    };
+    try {
+        trade_login_.open(main_.handle, app_.directory, app_.profile, mode, trade_auth_.browser_session(),
+            [this](std::string_view value) {
+                trade_login_closed_ = !trade_auth_.login_cookie(value);
+                trade_auth_changed_ = true;
+            }, closed);
+    } catch (const std::exception& error) { closed(error.what()); }
+}
+
 void Shell::forward_trade_auth() {
+    trade_login_.poll();
     const auto updated = trade_auth_.poll();
     const bool closed = std::exchange(trade_login_closed_, false);
     const bool changed = std::exchange(trade_auth_changed_, false);
     if (closed || updated == TradeAuth::Update::login_finished) trade_login_.close();
+    if (updated == TradeAuth::Update::restore_browser) start_trade_browser(TradeLoginWindow::Mode::restore);
+    if (closed || updated == TradeAuth::Update::login_finished) resume_trade_lookup();
     if (closed || changed || updated != TradeAuth::Update::none) {
         main_.browser.send({{"v", 1}, {"event", "trade.auth.changed"}, {"data", trade_auth_.snapshot()}});
     }
+}
+
+void Shell::start_trade_lookup() {
+    if (trade_lookup_.busy() || trade_lookup_recovery_) return;
+    const auto target = app_.trade_target();
+    if (!target) return;
+    if (coordinate_capture_.active()) {
+        app_.diagnostic("请先完成坐标采集，再查询物品。");
+        return;
+    }
+    trade_price_window_.anchor(*target);
+    trade_lookup_.capture([this, target = *target](std::stop_token stop) {
+        return app_.copy_trade_item(target, stop);
+    });
+}
+
+void Shell::search_trade(const Json& params) {
+    start_trade_request(trade_lookup_.prepare_search(text(settings_, trade_league_setting, permanent_trade_league), params));
+}
+
+void Shell::start_trade_request(TradeLookupRequest request) {
+    if (trade_lookup_recovery_) throw std::runtime_error("正在恢复交易站登录，请稍候。");
+    if (trade_lookup_.busy()) throw std::runtime_error("请等待当前查价操作完成。");
+    auto session = trade_auth_.current_session();
+    if (!session) throw std::runtime_error("请先登录国服交易站，或等待登录验证完成。");
+    trade_lookup_.search(std::move(request), std::move(*session));
+}
+
+void Shell::cancel_trade_lookup() {
+    trade_lookup_recovery_.reset();
+    trade_lookup_.cancel();
+    trade_price_window_.hide();
+}
+
+void Shell::forward_trade_lookup() {
+    trade_price_window_.poll();
+    for (auto& update : trade_lookup_.take_updates()) {
+        if (update.rejected_session && recover_trade_lookup(update)) continue;
+        if (update.state.is_null()) {
+            if (update.complete) trade_price_window_.hide();
+            continue;
+        }
+        trade_price_window_.update(std::move(update.state));
+    }
+}
+
+bool Shell::recover_trade_lookup(TradeLookupUpdate& update) {
+    const auto auth = trade_auth_.reject_session(*update.rejected_session, update.retry.has_value());
+    if (auth != TradeAuth::Update::none) trade_auth_changed_ = true;
+    if (auth != TradeAuth::Update::restore_browser) return false;
+    const auto* search = std::get_if<TradeSearch>(&*update.retry);
+    const Json restoring = search ? Json{{"status", "restoring"}, {"item", search->item}} : Json{{"status", "restoringMore"}};
+    trade_lookup_recovery_ = TradeLookupRecovery{std::move(*update.retry), std::move(update.state)};
+    trade_price_window_.update(restoring);
+    start_trade_browser(TradeLoginWindow::Mode::restore);
+    return true;
+}
+
+void Shell::resume_trade_lookup() {
+    if (!trade_lookup_recovery_) return;
+    auto recovery = std::exchange(trade_lookup_recovery_, std::nullopt);
+    auto session = trade_auth_.current_session();
+    if (!session) {
+        trade_price_window_.update(std::move(recovery->failure));
+        return;
+    }
+    const bool more = std::holds_alternative<MoreTradeListings>(recovery->request);
+    try { trade_lookup_.search(std::move(recovery->request), std::move(*session), false); }
+    catch (const std::exception& error) { trade_lookup_.report(error.what(), more); }
 }
 
 void Shell::dispatch_hotkeys() {
@@ -530,9 +651,15 @@ void Shell::dispatch_hotkeys() {
             if (coordinate_capture_.matches(text(event, "phase"))) finish_coordinate_capture();
             continue;
         }
-        if (coordinate_capture_.active() && action != "stop") continue;
-        try { app_.command("hotkey.trigger", event, main_.handle); }
-        catch (const std::exception& error) {
+        if (coordinate_capture_.active() && action != "stop" && action != Hotkeys::trade_action) continue;
+        try {
+            if (action == "stop") cancel_trade_lookup();
+            if (action == Hotkeys::trade_action) { start_trade_lookup(); continue; }
+            if (trade_price_window_.focused() && action != "stop" && action != Hotkeys::toggle_window_action) continue;
+            if (action != Hotkeys::toggle_window_action) app_.command("hotkey.trigger", event, main_.handle);
+            else if (hidden_ || IsIconic(main_.handle)) restore();
+            else hide(false);
+        } catch (const std::exception& error) {
             main_.browser.send({{"v", 1}, {"event", "log.batch"}, {"data", {{"messages", Json::array({error.what()})}}}});
         }
     }
@@ -581,6 +708,7 @@ LRESULT Shell::message(Window& window, UINT id, WPARAM wparam, LPARAM lparam) {
     if (id == WM_TIMER && wparam == event_timer) {
         dispatch_coordinate_capture();
         forward_events();
+        forward_trade_lookup();
         forward_trade_auth();
         return 0;
     }
@@ -599,6 +727,8 @@ LRESULT Shell::message(Window& window, UINT id, WPARAM wparam, LPARAM lparam) {
         return 0;
     }
     if (id == WM_DESTROY && !window.panel) {
+        cancel_trade_lookup();
+        trade_price_window_.close();
         trade_login_.close();
         coordinate_capture_.discard();
         destroy_panel();

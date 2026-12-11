@@ -2,6 +2,7 @@
 
 #include "../config.hpp"
 #include "../coordinate_capture.hpp"
+#include "../engine.hpp"
 
 #include <windows.h>
 #include <filesystem>
@@ -19,6 +20,8 @@ struct DesktopApp {
     std::function<void(std::string_view)> diagnostic;
     CoordinateCapture::Prepare prepare_coordinate_capture;
     CoordinateCapture::Read capture_coordinate;
+    std::function<std::optional<TradeItemTarget>()> trade_target;
+    std::function<std::string(const TradeItemTarget&, std::stop_token)> copy_trade_item;
     std::function<std::optional<MainWindowSize>()> load_main_window_size;
     std::function<void(const MainWindowSize&)> save_main_window_size;
     bool smoke = false;

@@ -17,6 +17,10 @@ struct Job {
     std::jthread worker;
 };
 
+constexpr auto trade_copy_timeout = std::chrono::milliseconds(250);
+constexpr auto modifier_release_timeout = std::chrono::milliseconds(250);
+constexpr double modifier_poll_seconds = 0.005;
+
 void run_timing(Platform& platform, const Json& documents, std::string_view id, std::stop_token stop) {
     const auto& config = member(member(member(documents, "timing"), "tasks"), id);
     if (config.is_null() || !flag(config, "active", true)) throw std::runtime_error("定时任务未启用");
@@ -57,6 +61,7 @@ struct Engine::Impl {
     mutable std::mutex jobs_mutex;
     std::mutex clipboard_mutex;
     std::vector<std::unique_ptr<Job>> jobs;
+    bool copying_trade_item = false;
 
     Impl(Emit callback, std::unique_ptr<Platform> input)
         : emit(std::move(callback)), platform(std::move(input)) {}
@@ -128,6 +133,7 @@ void Engine::start(std::string kind, std::string id, const Json& documents, bool
     std::vector<std::shared_ptr<std::atomic<bool>>> previous;
     {
         std::lock_guard lock(impl_->jobs_mutex);
+        if (impl_->copying_trade_item) throw std::runtime_error("正在读取查价物品，请稍后启动任务");
         for (auto it = impl_->jobs.begin(); it != impl_->jobs.end();) {
             if (*(*it)->done) {
                 retired.push_back(std::move(*it));
@@ -196,6 +202,46 @@ WindowInfo Engine::prepare_coordinate_capture(std::string_view expected_resoluti
             std::string(expected_resolution) + " 后再采集坐标");
     }
     return game;
+}
+
+std::optional<TradeItemTarget> Engine::trade_target() const {
+    const auto window = impl_->platform->game();
+    const auto cursor = impl_->platform->cursor();
+    if (!window.available() || !window.foreground || !window.contains(cursor.first, cursor.second)) return std::nullopt;
+    return TradeItemTarget{window, cursor};
+}
+
+std::string Engine::copy_trade_item(const TradeItemTarget& target, std::stop_token stop) {
+    {
+        std::lock_guard lock(impl_->jobs_mutex);
+        if (impl_->copying_trade_item || std::ranges::any_of(impl_->jobs, [](const auto& job) { return !*job->done; })) {
+            throw std::runtime_error("请先停止正在运行的任务和连点，再查价");
+        }
+        impl_->copying_trade_item = true;
+    }
+    struct ReleaseCopy {
+        Impl& engine;
+        ~ReleaseCopy() { std::lock_guard lock(engine.jobs_mutex); engine.copying_trade_item = false; }
+    } release{*impl_};
+    const auto check_target = [&] {
+        wait_for(stop, 0);
+        const auto current = trade_target();
+        if (!current || current->window.handle != target.window.handle || current->cursor != target.cursor ||
+            current->window.x != target.window.x || current->window.y != target.window.y ||
+            current->window.resolution() != target.window.resolution()) {
+            throw std::runtime_error("游戏窗口或鼠标位置已变化，请重新对准物品查价");
+        }
+    };
+    auto& platform = *impl_->platform;
+    const auto deadline = std::chrono::steady_clock::now() + modifier_release_timeout;
+    while (platform.modifiers_pressed()) {
+        check_target();
+        if (std::chrono::steady_clock::now() >= deadline) throw std::runtime_error("请松开组合键后重试");
+        wait_for(stop, modifier_poll_seconds);
+    }
+    std::lock_guard clipboard(impl_->clipboard_mutex);
+    InputSession input(platform, [this](const auto& message) { impl_->log(message); });
+    return copy_game_item(platform, input, stop, check_target, trade_copy_timeout, false);
 }
 
 Json Engine::capture_coordinate(const WindowInfo& target, ScreenPoint point) const {

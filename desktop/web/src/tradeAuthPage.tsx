@@ -1,24 +1,32 @@
 import {useEffect, useState, type FormEvent} from 'react'
 import {invoke, subscribe} from './bridge'
+import {HotkeyFields, HotkeyHelp} from './hotkeySettings'
+import type {Fields} from './model'
+import type {ChangeSetting} from './settingsAutosave'
 
-type TradeAuthState = {
+export type TradeAuthState = {
   status: 'signedOut' | 'unverified' | 'valid' | 'expired'
-  pending: 'idle' | 'signingIn' | 'verifying'
+  pending: 'idle' | 'signingIn' | 'verifying' | 'restoring' | 'clearing'
   message: string
   canVerify: boolean
   canClear: boolean
+  startupRecoveryFailed: boolean
 }
 type TradeAuthAction = 'get' | 'openLogin' | 'submit' | 'verify' | 'clear'
 const sessionInputLimit = 256 + 'POESESSID='.length
+const tradeBindings = [['trade_hotkey', '全局快捷键']] as const
 
 const statusLabels: Record<TradeAuthState['status'], string> = {
   signedOut: '未登录', unverified: '会话待验证', valid: '已登录', expired: '会话已失效',
 }
 
-export function TradeAuthPage() {
+export function TradeAuthPage({settings, change, report}: {
+  settings: Fields; change: ChangeSetting; report: (error: unknown) => void;
+}) {
   const [state, setState] = useState<TradeAuthState>()
   const [requesting, setRequesting] = useState(false)
   const [error, setError] = useState('')
+  const [shortcutWarning, setShortcutWarning] = useState('')
 
   async function send(action: TradeAuthAction, params?: {sessionId: string}) {
     setRequesting(true)
@@ -31,10 +39,12 @@ export function TradeAuthPage() {
   useEffect(() => {
     const dispose = subscribe(event => {
       if (event.event === 'trade.auth.changed') setState(event.data as TradeAuthState)
+      else if (event.event === 'trade.shortcut.changed') setShortcutWarning(String(event.data))
     })
     void send('get')
+    void invoke<string>('trade.shortcut.get').then(setShortcutWarning).catch(report)
     return dispose
-  }, [])
+  }, [report])
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -48,11 +58,28 @@ export function TradeAuthPage() {
   const message = error || state?.message
   return <div className="stack page-content trade-auth-page">
     <h2>查价器</h2>
+    <section className="sheet control stack" aria-labelledby="trade-settings-heading">
+      <h3 id="trade-settings-heading">查价设置</h3>
+      <div className="control-grid">
+        <label className="field"><span>区服</span>
+          <select value={settings.trade_league === 'season' ? 'season' : 'standard'}
+            onChange={event => change('trade_league', event.currentTarget.value)}>
+            <option value="standard">永久区</option><option value="season">赛季区</option>
+          </select>
+        </label>
+        <HotkeyFields settings={settings} change={change} report={report} bindings={tradeBindings} helpId="trade-hotkey-help"/>
+      </div>
+      {shortcutWarning && <p className="error" role="alert">{shortcutWarning}</p>}
+      <HotkeyHelp id="trade-hotkey-help"/>
+      <p className="muted">在游戏中将鼠标对准物品，按下并松开快捷键。在浮窗确认条件后点击「查价」。</p>
+    </section>
     <div className="control-grid">
       <section className="sheet control stack" aria-labelledby="trade-status-heading">
         <h3 id="trade-status-heading">国服交易站登录</h3>
         <div role="status" className={state?.status === 'valid' ? 'good' : undefined}>
-          {state ? statusLabels[state.status] : error ? '登录状态获取失败' : '正在读取登录状态…'}
+        {state?.pending === 'restoring' ? '正在恢复官网登录…'
+          : state?.pending === 'clearing' ? '正在清除本地登录…'
+          : state ? statusLabels[state.status] : error ? '登录状态获取失败' : '正在读取登录状态…'}
           {state?.pending === 'signingIn' && <p className="muted">请在官网窗口完成 QQ 或微信登录。</p>}
           {state?.pending === 'verifying' && <p className="muted">正在验证会话…</p>}
         </div>

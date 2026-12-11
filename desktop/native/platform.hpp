@@ -34,6 +34,7 @@ public:
     virtual WindowInfo game() const = 0;
     virtual std::pair<int, int> cursor() const = 0;
     virtual bool failsafe() const = 0;
+    virtual bool modifiers_pressed() const { return false; }
     virtual void move(int x, int y) = 0;
     virtual void click(std::string_view button) = 0;
     virtual void press(std::string_view key, bool game_only) = 0;

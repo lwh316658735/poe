@@ -406,23 +406,45 @@ void TaskExecution::click(const Json& params) {
     log("物品拾取检查未读到内容", 2);
 }
 
-void TaskExecution::clear_task_clipboard(const Task& task) {
-    std::lock_guard lock(clipboard_mutex_);
-    clear_clipboard_with_retry([&] { validate_window(task.value); });
-}
-
-void TaskExecution::clear_clipboard_with_retry(const std::function<void()>& check_target) {
+static void clear_clipboard_with_retry(Platform& platform, std::stop_token stop, const std::function<void()>& check_target) {
     const auto deadline = std::chrono::steady_clock::now() + clipboard_open_timeout;
     for (;;) {
         check_target();
         try {
-            platform_.clear_clipboard();
+            platform.clear_clipboard();
             return;
         } catch (const ClipboardBusy&) {
             if (std::chrono::steady_clock::now() >= deadline) throw;
         }
-        wait_for(stop_, clipboard_poll_seconds);
+        wait_for(stop, clipboard_poll_seconds);
     }
+}
+
+std::string copy_game_item(Platform& platform, InputSession& input, std::stop_token stop,
+    const std::function<void()>& check_target, std::chrono::milliseconds timeout, bool clear_before_copy) {
+    if (clear_before_copy) clear_clipboard_with_retry(platform, stop, check_target);
+    else check_target();
+    std::optional<std::uint32_t> previous_sequence;
+    input.with_keys({"ctrl"}, [&] {
+        if (!clear_before_copy) previous_sequence = platform.clipboard_sequence();
+        platform.press("c", true);
+    });
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    for (;;) {
+        check_target();
+        try {
+            auto clipboard = platform.read_clipboard(previous_sequence);
+            if (has_text(clipboard) || std::chrono::steady_clock::now() >= deadline) return clipboard;
+        } catch (const ClipboardBusy&) {
+            if (std::chrono::steady_clock::now() >= deadline) throw;
+        }
+        wait_for(stop, clipboard_poll_seconds);
+    }
+}
+
+void TaskExecution::clear_task_clipboard(const Task& task) {
+    std::lock_guard lock(clipboard_mutex_);
+    clear_clipboard_with_retry(platform_, stop_, [&] { validate_window(task.value); });
 }
 
 std::string TaskExecution::copy_item(double before, const std::function<void()>& verify_target,
@@ -430,28 +452,10 @@ std::string TaskExecution::copy_item(double before, const std::function<void()>&
     std::lock_guard lock(clipboard_mutex_);
     require_game(true);
     wait_for(stop_, before);
-    const auto check_target = [&] {
+    return copy_game_item(platform_, input_, stop_, [&] {
         if (verify_target) verify_target();
         else require_game(true);
-    };
-    if (clear_before_copy) clear_clipboard_with_retry(check_target);
-    else check_target();
-    std::optional<std::uint32_t> previous_sequence;
-    input_.with_keys({"ctrl"}, [&] {
-        if (!clear_before_copy) previous_sequence = platform_.clipboard_sequence();
-        platform_.press("c", true);
-    });
-    const auto deadline = std::chrono::steady_clock::now() + response_timeout;
-    for (;;) {
-        check_target();
-        try {
-            auto clipboard = platform_.read_clipboard(previous_sequence);
-            if (has_text(clipboard) || std::chrono::steady_clock::now() >= deadline) return clipboard;
-        } catch (const ClipboardBusy&) {
-            if (std::chrono::steady_clock::now() >= deadline) throw;
-        }
-        wait_for(stop_, clipboard_poll_seconds);
-    }
+    }, response_timeout, clear_before_copy);
 }
 
 TaskExecution::ItemSnapshot TaskExecution::copy_confirmed_item(bool clear_before_copy,

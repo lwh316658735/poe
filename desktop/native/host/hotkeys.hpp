@@ -12,8 +12,12 @@ public:
     Hotkeys(Notify notify, CaptureNotify capture_notify, std::function<void(std::string_view)> log);
     ~Hotkeys();
     void configure(const Json& settings, const Json& previous);
+    static void validate_changes(const Json& settings, const Json& changes);
+    std::string trade_warning() const;
     void begin_capture(HWND owner, std::string session);
     void cancel_capture(std::string_view session = {});
+    static constexpr char toggle_window_action[] = "toggleWindow";
+    static constexpr char trade_action[] = "tradeLookup";
     static constexpr char cancel_coordinate_action[] = "cancelCoordinateCapture";
     void begin_coordinate_capture(std::string_view session);
     void end_coordinate_capture();

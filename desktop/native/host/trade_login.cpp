@@ -3,6 +3,8 @@
 #include "../win_text.hpp"
 
 #include <winhttp.h>
+#include <chrono>
+#include <optional>
 #include <utility>
 
 namespace poe {
@@ -12,6 +14,9 @@ namespace {
 constexpr auto trade_url = L"https://poe.game.qq.com/trade";
 constexpr auto cookie_uri = L"https://poe.game.qq.com/api/trade/ignore";
 constexpr auto window_class = L"PoeDesktopTradeLogin";
+constexpr auto background_timeout = std::chrono::seconds(15);
+constexpr auto cookie_check_interval = std::chrono::milliseconds(500);
+using LoginClock = std::chrono::steady_clock;
 
 std::wstring_view uri_part(const wchar_t* value, DWORD length) {
     return length ? std::wstring_view(value, length) : std::wstring_view{};
@@ -46,8 +51,8 @@ struct LoginView : std::enable_shared_from_this<LoginView> {
     std::function<void()> on_close;
 
     ~LoginView() { close(); }
-    void open(HWND owner, bool popup);
-    void attach(ICoreWebView2Controller* value);
+    void open(HWND owner, bool popup, bool visible);
+    void attach(ICoreWebView2Controller* value, bool visible);
     void resize();
     void close();
     static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
@@ -72,7 +77,7 @@ LRESULT CALLBACK LoginView::procedure(HWND window, UINT message, WPARAM wparam, 
     return DefWindowProcW(window, message, wparam, lparam);
 }
 
-void LoginView::open(HWND owner, bool popup) {
+void LoginView::open(HWND owner, bool popup, bool visible) {
     const auto instance = GetModuleHandleW(nullptr);
     static const auto registered = [instance] {
         WNDCLASSW type{};
@@ -88,17 +93,17 @@ void LoginView::open(HWND owner, bool popup) {
         WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
         popup ? 720 : 960, popup ? 620 : 740, owner, nullptr, instance, this);
     if (!window) throw std::runtime_error("无法打开国服登录窗口");
-    ShowWindow(window, SW_SHOWNORMAL);
+    if (visible) ShowWindow(window, SW_SHOWNORMAL);
 }
 
-void LoginView::attach(ICoreWebView2Controller* value) {
+void LoginView::attach(ICoreWebView2Controller* value, bool visible) {
     if (!value) throw std::runtime_error("国服登录窗口的 WebView2 不可用");
     controller = retain(value);
     ICoreWebView2* raw = nullptr;
     ok(controller->get_CoreWebView2(&raw), "无法获取国服登录窗口的 WebView2");
     web.reset(raw);
     resize();
-    controller->put_IsVisible(TRUE);
+    controller->put_IsVisible(visible);
 }
 
 void LoginView::resize() {
@@ -147,6 +152,36 @@ std::string trade_cookie(ICoreWebView2CookieList& cookies) {
     return {};
 }
 
+Com<ICoreWebView2CookieManager> cookie_manager(ICoreWebView2& web) {
+    const auto api = query<ICoreWebView2_2>(web, IID_ICoreWebView2_2);
+    if (!api) throw std::runtime_error("当前 WebView2 无法读取国服登录会话");
+    ICoreWebView2CookieManager* raw = nullptr;
+    ok(api->get_CookieManager(&raw), "无法获取国服登录会话");
+    return Com<ICoreWebView2CookieManager>(raw);
+}
+
+void restore_session_cookie(ICoreWebView2& web, std::string_view value) {
+    const auto manager = cookie_manager(web);
+    ICoreWebView2Cookie* raw = nullptr;
+    ok(manager->CreateCookie(L"POESESSID", wide(value).c_str(), L"poe.game.qq.com", L"/", &raw), "无法恢复国服会话");
+    const Com<ICoreWebView2Cookie> cookie(raw);
+    ok(cookie->put_IsSecure(TRUE), "无法恢复国服会话");
+    ok(cookie->put_IsHttpOnly(TRUE), "无法恢复国服会话");
+    ok(manager->AddOrUpdateCookie(cookie.get()), "无法恢复国服会话");
+}
+
+Com<ICoreWebView2Profile2> browsing_profile(ICoreWebView2& web) {
+    const auto api = query<ICoreWebView2_13>(web, IID_ICoreWebView2_13);
+    if (!api) throw std::runtime_error("请更新 WebView2 后再清除官网登录数据。");
+    ICoreWebView2Profile* raw = nullptr;
+    ok(api->get_Profile(&raw), "无法打开国服登录的浏览器档案");
+    const Com<ICoreWebView2Profile> profile(raw);
+    if (!profile) throw std::runtime_error("无法打开国服登录的浏览器档案");
+    auto extended = query<ICoreWebView2Profile2>(*profile, IID_ICoreWebView2Profile2);
+    if (!extended) throw std::runtime_error("请更新 WebView2 后再清除官网登录数据。");
+    return extended;
+}
+
 void restrict_settings(ICoreWebView2& web) {
     ICoreWebView2Settings* raw = nullptr;
     ok(web.get_Settings(&raw), "无法设置国服登录窗口权限");
@@ -155,6 +190,10 @@ void restrict_settings(ICoreWebView2& web) {
     ok(settings->put_AreHostObjectsAllowed(FALSE), "无法关闭国服登录窗口的宿主对象");
     settings->put_AreDevToolsEnabled(FALSE);
     settings->put_AreDefaultContextMenusEnabled(FALSE);
+    if (const auto autofill = query<ICoreWebView2Settings4>(*settings, IID_ICoreWebView2Settings4)) {
+        autofill->put_IsPasswordAutosaveEnabled(FALSE);
+        autofill->put_IsGeneralAutofillEnabled(FALSE);
+    }
 }
 
 void restrict_web_actions(ICoreWebView2& web) {
@@ -171,19 +210,28 @@ void restrict_web_actions(ICoreWebView2& web) {
 }
 
 struct TradeLoginWindow::State : std::enable_shared_from_this<State> {
+    Mode mode = Mode::sign_in;
     Cookie cookie;
     Closed closed;
+    std::string saved_session;
+    std::optional<LoginClock::time_point> deadline;
+    std::optional<LoginClock::time_point> next_cookie_check;
     Com<ICoreWebView2Environment10> environment;
     std::shared_ptr<LoginView> main;
     std::shared_ptr<LoginView> popup;
     bool reading_cookie = false;
 
+    bool interactive() const { return mode == Mode::sign_in || mode == Mode::switch_account; }
     void start(HWND owner, const std::filesystem::path& directory, const std::filesystem::path& profile);
     void create_controller(const std::shared_ptr<LoginView>& view, std::shared_ptr<PendingPopup> request = {});
+    void start_root(LoginView& view);
+    void clear_profile(ICoreWebView2& web);
     void listen(LoginView& view, bool is_popup);
     void open_popup(ICoreWebView2NewWindowRequestedEventArgs& args);
     void navigation_complete(ICoreWebView2& web, ICoreWebView2NavigationCompletedEventArgs& args);
-    void read_cookie(ICoreWebView2& web);
+    void read_cookie(ICoreWebView2& web, bool before_restore = false);
+    void navigate_for_restore(std::string_view current);
+    void poll();
     void finish(std::string_view reason);
 };
 
@@ -191,7 +239,8 @@ void TradeLoginWindow::State::start(HWND owner, const std::filesystem::path& dir
     const auto weak = weak_from_this();
     main = std::make_shared<LoginView>();
     main->on_close = [weak] { if (const auto self = weak.lock()) self->finish({}); };
-    main->open(owner, false);
+    main->open(owner, false, interactive());
+    if (!interactive()) deadline = LoginClock::now() + background_timeout;
     const auto ready = handler<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler, HRESULT, ICoreWebView2Environment*>(
         IID_ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler, [weak](HRESULT status, auto* value) {
             const auto self = weak.lock();
@@ -211,7 +260,6 @@ void TradeLoginWindow::State::create_controller(const std::shared_ptr<LoginView>
     ICoreWebView2ControllerOptions* raw = nullptr;
     ok(environment->CreateCoreWebView2ControllerOptions(&raw), "无法隔离国服登录窗口");
     const Com<ICoreWebView2ControllerOptions> options(raw);
-    ok(options->put_IsInPrivateModeEnabled(TRUE), "无法启用国服登录窗口的 InPrivate 模式");
     const auto ready = handler<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler, HRESULT, ICoreWebView2Controller*>(
         IID_ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,
         [weak = weak_from_this(), weak_view = std::weak_ptr(view), request = std::move(request)](HRESULT status, auto* controller) {
@@ -223,10 +271,11 @@ void TradeLoginWindow::State::create_controller(const std::shared_ptr<LoginView>
             }
             try {
                 ok(status, "无法创建国服登录窗口的 WebView2");
-                target->attach(controller);
-                self->listen(*target, static_cast<bool>(request));
-                if (request) ok(request->complete(target->web.get()), "无法打开国服授权页面");
-                else ok(target->web->Navigate(trade_url), "无法打开国服交易站");
+                target->attach(controller, self->interactive());
+                if (request) {
+                    self->listen(*target, true);
+                    ok(request->complete(target->web.get()), "无法打开国服授权页面");
+                } else self->start_root(*target);
             } catch (const std::exception& error) {
                 if (request) request->complete(nullptr);
                 self->finish(error.what());
@@ -234,6 +283,27 @@ void TradeLoginWindow::State::create_controller(const std::shared_ptr<LoginView>
             return S_OK;
         });
     ok(environment->CreateCoreWebView2ControllerWithOptions(view->window, options.get(), ready.get()), "无法创建国服登录窗口");
+}
+
+void TradeLoginWindow::State::start_root(LoginView& view) {
+    listen(view, false);
+    if (mode == Mode::clear || mode == Mode::switch_account) clear_profile(*view.web);
+    else if (mode == Mode::restore) read_cookie(*view.web, true);
+    else ok(view.web->Navigate(trade_url), "无法打开国服交易站");
+}
+
+void TradeLoginWindow::State::clear_profile(ICoreWebView2& web) {
+    const auto profile = browsing_profile(web);
+    const auto completed = handler<ICoreWebView2ClearBrowsingDataCompletedHandler, HRESULT>(
+        IID_ICoreWebView2ClearBrowsingDataCompletedHandler, [weak = weak_from_this()](HRESULT status) {
+            const auto self = weak.lock();
+            if (!self || !self->closed) return S_OK;
+            if (FAILED(status)) self->finish("无法清除官网登录数据，请重试。");
+            else if (self->mode == Mode::clear) self->finish({});
+            else if (FAILED(self->main->web->Navigate(trade_url))) self->finish("无法打开国服交易站。");
+            return S_OK;
+        });
+    ok(profile->ClearBrowsingDataAll(completed.get()), "无法清除官网登录数据，请重试。");
 }
 
 void TradeLoginWindow::State::listen(LoginView& view, bool is_popup) {
@@ -287,7 +357,7 @@ void TradeLoginWindow::State::open_popup(ICoreWebView2NewWindowRequestedEventArg
     wchar_t* uri = nullptr;
     args.get_Uri(&uri);
     const CoString owned(uri, &CoTaskMemFree);
-    if (!main || popup || !login_uri(uri, true)) { args.put_Handled(TRUE); return; }
+    if (!interactive() || !main || popup || !login_uri(uri, true)) { args.put_Handled(TRUE); return; }
     try {
         auto request = std::make_shared<PendingPopup>();
         request->args = retain(&args);
@@ -297,7 +367,7 @@ void TradeLoginWindow::State::open_popup(ICoreWebView2NewWindowRequestedEventArg
         const auto weak = weak_from_this();
         popup = std::make_shared<LoginView>();
         popup->on_close = [weak] { if (const auto self = weak.lock()) self->popup.reset(); };
-        popup->open(main->window, true);
+        popup->open(main->window, true, true);
         create_controller(popup, std::move(request));
     } catch (const std::exception& error) {
         args.put_Handled(TRUE);
@@ -306,6 +376,7 @@ void TradeLoginWindow::State::open_popup(ICoreWebView2NewWindowRequestedEventArg
 }
 
 void TradeLoginWindow::State::navigation_complete(ICoreWebView2& web, ICoreWebView2NavigationCompletedEventArgs& args) {
+    if (!main || !closed || !cookie || mode == Mode::clear) return;
     BOOL success = FALSE;
     args.get_IsSuccess(&success);
     if (!success) {
@@ -317,29 +388,55 @@ void TradeLoginWindow::State::navigation_complete(ICoreWebView2& web, ICoreWebVi
     wchar_t* uri = nullptr;
     web.get_Source(&uri);
     const CoString owned(uri, &CoTaskMemFree);
-    if (!main || !closed || reading_cookie || !login_uri(uri, false, true)) return;
-    try { read_cookie(web); }
-    catch (const std::exception& error) { finish(error.what()); }
+    if (!login_uri(uri, false, true)) {
+        if (mode == Mode::restore && uri && std::wstring_view(uri) != L"about:blank") finish({});
+        return;
+    }
+    // The trade page can finish loading before its login requests update the shared profile.
+    next_cookie_check = LoginClock::now();
 }
 
-void TradeLoginWindow::State::read_cookie(ICoreWebView2& web) {
-    const auto api = query<ICoreWebView2_2>(web, IID_ICoreWebView2_2);
-    if (!api) throw std::runtime_error("当前 WebView2 无法读取国服登录会话");
-    ICoreWebView2CookieManager* raw = nullptr;
-    ok(api->get_CookieManager(&raw), "无法获取国服登录会话");
-    const Com<ICoreWebView2CookieManager> manager(raw);
+void TradeLoginWindow::State::read_cookie(ICoreWebView2& web, bool before_restore) {
+    const auto manager = cookie_manager(web);
     const auto complete = handler<ICoreWebView2GetCookiesCompletedHandler, HRESULT, ICoreWebView2CookieList*>(
-        IID_ICoreWebView2GetCookiesCompletedHandler, [weak = weak_from_this()](HRESULT status, auto* list) {
-            if (const auto self = weak.lock(); self && self->main) {
+        IID_ICoreWebView2GetCookiesCompletedHandler, [weak = weak_from_this(), before_restore](HRESULT status, auto* list) {
+            if (const auto self = weak.lock(); self && self->closed) {
+                self->reading_cookie = false;
                 try {
                     ok(status, "无法读取国服登录会话");
-                    self->cookie(list ? trade_cookie(*list) : std::string{});
+                    const auto value = list ? trade_cookie(*list) : std::string{};
+                    if (before_restore) self->navigate_for_restore(value);
+                    else if (!value.empty() && value != self->saved_session) {
+                        const auto submit = std::exchange(self->cookie, {});
+                        self->next_cookie_check.reset();
+                        self->deadline.reset();
+                        submit(value);
+                    }
                 } catch (const std::exception& error) { self->finish(error.what()); }
             }
             return S_OK;
         });
     reading_cookie = true;
     ok(manager->GetCookies(cookie_uri, complete.get()), "无法读取国服登录会话");
+}
+
+void TradeLoginWindow::State::navigate_for_restore(std::string_view current) {
+    // A browser restart may discard session cookies while preserving other site data.
+    if (current.empty() && !saved_session.empty()) restore_session_cookie(*main->web, saved_session);
+    ok(main->web->Navigate(trade_url), "无法打开国服交易站");
+}
+
+void TradeLoginWindow::State::poll() {
+    if (!closed) return;
+    const auto now = LoginClock::now();
+    if (deadline && now >= *deadline) {
+        finish(mode == Mode::clear ? "清除官网登录数据超时，请重试。" : "恢复官网登录超时，请重试或重新登录。");
+        return;
+    }
+    if (reading_cookie || !next_cookie_check || now < *next_cookie_check) return;
+    next_cookie_check = now + cookie_check_interval;
+    try { read_cookie(*main->web); }
+    catch (const std::exception& error) { finish(error.what()); }
 }
 
 void TradeLoginWindow::State::finish(std::string_view reason) {
@@ -350,14 +447,24 @@ void TradeLoginWindow::State::finish(std::string_view reason) {
 }
 
 void TradeLoginWindow::open(HWND owner, const std::filesystem::path& directory, std::filesystem::path profile,
-                            Cookie cookie, Closed closed) {
+                            Mode mode, std::string_view saved_session, Cookie cookie, Closed closed) {
     close();
+    profile += L"-trade-login";
+    if ((mode == Mode::clear || mode == Mode::switch_account) && !std::filesystem::exists(profile)) {
+        if (mode == Mode::clear) { closed({}); return; }
+        mode = Mode::sign_in;
+    }
     state_ = std::make_shared<State>();
+    state_->mode = mode;
+    state_->saved_session = saved_session;
     state_->cookie = std::move(cookie);
     state_->closed = std::move(closed);
-    profile += L"-trade-login";
     try { state_->start(owner, directory, profile); }
     catch (...) { close(); throw; }
+}
+
+void TradeLoginWindow::poll() {
+    if (state_) state_->poll();
 }
 
 void TradeLoginWindow::close() { state_.reset(); }

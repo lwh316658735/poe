@@ -20,7 +20,8 @@ configure_file(app.rc.in "${CMAKE_CURRENT_BINARY_DIR}/app.rc" @ONLY)
 set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/app.rc" APPEND PROPERTY OBJECT_DEPENDS "${POE_MANIFEST}")
 add_executable(PoeDesktop WIN32
     ../main.cpp browser.cpp coordinate_overlay.cpp file_dialogs.cpp hotkeys.cpp main_window_layout.cpp shell.cpp tray.cpp
-    trade_auth.cpp trade_auth_windows.cpp trade_login.cpp
+    trade_auth.cpp trade_auth_windows.cpp trade_http.cpp trade_item.cpp trade_item_catalog.cpp trade_item_preview.cpp
+    trade_login.cpp trade_lookup.cpp trade_market.cpp trade_price_window.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/app.rc"
 )
 target_include_directories(PoeDesktop SYSTEM PRIVATE "${POE_WEBVIEW2_SDK}/build/native/include")
@@ -29,6 +30,12 @@ if(BUILD_TESTING)
     add_executable(poe_trade_auth_checks ../../tests/trade_auth_checks.cpp trade_auth.cpp)
     target_link_libraries(poe_trade_auth_checks PRIVATE poe_core)
     add_test(NAME poe_trade_auth_checks COMMAND poe_trade_auth_checks)
+    add_executable(poe_trade_checks
+        ../../tests/trade_checks.cpp ../../tests/trade_gem_checks.cpp
+        hotkeys.cpp trade_item.cpp trade_item_catalog.cpp trade_lookup.cpp trade_market.cpp
+    )
+    target_link_libraries(poe_trade_checks PRIVATE poe_core)
+    add_test(NAME poe_trade_checks COMMAND poe_trade_checks)
 endif()
 if(MSVC)
     # The application resource already embeds its UAC manifest.

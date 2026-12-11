@@ -9,6 +9,9 @@ namespace poe {
 enum class AffixKind { prefix, suffix };
 std::optional<AffixKind> affix_header_kind(std::string_view line);
 
+enum class ItemStatus { mirrored, corrupted, twice_corrupted, split, unidentified, fractured, synthesised };
+std::optional<ItemStatus> item_status_line(std::string_view line);
+
 enum class AffixCountMetric { prefix, suffix, total };
 struct AffixCountRule {
     AffixCountMetric metric;
@@ -28,14 +31,21 @@ struct Affix {
     bool prefix;
 };
 
+struct UniqueItemName {
+    std::string name;
+    std::string base_type;
+};
+
 struct Item {
     bool recognized = false;
     bool map = false;
     std::string name;
+    std::string item_class;
     std::optional<std::string> rarity;
     std::optional<int> quantity;
     std::map<std::string, double> properties;
     std::vector<Affix> affixes;
+    std::optional<UniqueItemName> unique_name;
 };
 
 Item parse_item(std::string_view content);

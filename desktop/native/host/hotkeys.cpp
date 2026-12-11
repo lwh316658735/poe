@@ -1,6 +1,8 @@
 #include "hotkeys.hpp"
 #include "../platform.hpp"
+#include "../trade_settings.hpp"
 
+#include <algorithm>
 #include <array>
 #include <future>
 #include <map>
@@ -12,6 +14,11 @@ namespace poe {
 namespace {
 
 constexpr unsigned control = 1, shift = 2, alt = 4, windows = 8;
+constexpr auto reserved_home_message = "Home 已保留为显示或隐藏主窗口";
+
+bool window_toggle_key(unsigned key, unsigned modifiers) {
+    return key == VK_HOME && modifiers == 0;
+}
 
 unsigned modifier(unsigned key) {
     switch (key) {
@@ -25,6 +32,20 @@ unsigned modifier(unsigned key) {
 
 struct Binding { std::string action; unsigned key; unsigned modifiers; bool momentary; };
 struct Capture { HWND owner; std::string session; };
+struct Definition { const char* action; const char* setting; const char* fallback; const char* label; };
+constexpr std::array definitions{
+    Definition{"left", "left_hotkey", "f1", "左键连点"},
+    Definition{"right", "right_hotkey", "f2", "右键连点"},
+    Definition{"timing", "task_control_hotkey", "", "全部定时任务"},
+    Definition{"reforge", "reforge_hotkey", "", "洗练任务启停"},
+    Definition{"previous", nullptr, "ctrl+up", "上一个任务"},
+    Definition{"next", nullptr, "ctrl+down", "下一个任务"},
+    Definition{Hotkeys::trade_action, trade_hotkey_setting, default_trade_hotkey, "查价"},
+};
+
+std::string configured_key(const Definition& definition, const Json& settings) {
+    return definition.setting ? text(settings, definition.setting, definition.fallback) : definition.fallback;
+}
 
 std::string captured_shortcut(unsigned key, unsigned modifiers) {
     const auto name = virtual_key_name(key);
@@ -55,6 +76,25 @@ Binding parse(std::string action, std::string value) {
     return binding;
 }
 
+Binding checked_binding(const Definition& definition, const std::string& shortcut) {
+    auto binding = parse(definition.action, shortcut);
+    if (binding.key == VK_ESCAPE) throw std::runtime_error("Esc 已保留为紧急停止键");
+    if (window_toggle_key(binding.key, binding.modifiers)) throw std::runtime_error(reserved_home_message);
+    if (binding.action == Hotkeys::trade_action && modifier(binding.key)) throw std::runtime_error("查价快捷键需要一个普通按键");
+    return binding;
+}
+
+bool same_shortcut(const Binding& left, const Binding& right) {
+    return left.key == right.key && left.modifiers == right.modifiers;
+}
+
+std::optional<Binding> existing_binding(const Definition& definition, const Json& settings) {
+    const auto shortcut = configured_key(definition, settings);
+    if (shortcut.empty()) return std::nullopt;
+    try { return checked_binding(definition, shortcut); }
+    catch (const std::runtime_error&) { return std::nullopt; }
+}
+
 }
 
 struct Hotkeys::State {
@@ -67,6 +107,8 @@ struct Hotkeys::State {
     std::set<unsigned> down;
     std::set<unsigned> captured_down;
     std::map<unsigned, std::string> momentary;
+    std::optional<unsigned> trade_key_down;
+    std::string trade_warning;
     std::optional<Capture> capture;
     std::string coordinate_session;
     DWORD thread_id = 0;
@@ -76,6 +118,8 @@ struct Hotkeys::State {
         : notify(std::move(send)), capture_notify(std::move(send_capture)), log(std::move(report)) {}
     void run(std::promise<DWORD> ready);
     bool incoming(WPARAM event, const KBDLLHOOKSTRUCT& data);
+    bool release_key(unsigned key);
+    unsigned modifiers_down(unsigned except = 0) const;
     void cancel_capture();
     bool capture_key(unsigned key, unsigned modifiers);
     static LRESULT CALLBACK hook(int code, WPARAM event, LPARAM data);
@@ -120,6 +164,8 @@ bool Hotkeys::State::capture_key(unsigned key, unsigned modifiers) {
     captured_down.insert(key);
     if (key == VK_ESCAPE) {
         cancel_capture();
+    } else if (window_toggle_key(key, modifiers)) {
+        capture_notify(capture->session, {}, reserved_home_message);
     } else {
         const auto shortcut = captured_shortcut(key, modifiers);
         capture_notify(capture->session, shortcut, shortcut.empty() ? "这个按键不受支持，请换一个。" : "");
@@ -127,30 +173,54 @@ bool Hotkeys::State::capture_key(unsigned key, unsigned modifiers) {
     return true;
 }
 
+unsigned Hotkeys::State::modifiers_down(unsigned except) const {
+    unsigned modifiers = 0;
+    for (const auto key : down) if (key != except) modifiers |= modifier(key);
+    return modifiers;
+}
+
+bool Hotkeys::State::release_key(unsigned key) {
+    down.erase(key);
+    if (const auto active = momentary.find(key); active != momentary.end()) {
+        notify(active->second, "up");
+        momentary.erase(active);
+    }
+    if (trade_key_down && !down.contains(*trade_key_down) && !modifiers_down()) {
+        trade_key_down.reset();
+        if (!capture) notify(Hotkeys::trade_action, "toggle");
+    }
+    return captured_down.erase(key) != 0;
+}
+
 bool Hotkeys::State::incoming(WPARAM event, const KBDLLHOOKSTRUCT& data) {
     const std::lock_guard lock(mutex);
     const auto key = data.vkCode;
-    if (event == WM_KEYUP || event == WM_SYSKEYUP) {
-        down.erase(key);
-        if (const auto active = momentary.find(key); active != momentary.end()) {
-            notify(active->second, "up");
-            momentary.erase(active);
-        }
-        return captured_down.erase(key) != 0;
-    }
+    if (event == WM_KEYUP || event == WM_SYSKEYUP) return release_key(key);
     if (!down.insert(key).second) return captured_down.contains(key);
-    if (key == VK_ESCAPE) notify("stop", "toggle");
+    if (key == VK_ESCAPE) {
+        trade_key_down.reset();
+        notify("stop", "toggle");
+    }
     if (!coordinate_session.empty()) {
-        if (key != VK_ESCAPE) return false;
+        if (key != VK_ESCAPE) {
+            const auto modifiers = modifiers_down(key);
+            if (std::ranges::any_of(bindings, [&](const auto& binding) {
+                return binding.action == Hotkeys::trade_action && binding.key == key && binding.modifiers == modifiers;
+            })) trade_key_down = key;
+            return false;
+        }
         captured_down.insert(key);
         notify(Hotkeys::cancel_coordinate_action, coordinate_session);
         return true;
     }
-    unsigned modifiers = 0;
-    for (const auto other : down) if (other != key) modifiers |= modifier(other);
+    const auto modifiers = modifiers_down(key);
     if (capture && GetForegroundWindow() != capture->owner) cancel_capture();
     if (capture) return capture_key(key, modifiers);
     if (key == VK_ESCAPE) return false;
+    if (window_toggle_key(key, modifiers)) {
+        notify(Hotkeys::toggle_window_action, "toggle");
+        return false;
+    }
     const bool allow_clicker_fallback = key >= VK_F1 && key <= VK_F24 &&
         (modifiers & ~(control | shift)) == 0;
     const Binding* matched = nullptr;
@@ -163,6 +233,10 @@ bool Hotkeys::State::incoming(WPARAM event, const KBDLLHOOKSTRUCT& data) {
         if (allow_clicker_fallback && binding.momentary) matched = &binding;
     }
     if (!matched) return false;
+    if (matched->action == Hotkeys::trade_action) {
+        trade_key_down = key;
+        return false;
+    }
     if (matched->momentary) momentary[key] = matched->action;
     notify(matched->action, matched->momentary ? "down" : "toggle");
     return false;
@@ -185,6 +259,7 @@ void Hotkeys::begin_capture(HWND owner, std::string session) {
     if (!state_->thread_id) throw std::runtime_error("全局快捷键监听不可用");
     if (!state_->coordinate_session.empty()) throw std::runtime_error("请先完成坐标采集");
     if (GetForegroundWindow() != owner) throw std::runtime_error("请将主窗口切到前台后采集快捷键");
+    state_->trade_key_down.reset();
     state_->capture = Capture{owner, std::move(session)};
 }
 
@@ -197,6 +272,7 @@ void Hotkeys::begin_coordinate_capture(std::string_view session) {
     const std::lock_guard lock(state_->mutex);
     if (!state_->thread_id) throw std::runtime_error("无法监听 Esc，请重新启动应用后再采集坐标");
     if (state_->capture) state_->cancel_capture();
+    state_->trade_key_down.reset();
     state_->coordinate_session = session;
 }
 
@@ -206,29 +282,55 @@ void Hotkeys::end_coordinate_capture() {
 }
 
 void Hotkeys::configure(const Json& settings, const Json& previous) {
-    const auto definitions = [](const Json& values) {
-        using Shortcut = std::pair<std::string_view, std::string>;
-        return std::array{
-            Shortcut{"left", text(values, "left_hotkey", "f1")}, Shortcut{"right", text(values, "right_hotkey", "f2")},
-            Shortcut{"timing", text(values, "task_control_hotkey")}, Shortcut{"reforge", text(values, "reforge_hotkey")},
-            Shortcut{"previous", "ctrl+up"}, Shortcut{"next", "ctrl+down"},
-        };
-    };
-    const auto configured = definitions(settings);
-    if (!previous.empty() && configured == definitions(previous)) return;
+    if (!previous.empty() && std::ranges::all_of(definitions, [&](const auto& definition) {
+        return configured_key(definition, settings) == configured_key(definition, previous);
+    })) return;
     std::vector<Binding> bindings;
-    std::set<std::pair<unsigned, unsigned>> used;
-    for (const auto& [action, key] : configured) {
+    std::string trade_warning;
+    for (const auto& definition : definitions) {
+        const auto key = configured_key(definition, settings);
         if (key.empty()) continue;
         try {
-            auto binding = parse(std::string(action), key);
-            if (binding.key == VK_ESCAPE) throw std::runtime_error("Esc 已保留为紧急停止键");
-            if (!used.emplace(binding.key, binding.modifiers).second) throw std::runtime_error("快捷键重复：" + key);
+            auto binding = checked_binding(definition, key);
+            if (std::ranges::any_of(bindings, [&](const auto& prior) { return same_shortcut(prior, binding); })) {
+                throw std::runtime_error("快捷键已被其他操作使用，请重新设置：" + key);
+            }
             bindings.push_back(std::move(binding));
-        } catch (const std::exception& error) { state_->log(error.what()); }
+        } catch (const std::exception& error) {
+            if (std::string_view(definition.action) == trade_action) trade_warning = error.what();
+            state_->log(error.what());
+        }
     }
     std::lock_guard lock(state_->mutex);
     state_->bindings = std::move(bindings);
+    state_->trade_warning = std::move(trade_warning);
+    state_->trade_key_down.reset();
+}
+
+void Hotkeys::validate_changes(const Json& settings, const Json& changes) {
+    if (!changes.is_object()) throw std::runtime_error("应用设置改动须为 JSON 对象");
+    auto next = settings;
+    next.update(changes);
+    for (const auto& definition : definitions) {
+        if (!definition.setting || !changes.contains(definition.setting)) continue;
+        const auto& value = changes.at(definition.setting);
+        if (!value.is_string()) throw std::runtime_error("快捷键设置格式无效");
+        const auto& shortcut = value.get_ref<const std::string&>();
+        if (shortcut.empty() || shortcut == configured_key(definition, settings)) continue;
+        const auto binding = checked_binding(definition, shortcut);
+        for (const auto& other : definitions) {
+            if (&definition == &other) continue;
+            const auto existing = existing_binding(other, next);
+            if (existing && same_shortcut(binding, *existing)) {
+                throw std::runtime_error(std::string("该快捷键已用于「") + other.label + "」");
+            }
+        }
+    }
+}
+
+std::string Hotkeys::trade_warning() const {
+    const std::lock_guard lock(state_->mutex);
+    return state_->thread_id ? state_->trade_warning : "全局快捷键监听不可用";
 }
 
 }

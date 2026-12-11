@@ -30,6 +30,27 @@ std::string trim(std::string_view raw) {
     return std::string(raw.substr(first, raw.find_last_not_of(" \t\r") - first + 1));
 }
 
+bool unidentified_tier(std::string_view line) {
+    constexpr std::string_view label = "未鉴定";
+    constexpr std::string_view tier_suffix = "阶";
+    if (!line.starts_with(label)) return false;
+    const auto qualifier = trim(line.substr(label.size()));
+    auto detail = std::string_view(qualifier);
+    if (detail.starts_with("（") && detail.ends_with("）")) {
+        detail.remove_prefix(std::string_view("（").size());
+        detail.remove_suffix(std::string_view("）").size());
+    } else if (detail.starts_with('(') && detail.ends_with(')')) {
+        detail.remove_prefix(1);
+        detail.remove_suffix(1);
+    } else {
+        return false;
+    }
+    const auto tier = trim(detail);
+    if (!tier.ends_with(tier_suffix)) return false;
+    const auto number = trim(std::string_view(tier).substr(0, tier.size() - tier_suffix.size()));
+    return number.size() == 1 && number.front() >= '1' && number.front() <= '5';
+}
+
 std::optional<double> extract_number(const std::string& value) {
     std::smatch match;
     if (!std::regex_search(value, match, number_pattern)) return std::nullopt;
@@ -123,6 +144,17 @@ bool group_matches(const Item& item, const Json& include, const Json& options) {
 
 }
 
+std::optional<ItemStatus> item_status_line(std::string_view line) {
+    if (line == "未鉴定" || line == "Unidentified" || unidentified_tier(line)) return ItemStatus::unidentified;
+    if (line == "已复制" || line == "镜像" || line == "Mirrored") return ItemStatus::mirrored;
+    if (line == "已腐化" || line == "Corrupted") return ItemStatus::corrupted;
+    if (line == "二次腐化" || line == "双倍腐化" || line == "Twice Corrupted") return ItemStatus::twice_corrupted;
+    if (line == "分裂" || line == "Split") return ItemStatus::split;
+    if (line == "分裂之物" || line == "Fractured Item") return ItemStatus::fractured;
+    if (line == "忆境物品" || line == "Synthesised Item") return ItemStatus::synthesised;
+    return std::nullopt;
+}
+
 std::optional<AffixKind> affix_header_kind(std::string_view line) {
     if (!line.starts_with('{')) return std::nullopt;
     const auto close = line.find('}');
@@ -144,8 +176,12 @@ bool AffixCountCheck::matches(const AffixCounts& counts) const {
 }
 
 Item parse_item(std::string_view content) {
+    if (content.starts_with("\xef\xbb\xbf")) content.remove_prefix(3);
     Item item;
     item.rarity = item_rarity(content);
+    const bool unique = item.rarity == "unique";
+    const int name_line_limit = unique || item.rarity == "magic" || item.rarity == "rare" ? 2 : 1;
+    int remaining_name_lines = name_line_limit;
     Affix* current = nullptr;
     bool before_sections = true;
     while (!content.empty()) {
@@ -170,10 +206,26 @@ Item parse_item(std::string_view content) {
         } else if (line.starts_with("物品类别") || line.starts_with("Item Class")) {
             item.recognized = true;
             item.map = line.find("地图") != line.npos || line.find("Map") != line.npos;
+            const auto wide = line.find("：");
+            const auto separator = std::min(wide, line.find(':'));
+            if (separator != line.npos) {
+                item.item_class = trim(std::string_view(line).substr(separator + (separator == wide ? std::string_view("：").size() : 1)));
+            }
         } else if (!before_sections) {
             property(item, line);
-        } else if (item.name.empty() && line.find(':') == line.npos && line.find("：") == line.npos) {
-            item.name = line;
+        } else if (item_rarity_field(line)) {
+            item.name.clear();
+            item.unique_name.reset();
+            remaining_name_lines = name_line_limit;
+        } else if (remaining_name_lines > 0 && line.find(':') == line.npos && line.find("：") == line.npos) {
+            if (unique && !item.name.empty()) {
+                item.unique_name = UniqueItemName{item.name, line};
+                item.name += ' ';
+                item.name += line;
+            } else {
+                item.name = line;
+            }
+            --remaining_name_lines;
         }
     }
     item.recognized = item.recognized || item.rarity.has_value() || item.quantity.has_value();

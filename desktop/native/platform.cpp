@@ -89,6 +89,7 @@ public:
     WindowInfo game() const override;
     std::pair<int, int> cursor() const override;
     bool failsafe() const override;
+    bool modifiers_pressed() const override;
     void move(int x, int y) override;
     void click(std::string_view button) override;
     void press(std::string_view key, bool game_only) override;
@@ -173,6 +174,13 @@ void WindowsPlatform::click(std::string_view button) {
     if (button == "right") pair_events(mouse(MOUSEEVENTF_RIGHTDOWN), mouse(MOUSEEVENTF_RIGHTUP));
     else if (button == "middle") pair_events(mouse(MOUSEEVENTF_MIDDLEDOWN), mouse(MOUSEEVENTF_MIDDLEUP));
     else pair_events(mouse(MOUSEEVENTF_LEFTDOWN), mouse(MOUSEEVENTF_LEFTUP));
+}
+
+bool WindowsPlatform::modifiers_pressed() const {
+    for (const auto key : {VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN}) {
+        if (GetAsyncKeyState(key) & 0x8000) return true;
+    }
+    return false;
 }
 
 void WindowsPlatform::press(std::string_view key, bool game_only) {

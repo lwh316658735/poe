@@ -37,7 +37,7 @@ bool trusted(const wchar_t* url) {
 struct Browser::State : std::enable_shared_from_this<Browser::State> {
     HWND window = nullptr;
     std::filesystem::path dir;
-    bool panel = false;
+    Page page = Page::main;
     bool desired_visible = true;
     bool loaded = false;
     Com<ICoreWebView2Controller> controller;
@@ -97,7 +97,9 @@ HRESULT Browser::State::attach(HRESULT status, ICoreWebView2Controller* value, b
         bounds();
         controller->put_IsVisible(desired_visible);
         auto url = std::wstring(local_page);
-        if (panel) url += L"#panel";
+        if (page == Page::task_panel) url += L"#panel";
+        else if (page == Page::trade_prices) url += L"#trade-prices";
+        else if (page == Page::trade_preview) url += L"#trade-preview";
         ok(web->Navigate(url.c_str()), "无法打开本地界面");
         return S_OK;
     } catch (const std::exception& error) {
@@ -121,7 +123,7 @@ void Browser::State::listeners() {
     const Com<ICoreWebView2Settings3> browser_keys(raw_browser_keys);
     ok(browser_keys->put_AreBrowserAcceleratorKeysEnabled(FALSE), "无法禁用 WebView2 浏览器快捷键");
 
-    if (panel) {
+    if (page == Page::task_panel) {
         ICoreWebView2Settings9* regions = nullptr;
         if (SUCCEEDED(settings->QueryInterface(IID_ICoreWebView2Settings9, reinterpret_cast<void**>(&regions)))) {
             const Com<ICoreWebView2Settings9> draggable(regions);
@@ -195,10 +197,10 @@ Browser::Browser() : state_(std::make_shared<State>()) {}
 Browser::~Browser() = default;
 
 void Browser::open(HWND owner, const std::filesystem::path& directory, const std::filesystem::path& profile,
-                   bool panel, std::function<void(Json)> request, std::function<void(std::string)> failed) {
+                   Page page, std::function<void(Json)> request, std::function<void(std::string)> failed) {
     state_->window = owner;
     state_->dir = directory;
-    state_->panel = panel;
+    state_->page = page;
     state_->request = std::move(request);
     state_->failure = std::move(failed);
     const std::weak_ptr weak = state_;

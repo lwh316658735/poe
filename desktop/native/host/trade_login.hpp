@@ -9,11 +9,13 @@ namespace poe {
 
 class TradeLoginWindow {
 public:
+    enum class Mode { sign_in, switch_account, restore, clear };
     using Cookie = std::function<void(std::string_view)>;
     using Closed = std::function<void(std::string_view)>;
 
     void open(HWND owner, const std::filesystem::path& directory, std::filesystem::path profile,
-              Cookie cookie, Closed closed);
+              Mode mode, std::string_view saved_session, Cookie cookie, Closed closed);
+    void poll();
     void close();
 
 private:

@@ -4,8 +4,14 @@
 
 #include <functional>
 #include <memory>
+#include <stop_token>
 
 namespace poe {
+
+struct TradeItemTarget {
+    WindowInfo window;
+    std::pair<int, int> cursor;
+};
 
 class Engine {
 public:
@@ -23,6 +29,8 @@ public:
     Json window_status() const;
     WindowInfo prepare_coordinate_capture(std::string_view expected_resolution) const;
     Json capture_coordinate(const WindowInfo& target, ScreenPoint point) const;
+    std::optional<TradeItemTarget> trade_target() const;
+    std::string copy_trade_item(const TradeItemTarget& target, std::stop_token stop);
 
 private:
     struct Impl;

@@ -53,6 +53,8 @@ public:
     void stop() { engine_.stop_all(); }
     WindowInfo prepare_coordinate_capture(std::string_view expected) const { return engine_.prepare_coordinate_capture(expected); }
     Json capture_coordinate(const WindowInfo& target, ScreenPoint point, std::string_view name);
+    std::optional<TradeItemTarget> trade_target() const { return engine_.trade_target(); }
+    std::string copy_trade_item(const TradeItemTarget& target, std::stop_token stop) { return engine_.copy_trade_item(target, stop); }
     std::optional<MainWindowSize> load_main_window_size() const { return configuration_.load_main_window_size(); }
     void save_main_window_size(const MainWindowSize& size) const { configuration_.save_main_window_size(size); }
 
@@ -315,6 +317,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             [&](auto message) { runtime.log(message); },
             [&](auto expected) { return runtime.prepare_coordinate_capture(expected); },
             [&](const auto& target, auto point, auto name) { return runtime.capture_coordinate(target, point, name); },
+            [&] { return runtime.trade_target(); },
+            [&](const auto& target, auto stop) { return runtime.copy_trade_item(target, stop); },
             [&] { return runtime.load_main_window_size(); },
             [&](const auto& size) { runtime.save_main_window_size(size); },
             options.smoke,

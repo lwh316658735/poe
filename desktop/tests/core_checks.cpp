@@ -168,11 +168,29 @@ void settings_persistence_checks(ConfigStore& imported, const fs::path& scratch)
         "settings update did not persist after retrying");
 }
 
+void trade_settings_checks(const fs::path& scratch) {
+    const auto dir = scratch / "trade-legacy";
+    fs::create_directory(dir);
+    write_text_file(dir / fs::path(u8"应用设置.json"), R"({"未知设置":"保留"})");
+    ConfigStore settings(dir);
+    expect(text(settings.documents().at("settings"), "trade_league") == "standard" &&
+        text(settings.documents().at("settings"), "trade_hotkey") == "alt+d", "legacy trade defaults missing");
+    settings.update_settings({{"trade_league", "season"}, {"trade_hotkey", "ctrl+d"}});
+    const ConfigStore reloaded(dir);
+    expect(text(reloaded.documents().at("settings"), "trade_league") == "season" &&
+        text(reloaded.documents().at("settings"), "trade_hotkey") == "ctrl+d" &&
+        text(reloaded.documents().at("settings"), "未知设置") == "保留", "trade settings did not persist");
+    expect_rejected([&] { settings.update_settings({{"trade_league", "invalid"}}); }, "查价区服无效");
+    settings.update_settings({{"trade_hotkey", ""}});
+    expect(text(ConfigStore(dir).documents().at("settings"), "trade_hotkey", "alt+d").empty(), "clearing trade shortcut did not persist");
+}
+
 void persistence_checks() {
     const auto scratch = fs::temp_directory_path() / ("poe-core-checks-" +
         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(scratch);
     struct Cleanup { fs::path path; ~Cleanup() { std::error_code error; fs::remove_all(path, error); } } cleanup{scratch};
+    trade_settings_checks(scratch);
     ConfigStore source(scratch / "old");
     auto settings = source.documents().at("settings");
     settings["未知设置"] = Json::array({1, 2});
@@ -218,17 +236,55 @@ public:
     bool failsafe() const override { return false; }
     void move(int, int) override {}
     void click(std::string_view button) override { if (on_click) on_click(button); }
-    void press(std::string_view key, bool) override { pressed.emplace_back(key); }
+    void press(std::string_view key, bool game_only) override {
+        pressed.emplace_back(key);
+        if (on_press) on_press(key, game_only);
+    }
     void hold(std::string_view key) override { held.emplace_back(key); }
     void release(std::string_view key) override { released.emplace_back(key); }
-    void clear_clipboard() override {}
-    std::uint32_t clipboard_sequence() const override { return 0; }
-    std::string read_clipboard(std::optional<std::uint32_t>) override { return {}; }
+    void clear_clipboard() override { ++clears; clipboard_text.clear(); }
+    std::uint32_t clipboard_sequence() const override { return clipboard_version; }
+    std::string read_clipboard(std::optional<std::uint32_t> version) override {
+        return version == clipboard_version ? std::string{} : clipboard_text;
+    }
     WindowInfo target{1, true, 0, 0, 800, 600};
     std::pair<int, int> pointer{10, 10};
     std::function<void(std::string_view)> on_click;
+    std::function<void(std::string_view, bool)> on_press;
+    std::string clipboard_text;
+    std::uint32_t clipboard_version = 0;
+    int clears = 0;
     std::vector<std::string> held, released, pressed;
 };
+
+void trade_capture_checks() {
+    auto platform = std::make_unique<FakePlatform>();
+    auto& input = *platform;
+    const auto verify_copy = [&](std::string_view key, bool game_only) {
+        expect(key == "c" && game_only && input.held.back() == "ctrl", "trade copy did not send game-only Ctrl+C");
+    };
+    Engine engine([](const auto&, const auto&) {}, std::move(platform));
+    const auto target = engine.trade_target();
+    expect(target.has_value(), "foreground game was not eligible");
+    input.clipboard_text = "old clipboard item";
+    input.on_press = verify_copy;
+    expect(engine.copy_trade_item(*target, {}).empty() && input.clears == 0, "trade copy accepted stale clipboard or cleared it");
+    input.on_press = [&](auto key, auto game_only) {
+        verify_copy(key, game_only);
+        ++input.clipboard_version;
+        input.clipboard_text = "new clipboard item";
+    };
+    expect(engine.copy_trade_item(*target, {}) == "new clipboard item", "fresh clipboard was ignored");
+    input.on_press = [&](auto, auto) { input.target.foreground = false; };
+    expect_rejected([&] { engine.copy_trade_item(*target, {}); }, "游戏窗口或鼠标位置已变化");
+    expect(input.held == input.released && !engine.trade_target(), "focus loss retained keys or allowed capture");
+    input.target.foreground = true;
+    input.on_press = {};
+    const Json documents{{"timing", {{"tasks", {{"busy", {{"key", "a"}, {"interval", 1000}}}}}}}};
+    engine.start("timing", "busy", documents, true);
+    expect_rejected([&] { engine.copy_trade_item(*target, {}); }, "请先停止正在运行的任务和连点");
+    engine.stop_all();
+}
 
 void place_item_checks() {
     for (const auto& params : {Json::object(), Json{{"hold_shift", false}}, Json{{"hold_shift", true}}}) {
@@ -405,6 +461,7 @@ int main() {
         sequence_checks();
         parser_checks();
         persistence_checks();
+        trade_capture_checks();
         place_item_checks();
         round_end_checks();
         coordinate_capture_checks();

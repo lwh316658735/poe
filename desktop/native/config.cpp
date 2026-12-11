@@ -1,4 +1,5 @@
 #include "config.hpp"
+#include "trade_settings.hpp"
 #include "flow_graph.hpp"
 #include "resolution.hpp"
 
@@ -48,6 +49,7 @@ Json defaults() {
             {"task_panel_x", 10}, {"task_panel_y", 10}, {"task_panel_transparency", 0}, {"task_startup_delay", 500},
             {"timing_task_requires_poe_foreground", true}, {"prompt_on_close", true},
             {"minimize_to_tray_on_close", false},
+            {trade_league_setting, permanent_trade_league}, {trade_hotkey_setting, default_trade_hotkey},
         }},
         {"coordinates", Json::object()},
         {"timing", {{"task_counter", 0}, {"tasks", Json::object()}}},
@@ -239,6 +241,10 @@ void ConfigStore::save(std::string_view document, Json value) {
 
 const Json& ConfigStore::update_settings(const Json& changes) {
     if (!changes.is_object()) throw std::runtime_error("应用设置改动须为 JSON 对象");
+    if (changes.contains(trade_league_setting)) {
+        const auto league = text(changes, trade_league_setting);
+        if (league != permanent_trade_league && league != seasonal_trade_league) throw std::runtime_error("查价区服无效");
+    }
     auto settings = documents_.at("settings");
     settings.update(changes);
     if (settings != documents_.at("settings")) save("settings", std::move(settings));

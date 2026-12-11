@@ -7,13 +7,14 @@ namespace poe {
 
 class Browser {
 public:
+    enum class Page { main, task_panel, trade_prices, trade_preview };
     Browser();
     ~Browser();
     Browser(const Browser&) = delete;
     Browser& operator=(const Browser&) = delete;
 
     void open(HWND owner, const std::filesystem::path& directory, const std::filesystem::path& profile,
-              bool panel, std::function<void(Json)> request, std::function<void(std::string)> failed);
+              Page page, std::function<void(Json)> request, std::function<void(std::string)> failed);
     void resize(HWND owner);
     void visible(bool value);
     bool ready() const;

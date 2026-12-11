@@ -30,6 +30,10 @@ private:
     std::set<std::string> keys_;
 };
 
+// The caller serializes clipboard access for the full copy operation.
+std::string copy_game_item(Platform& platform, InputSession& input, std::stop_token stop,
+    const std::function<void()>& check_target, std::chrono::milliseconds timeout, bool clear_before_copy);
+
 class TaskExecution {
 public:
     TaskExecution(Platform& platform, std::mutex& clipboard_mutex, Json documents, std::stop_token stop, Engine::Emit emit);
@@ -67,8 +71,6 @@ private:
     bool find_quantity(const std::string& item);
     ItemDetection detect(ItemDetectionChecks checks);
     void clear_task_clipboard(const Task& task);
-    // The caller holds clipboard_mutex_ across the clipboard operation.
-    void clear_clipboard_with_retry(const std::function<void()>& check_target);
     std::string copy_item(double before = 0.05, const std::function<void()>& verify_target = {},
         std::chrono::milliseconds response_timeout = std::chrono::milliseconds(250), bool clear_before_copy = true);
     ItemSnapshot copy_confirmed_item(bool clear_before_copy, const std::function<void()>& verify_target,

@@ -139,36 +139,7 @@ std::string_view trim(std::string_view line) {
     return line.substr(first, line.find_last_not_of(space) - first + 1);
 }
 
-bool unidentified_line(std::string_view line) {
-    constexpr std::string_view label = "未鉴定";
-    constexpr std::string_view tier_suffix = "阶";
-    if (line == label) return true;
-    if (!line.starts_with(label)) return false;
-    line = trim(line.substr(label.size()));
-    if (line.starts_with("（") && line.ends_with("）")) {
-        line.remove_prefix(std::string_view("（").size());
-        line.remove_suffix(std::string_view("）").size());
-    } else if (line.starts_with('(') && line.ends_with(')')) {
-        line.remove_prefix(1);
-        line.remove_suffix(1);
-    } else {
-        return false;
-    }
-    line = trim(line);
-    if (!line.ends_with(tier_suffix)) return false;
-    const auto tier = trim(line.substr(0, line.size() - tier_suffix.size()));
-    return tier.size() == 1 && tier.front() >= '1' && tier.front() <= '5';
-}
-
-std::optional<std::string> rarity_name(std::string_view line) {
-    const auto separator = line.find(':');
-    const auto wide_separator = line.find("：");
-    const auto split = std::min(separator, wide_separator);
-    if (split == std::string_view::npos) return std::nullopt;
-    auto header = std::string(trim(line.substr(0, split)));
-    std::erase_if(header, [](char ch) { return ch == ' ' || ch == '\t'; });
-    if (header != "稀有度" && header != "Rarity" && header != "rarity") return std::nullopt;
-    const auto value = trim(line.substr(split + (split == wide_separator ? std::string_view("：").size() : 1)));
+std::optional<std::string> rarity_name(std::string_view value) {
     if (value == "普通" || value == "Normal") return "normal";
     if (value == "魔法" || value == "Magic") return "magic";
     if (value == "稀有" || value == "Rare") return "rare";
@@ -275,8 +246,9 @@ ItemDetection parse_item_detection(std::string_view clipboard, ItemDetectionChec
     while (!clipboard.empty()) {
         const auto end = clipboard.find('\n');
         const auto line = trim(clipboard.substr(0, end));
-        if (checks.unidentified && unidentified_line(line)) result.unidentified = true;
-        if (checks.corruption && (line == "已腐化" || line == "二次腐化")) result.corrupted = true;
+        const auto status = checks.unidentified || checks.corruption ? item_status_line(line) : std::nullopt;
+        if (checks.unidentified && status == ItemStatus::unidentified) result.unidentified = true;
+        if (checks.corruption && (status == ItemStatus::corrupted || status == ItemStatus::twice_corrupted)) result.corrupted = true;
         if (result.affix_counts) {
             const auto kind = affix_header_kind(line);
             if (kind == AffixKind::prefix) ++result.affix_counts->prefix;
@@ -289,13 +261,26 @@ ItemDetection parse_item_detection(std::string_view clipboard, ItemDetectionChec
     return result;
 }
 
+std::optional<std::string_view> item_rarity_field(std::string_view line) {
+    const auto separator = line.find(':');
+    const auto wide_separator = line.find("：");
+    const auto split = std::min(separator, wide_separator);
+    if (split == std::string_view::npos) return std::nullopt;
+    auto header = std::string(trim(line.substr(0, split)));
+    std::erase_if(header, [](char ch) { return ch == ' ' || ch == '\t'; });
+    if (header != "稀有度" && header != "Rarity" && header != "rarity") return std::nullopt;
+    return trim(line.substr(split + (split == wide_separator ? std::string_view("：").size() : 1)));
+}
+
 std::optional<std::string> item_rarity(std::string_view clipboard) {
     if (clipboard.starts_with("\xef\xbb\xbf")) clipboard.remove_prefix(3);
     while (!clipboard.empty()) {
         const auto end = clipboard.find('\n');
         const auto line = trim(clipboard.substr(0, end));
         if (line.starts_with("--------")) break;
-        if (auto rarity = rarity_name(line)) return rarity;
+        if (const auto field = item_rarity_field(line)) {
+            if (auto rarity = rarity_name(*field)) return rarity;
+        }
         if (end == std::string_view::npos) break;
         clipboard.remove_prefix(end + 1);
     }

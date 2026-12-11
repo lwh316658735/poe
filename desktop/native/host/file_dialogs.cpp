@@ -24,18 +24,19 @@ DialogPtr make_file_dialog(bool save) {
     return DialogPtr(dialog);
 }
 
-std::optional<std::filesystem::path> show_file_dialog(HWND owner, bool save, bool folder, bool log = false) {
+std::optional<std::filesystem::path> show_file_dialog(HWND owner, bool save, const wchar_t* folder_title = nullptr,
+                                                      bool log = false) {
     auto dialog = make_file_dialog(save);
     DWORD flags = FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST;
-    if (folder) flags |= FOS_PICKFOLDERS;
+    if (folder_title) flags |= FOS_PICKFOLDERS;
     else flags |= save ? FOS_OVERWRITEPROMPT : FOS_FILEMUSTEXIST;
     dialog->SetOptions(flags);
-    if (!folder) {
+    if (!folder_title) {
         const COMDLG_FILTERSPEC filter{log ? L"日志文件" : L"JSON 配置文件", log ? L"*.txt" : L"*.json"};
         dialog->SetFileTypes(1, &filter);
         if (save) dialog->SetDefaultExtension(log ? L"txt" : L"json");
     } else {
-        dialog->SetTitle(L"选择旧版 configs 目录");
+        dialog->SetTitle(folder_title);
     }
     const auto result = dialog->Show(owner);
     if (result == HRESULT_FROM_WIN32(ERROR_CANCELLED)) return std::nullopt;
@@ -51,8 +52,10 @@ std::optional<std::filesystem::path> show_file_dialog(HWND owner, bool save, boo
 
 }
 
-std::optional<std::filesystem::path> pick_folder(HWND owner) { return show_file_dialog(owner, false, true); }
-std::optional<std::filesystem::path> pick_task_file(HWND owner, bool save) { return show_file_dialog(owner, save, false); }
-std::optional<std::filesystem::path> pick_log_file(HWND owner) { return show_file_dialog(owner, true, false, true); }
+std::optional<std::filesystem::path> pick_folder(HWND owner, const wchar_t* title) {
+    return show_file_dialog(owner, false, title);
+}
+std::optional<std::filesystem::path> pick_task_file(HWND owner, bool save) { return show_file_dialog(owner, save); }
+std::optional<std::filesystem::path> pick_log_file(HWND owner) { return show_file_dialog(owner, true, nullptr, true); }
 
 }

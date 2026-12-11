@@ -3,6 +3,7 @@
 #include "../win_text.hpp"
 
 #include "webview_support.hpp"
+#include <cstring>
 #include <cwchar>
 
 namespace poe {
@@ -40,6 +41,7 @@ struct Browser::State : std::enable_shared_from_this<Browser::State> {
     Page page = Page::main;
     bool desired_visible = true;
     bool loaded = false;
+    Com<ICoreWebView2Environment> environment;
     Com<ICoreWebView2Controller> controller;
     Com<ICoreWebView2> web;
     std::function<void(Json)> request;
@@ -51,6 +53,7 @@ struct Browser::State : std::enable_shared_from_this<Browser::State> {
     void listeners();
     void incoming(ICoreWebView2WebMessageReceivedEventArgs* args) const;
     void bounds() const;
+    WritableBuffer share(std::size_t size, const Json& metadata, std::span<const std::uint8_t> data);
 };
 
 HRESULT Browser::State::create_controller(HRESULT status, ICoreWebView2Environment* environment) {
@@ -58,6 +61,7 @@ HRESULT Browser::State::create_controller(HRESULT status, ICoreWebView2Environme
         failure("无法启动 WebView2，请安装或修复 Microsoft Edge WebView2 Evergreen 运行时");
         return E_FAIL;
     }
+    if (page == Page::main) this->environment = retain(environment);
     const auto versioned = query<ICoreWebView2Environment10>(*environment, IID_ICoreWebView2Environment10);
     const auto options = startup_options(versioned.get());
     const auto weak = weak_from_this();
@@ -223,6 +227,34 @@ void Browser::send(const Json& message) {
     if (!state_->web) return;
     auto encoded = message.dump(-1, ' ', false, Json::error_handler_t::replace);
     state_->web->PostWebMessageAsJson(wide(encoded).c_str());
+}
+
+Browser::WritableBuffer Browser::State::share(std::size_t size, const Json& metadata, std::span<const std::uint8_t> data) {
+    if (!environment || !web) throw std::runtime_error("主窗口尚未就绪");
+    const auto buffers = query<ICoreWebView2Environment12>(*environment, IID_ICoreWebView2Environment12);
+    const auto messaging = query<ICoreWebView2_17>(*web, IID_ICoreWebView2_17);
+    if (!buffers || !messaging) throw std::runtime_error("请更新 WebView2 运行时后打开游戏资源");
+    ICoreWebView2SharedBuffer* raw = nullptr;
+    ok(buffers->CreateSharedBuffer(size, &raw), "无法分配资源共享缓冲区");
+    const std::shared_ptr<ICoreWebView2SharedBuffer> buffer(raw, [](auto* value) {
+        value->Close();
+        value->Release();
+    });
+    BYTE* destination = nullptr;
+    ok(buffer->get_Buffer(&destination), "无法访问资源共享缓冲区");
+    if (!data.empty()) std::memcpy(destination, data.data(), data.size());
+    const auto access = data.empty() ? COREWEBVIEW2_SHARED_BUFFER_ACCESS_READ_WRITE : COREWEBVIEW2_SHARED_BUFFER_ACCESS_READ_ONLY;
+    ok(messaging->PostSharedBufferToScript(buffer.get(), access, wide(metadata.dump()).c_str()), "无法向主窗口发送资源缓冲区");
+    return {{destination, size}, buffer};
+}
+
+void Browser::send_read_only_buffer(std::span<const std::uint8_t> data, const Json& metadata) {
+    if (data.empty()) throw std::runtime_error("资源缓冲区为空");
+    state_->share(data.size(), metadata, data);
+}
+
+Browser::WritableBuffer Browser::send_writable_buffer(std::size_t size, const Json& metadata) {
+    return state_->share(size, metadata, {});
 }
 
 }

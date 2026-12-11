@@ -1,12 +1,16 @@
 type Result = { id: string; result?: unknown; error?: { message: string } }
 type Event = { event: string; data: unknown }
+type BufferEvent = { additionalData: unknown; getBuffer: () => ArrayBuffer }
 type Bridge = {
   postMessage: (request: unknown) => void
-  addEventListener: (kind: 'message', callback: (event: MessageEvent) => void) => void
+  addEventListener(kind: 'message', callback: (event: MessageEvent) => void): void
+  addEventListener(kind: 'sharedbufferreceived', callback: (event: BufferEvent) => void): void
+  releaseBuffer(buffer: ArrayBuffer): void
 }
 const bridge = (window as unknown as { chrome?: { webview?: Bridge } }).chrome?.webview
 const pending = new Map<string, { resolve(value: unknown): void; reject(error: Error): void; timeout: number }>()
 const handlers = new Set<(event: Event) => void>()
+const bufferHandlers = new Set<(metadata: unknown, buffer: ArrayBuffer) => void>()
 let nextId = 1
 
 bridge?.addEventListener('message', ({data}) => {
@@ -22,6 +26,15 @@ bridge?.addEventListener('message', ({data}) => {
   window.clearTimeout(request.timeout)
   if (response.error) request.reject(new Error(response.error.message))
   else request.resolve(response.result)
+})
+
+if (typeof bridge?.releaseBuffer === 'function') bridge.addEventListener('sharedbufferreceived', event => {
+  const buffer = event.getBuffer()
+  try {
+    for (const handler of bufferHandlers) handler(event.additionalData, buffer)
+  } finally {
+    bridge.releaseBuffer(buffer)
+  }
 })
 
 export function invoke<T = unknown>(method: string, params: object = {}): Promise<T> {
@@ -40,4 +53,10 @@ export function invoke<T = unknown>(method: string, params: object = {}): Promis
 export function subscribe(handler: (event: Event) => void) {
   handlers.add(handler)
   return () => { handlers.delete(handler) }
+}
+
+// Subscribers consume the view synchronously, before WebView2 releases the shared memory.
+export function subscribeSharedBuffers(handler: (metadata: unknown, buffer: ArrayBuffer) => void) {
+  bufferHandlers.add(handler)
+  return () => { bufferHandlers.delete(handler) }
 }

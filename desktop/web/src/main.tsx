@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {invoke, subscribe} from './bridge'
 import {editableRow} from './editableRow'
 import {Check, Modal} from './forms'
+import {GameResourcesPage} from './gameResourcesPage'
 import {isRunning, type Document, type Fields, type Game, type Runtime, type State} from './model'
 import {AutomationPage, CoordinatesPage, GameStatus, SettingsPage, WorkflowPage} from './pages'
 import {useSettingsAutosave} from './settingsAutosave'
@@ -18,6 +19,7 @@ const pages = [
   ['automation','连点与定时'],
   ['coordinates','物品与背包'],
   ['trade','查价器'],
+  ['resources','游戏优化'],
   ['logs','执行日志'],
   ['settings','应用设置'],
 ] as const
@@ -183,6 +185,9 @@ function App() {
           action={run} report={report}/>}
         {page === 'coordinates' && <CoordinatesPage state={state} save={save} report={report}/>}
         {page === 'trade' && <TradeAuthPage settings={settings} change={changeSetting} report={report}/>}
+        {page === 'resources' && <GameResourcesPage
+          savedDirectory={typeof settings.game_resource_directory === 'string' ? settings.game_resource_directory : ''}
+          change={changeSetting} report={report}/>}
         {page === 'settings' && <SettingsPage settings={settings} canImportLegacy={state.canImportLegacy}
           change={changeSetting} action={run} report={report}/>}
         {page === 'logs' && <LogPage logs={logs} clear={() => setLogs([])} run={run}/>}

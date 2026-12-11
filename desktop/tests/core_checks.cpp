@@ -145,11 +145,14 @@ void resolution_persistence_checks(ConfigStore& config) {
 
 void settings_persistence_checks(ConfigStore& imported, const fs::path& scratch) {
     auto expected = imported.documents().at("settings");
+    expect(expected.at("game_resource_directory") == "", "old settings should default to no game directory");
+    constexpr auto resource_directory = "E:\\测试\\流放之路(511)";
+    imported.update_settings({{"game_resource_directory", resource_directory}});
     imported.update_settings({{"task_panel_transparency", 30}});
     imported.update_settings({{"task_panel_x", -100}, {"task_panel_y", 120}});
     const auto updated = imported.update_settings({{"left_hotkey", "f8"}, {"log_level", 2}});
     expected.update({{"task_panel_transparency", 30}, {"task_panel_x", -100}, {"task_panel_y", 120},
-        {"left_hotkey", "f8"}, {"log_level", 2}});
+        {"left_hotkey", "f8"}, {"log_level", 2}, {"game_resource_directory", resource_directory}});
     expect(updated == expected, "settings update lost another field or returned stale values");
     expect_rejected([&] { imported.update_settings(Json::array()); }, "应用设置改动须为 JSON 对象");
     expect(imported.documents().at("settings") == expected, "invalid settings update changed the document");
@@ -193,10 +196,12 @@ void persistence_checks() {
     trade_settings_checks(scratch);
     ConfigStore source(scratch / "old");
     auto settings = source.documents().at("settings");
+    settings.erase("game_resource_directory");
     settings["未知设置"] = Json::array({1, 2});
     settings["collect_hotkey"] = "f4";
     settings["coord_hotkey"] = "f5";
-    source.save("settings", settings);
+    fs::create_directory(scratch / "old");
+    write_text_file(scratch / "old" / fs::path(u8"应用设置.json"), settings.dump(2));
     write_text_file(scratch / "old" / fs::path(u8"物品坐标.json"), R"({"48x33":{"旧坐标":[10,20]}})");
     write_text_file(scratch / "old" / fs::path(u8"洗练任务.json"),
         R"({"tasks":{"1":{"name":"旧任务","resolution":"48x33","execution_steps":[]}}})");

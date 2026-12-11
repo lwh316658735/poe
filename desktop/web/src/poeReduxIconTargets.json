@@ -1,0 +1,264 @@
+{
+  "beast_black_morrigan": {
+    "name": "Black Morrigan",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leagueazmeri/gullgoliath/gullgoliathbeast.ot"
+    ]
+  },
+  "beast_wild_chimeral": {
+    "name": "Wild Chimeral",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leaguebestiary/reptiles/chimeraspiritbestiary.ot"
+    ]
+  },
+  "beast_craicic_croaker": {
+    "name": "Craicic Croaker",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leaguebestiary/amphibians/gemfrogbestiary.ot"
+    ]
+  },
+  "beast_craicic_spider_crab": {
+    "name": "Craicic Spider Crab",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leaguebestiary/crustaceans/crabspiderbestiary.ot"
+    ]
+  },
+  "beast_farric_ape": {
+    "name": "Farric Ape",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leaguebestiary/primates/bloodmonkeybestiary.ot"
+    ]
+  },
+  "beast_farric_tiger_alpha": {
+    "name": "Farric Tiger Alpha",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leaguebestiary/cats/tigerrare.ot",
+      "metadata/monsters/leaguebestiary/cats/tigerrarestandalone.ot"
+    ]
+  },
+  "beast_fenumal_hybrid_arachnid": {
+    "name": "Fenumal Hybrid Arachnid",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leaguebestiary/arachnids/spiderplatedbestiary.ot"
+    ]
+  },
+  "beast_fenumal_plagued_arachnid": {
+    "name": "Fenumal Plagued Arachnid",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leaguebestiary/arachnids/spiderplaguebestiary.ot"
+    ]
+  },
+  "beast_infested_ursa": {
+    "name": "Infested Ursa",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leaguebestiary/ursas/dropbearbestiary.ot",
+      "metadata/monsters/dropbear/dropbearcausticgroundondeath.ot",
+      "metadata/monsters/dropbear/dropbearnoambushcausticgroundondeath.ot",
+      "metadata/monsters/dropbear/dropbearparasite/dropbearnoambushparasiteondeath.ot",
+      "metadata/monsters/dropbear/dropbearparasite/dropbearspawnparasiteondeath.ot"
+    ]
+  },
+  "beast_saqawine_rhex": {
+    "name": "Saqawine Rhex",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leaguebestiary/avians/marakethbirdbestiary.ot"
+    ]
+  },
+  "beast_primal_crushclaw": {
+    "name": "Primal Crushclaw",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leagueharvest/blue/nessacrab.ot",
+      "metadata/monsters/leagueharvest/blue/nessacrabmemoryline.ot"
+    ]
+  },
+  "beast_primal_cystcaller": {
+    "name": "Primal Cystcaller",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leagueharvest/blue/goatman.ot",
+      "metadata/monsters/leagueharvest/blue/goatmanmemoryline.ot"
+    ]
+  },
+  "beast_primal_rhex_matriarch": {
+    "name": "Primal Rhex Matriarch",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leagueharvest/blue/rhexlarge.ot",
+      "metadata/monsters/leagueharvest/blue/rhexlargememoryline.ot"
+    ]
+  },
+  "beast_vivid_abberarach": {
+    "name": "Vivid Abberarach",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leagueharvest/green/platedscorpion.ot",
+      "metadata/monsters/leagueharvest/green/platedscorpionmemoryline.ot"
+    ]
+  },
+  "beast_vivid_vulture": {
+    "name": "Vivid Vulture",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leagueharvest/green/vultureparasite.ot",
+      "metadata/monsters/leagueharvest/green/vultureparasitememoryline.ot"
+    ]
+  },
+  "beast_vivid_watcher": {
+    "name": "Vivid Watcher",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leagueharvest/green/squid.ot",
+      "metadata/monsters/leagueharvest/green/squidmemoryline.ot"
+    ]
+  },
+  "beast_wild_brambleback": {
+    "name": "Wild Brambleback",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leagueharvest/red/bramblehulk.ot",
+      "metadata/monsters/leagueharvest/red/bramblehulkmemoryline.ot"
+    ]
+  },
+  "beast_wild_bristle_matron": {
+    "name": "Wild Bristle Matron",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leagueharvest/red/beasttier3.ot",
+      "metadata/monsters/leagueharvest/red/beasttier3memoryline.ot"
+    ]
+  },
+  "beast_wild_hellion_alpha": {
+    "name": "Wild Hellion Alpha",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leagueharvest/red/helliontier3.ot",
+      "metadata/monsters/leagueharvest/red/helliontier3memoryline.ot"
+    ]
+  },
+  "beast_war_hound": {
+    "name": "War Hound",
+    "kind": "beast",
+    "icon": "BlightBoss",
+    "files": [
+      "metadata/monsters/leagueharvest/red/hound.ot",
+      "metadata/monsters/leagueharvest/red/houndmemoryline.ot"
+    ]
+  },
+  "azmeri_altar": {
+    "name": "Altars",
+    "kind": "azmeri",
+    "icon": "IncursionCraftingBenchSacrifice",
+    "files": [
+      "metadata/miscellaneousobjects/azmeri/azmerialtarbase.ot"
+    ],
+    "activated": true
+  },
+  "azmeri_buff_effigy": {
+    "name": "Buff effigies",
+    "kind": "azmeri",
+    "icon": "DescensionShrine",
+    "files": [
+      "metadata/miscellaneousobjects/azmeri/azmeribuffeffigy.ot"
+    ],
+    "activated": true
+  },
+  "azmeri_dust_converter": {
+    "name": "Dust converters",
+    "kind": "azmeri",
+    "icon": "HarvestHorticraftingStation",
+    "files": [
+      "metadata/miscellaneousobjects/azmeri/azmeridustconverter.ot"
+    ],
+    "activated": true
+  },
+  "azmeri_flask_refill": {
+    "name": "Flask refills",
+    "kind": "azmeri",
+    "icon": "FlaskFountainFull",
+    "files": [
+      "metadata/miscellaneousobjects/azmeri/azmeriflaskrefill.ot"
+    ],
+    "activated": false
+  },
+  "azmeri_fuel_resupply": {
+    "name": "Fuel resupplies",
+    "kind": "azmeri",
+    "icon": "MemoryTear",
+    "files": [
+      "metadata/miscellaneousobjects/azmeri/azmerifuelresupply.ot"
+    ],
+    "activated": false
+  },
+  "azmeri_light_bomb": {
+    "name": "Light bombs",
+    "kind": "azmeri",
+    "icon": "MemoryTear",
+    "files": [
+      "metadata/miscellaneousobjects/azmeri/azmerilightbomb.ot"
+    ],
+    "activated": false
+  },
+  "azmeri_primalist": {
+    "name": "Primal wisps",
+    "kind": "wisp",
+    "icon": "LootFilterSmallCyanStar",
+    "files": [
+      "metadata/miscellaneousobjects/azmeri/azmeriresourceprimalist.ot",
+      "metadata/miscellaneousobjects/azmeri/azmeriresourceprimalisthigh.ot",
+      "metadata/miscellaneousobjects/azmeri/azmeriresourceprimalistlow.ot"
+    ],
+    "look": "primal"
+  },
+  "azmeri_voodoo": {
+    "name": "Vodoo wisps",
+    "kind": "wisp",
+    "icon": "LootFilterSmallPurpleStar",
+    "files": [
+      "metadata/miscellaneousobjects/azmeri/azmeriresourcevoodoo.ot",
+      "metadata/miscellaneousobjects/azmeri/azmeriresourcevoodoohigh.ot",
+      "metadata/miscellaneousobjects/azmeri/azmeriresourcevoodoolow.ot"
+    ],
+    "look": "vodoo"
+  },
+  "azmeri_warden": {
+    "name": "Warden wisps",
+    "kind": "wisp",
+    "icon": "LootFilterSmallYellowStar",
+    "files": [
+      "metadata/miscellaneousobjects/azmeri/azmeriresourcewarden.ot",
+      "metadata/miscellaneousobjects/azmeri/azmeriresourcewardenhigh.ot",
+      "metadata/miscellaneousobjects/azmeri/azmeriresourcewardenlow.ot"
+    ],
+    "look": "warden"
+  }
+}

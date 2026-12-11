@@ -20,6 +20,7 @@ configure_file(app.rc.in "${CMAKE_CURRENT_BINARY_DIR}/app.rc" @ONLY)
 set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/app.rc" APPEND PROPERTY OBJECT_DEPENDS "${POE_MANIFEST}")
 add_executable(PoeDesktop WIN32
     ../main.cpp browser.cpp coordinate_overlay.cpp file_dialogs.cpp hotkeys.cpp main_window_layout.cpp shell.cpp tray.cpp
+    resource_index_reader.cpp camera_commands.cpp camera_archive.cpp camera_files.cpp camera_patch_format.cpp
     trade_auth.cpp trade_auth_windows.cpp trade_http.cpp trade_item.cpp trade_item_catalog.cpp trade_item_preview.cpp
     trade_login.cpp trade_lookup.cpp trade_market.cpp trade_price_window.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/app.rc"
@@ -27,6 +28,16 @@ add_executable(PoeDesktop WIN32
 target_include_directories(PoeDesktop SYSTEM PRIVATE "${POE_WEBVIEW2_SDK}/build/native/include")
 target_link_libraries(PoeDesktop PRIVATE poe_core ole32 uuid shell32 user32 gdi32 dwmapi advapi32 winhttp)
 if(BUILD_TESTING)
+    add_executable(poe_resource_index_checks ../../tests/resource_index_checks.cpp file_dialogs.cpp resource_index_reader.cpp)
+    target_link_libraries(poe_resource_index_checks PRIVATE poe_core ole32 uuid)
+    add_test(NAME poe_resource_index_checks COMMAND poe_resource_index_checks)
+    add_executable(poe_camera_archive_checks ../../tests/camera_archive_checks.cpp
+        camera_archive.cpp camera_files.cpp camera_patch_format.cpp)
+    target_link_libraries(poe_camera_archive_checks PRIVATE poe_core advapi32)
+    if(MINGW)
+        target_link_options(poe_camera_archive_checks PRIVATE -municode)
+    endif()
+    add_test(NAME poe_camera_archive_checks COMMAND poe_camera_archive_checks)
     add_executable(poe_trade_auth_checks ../../tests/trade_auth_checks.cpp trade_auth.cpp)
     target_link_libraries(poe_trade_auth_checks PRIVATE poe_core)
     add_test(NAME poe_trade_auth_checks COMMAND poe_trade_auth_checks)

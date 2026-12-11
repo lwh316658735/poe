@@ -28,7 +28,7 @@ struct DesktopApp {
 };
 
 int run_desktop(HINSTANCE instance, DesktopApp app);
-std::optional<std::filesystem::path> pick_folder(HWND owner);
+std::optional<std::filesystem::path> pick_folder(HWND owner, const wchar_t* title = L"选择旧版 configs 目录");
 std::optional<std::filesystem::path> pick_task_file(HWND owner, bool save);
 std::optional<std::filesystem::path> pick_log_file(HWND owner);
 

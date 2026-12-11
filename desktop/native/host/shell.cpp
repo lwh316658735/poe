@@ -1,9 +1,11 @@
 #include "host.hpp"
 #include "appearance.hpp"
 #include "browser.hpp"
+#include "camera_commands.hpp"
 #include "coordinate_overlay.hpp"
 #include "hotkeys.hpp"
 #include "main_window_layout.hpp"
+#include "resource_index_reader.hpp"
 #include "trade_auth.hpp"
 #include "trade_login.hpp"
 #include "trade_lookup.hpp"
@@ -133,6 +135,8 @@ private:
     std::unique_ptr<Hotkeys> hotkeys_;
     CoordinateOverlay coordinate_overlay_;
     CoordinateCapture coordinate_capture_;
+    ResourceIndexReader resource_index_reader_;
+    CameraCommands camera_commands_;
     TradeAuth trade_auth_{windows_trade_auth(app_.profile)};
     TradeLoginWindow trade_login_;
     TradeLookup trade_lookup_{request_trade};
@@ -440,6 +444,15 @@ void Shell::failure(const std::string& error) {
 
 Json Shell::command(Window& origin, std::string_view method, const Json& params) {
     if (method == "hotkey.trigger") throw std::runtime_error("快捷键命令只能由 Windows 宿主触发");
+    if (method.starts_with("resources.")) {
+        if (origin.panel) throw std::runtime_error("请从主窗口打开游戏优化");
+        constexpr std::string_view camera = "resources.optimization.";
+        if (method.starts_with(camera)) {
+            return camera_commands_.command(method.substr(camera.size()), params,
+                resource_index_reader_.directory_for(text(params, "indexId")), origin.browser);
+        }
+        return resource_index_reader_.command(origin.handle, method, params, text(settings_, "game_resource_directory"));
+    }
     if (method.starts_with("trade.auth.")) return trade_auth_command(origin, method, params);
     if (method == "trade.shortcut.get" && !origin.panel) return hotkeys_ ? hotkeys_->trade_warning() : std::string{};
     if (method == "shell.coordinateCapture.start" || method == "shell.coordinateCapture.cancel") {
@@ -709,6 +722,10 @@ LRESULT Shell::message(Window& window, UINT id, WPARAM wparam, LPARAM lparam) {
         dispatch_coordinate_capture();
         forward_events();
         forward_trade_lookup();
+        resource_index_reader_.forward(
+            [this](auto data, const Json& metadata) { main_.browser.send_read_only_buffer(data, metadata); },
+            [this](const Json& message) { main_.browser.send(message); });
+        camera_commands_.forward(main_.browser);
         forward_trade_auth();
         return 0;
     }

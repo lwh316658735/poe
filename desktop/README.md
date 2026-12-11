@@ -104,6 +104,20 @@
 
 ## 命令行验收
 
+游戏资源浏览使用 Web Worker 中的 ooz-wasm 2.0.0（GPL-3.0-or-later）。该版本通过本机国服索引验证，解压代码约 130 kB，便携版运行时使用随应用打包的 WASM。该版本发布后更新较少，升级需重新核对真实索引和路径。现有打包流程会把该依赖的许可证加入 `licenses/web-dependencies.txt`。
+
+资源详情只解压目标文件覆盖的压缩块。DDS 预览在 Worker 内解码已验证的二维 RGBA8 和 BC1 至 BC3 等常见格式，便携版无需额外图像库或硬件纹理扩展。导出通过 WebView2 的另存对话框写入原始字节。
+
+数据表预览沿用资源解包链路，从 `.datc64` 的行数和分隔符确定行宽，并用 64 位偏移提取 UTF-16LE 字符串。便携版内置 2026-11-29 的 PoE 1 社区表结构快照，行宽匹配后才解析具名列。快照保留字段名、偏移和类型，每张表占一行，便于核对版本变化。上游许可证随包提供。[PoE 数据表工具](https://github.com/SnosMe/poe-dat-viewer) · [社区字段定义](https://github.com/poe-tool-dev/dat-schema)
+
+更新快照时，保存上游的 `schema.min.json` 到临时目录，然后在 `desktop/web` 运行 `node scripts/importDatSchema.mjs <schema.min.json>`。输出记录源文件日期和 SHA-256。常规构建直接使用仓库内的快照。
+
+在 `desktop/web` 中执行 `npm run build` 和 `npm run test:resources` 可以验证打包后的解析 Worker。给测试命令传入 `-- <游戏目录>` 还能检查该安装的实际资源索引。
+
+给 `npm run test:resources` 同时传入国服游戏目录和 CMake 生成的 `poe_camera_archive_checks.exe` 绝对路径，可以在临时副本上验证多个优化组合应用、资源读取和一键还原。
+
+游戏优化参考了 [PoeRedux](https://github.com/Gineticus/PoeRedux/tree/9048ffa01f01110f53db97e51bbe73fc05807b00) 的 MIT 许可实现及其词缀、目标图标和特效保留目录数据。移植复用现有的 Oodle 解压与 Windows 资源发布流程，便携版的许可证清单包含 PoeRedux 许可。
+
 在管理员 PowerShell 中，可用隔离目录和诊断日志执行隐藏窗口的启动检查。该模式等待 WebView2 页面与宿主握手后自动退出，全局快捷键保持停用。
 
 ```powershell

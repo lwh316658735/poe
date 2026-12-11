@@ -6,7 +6,9 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const output = process.argv[2]
 if (!output) throw new Error('缺少许可证输出路径')
 const lock = JSON.parse(readFileSync(resolve(root, 'package-lock.json'), 'utf8'))
-const contents = []
+const contents = ['PoE Tool Devs dat-schema · LICENSE\n' +
+  readFileSync(new URL('./poe-dat-schema-license.txt', import.meta.url), 'utf8'), 'PoeRedux · LICENSE\n' +
+  readFileSync(new URL('./poe-redux-license.txt', import.meta.url), 'utf8')]
 for (const [location, entry] of Object.entries(lock.packages)) {
   if (!location.startsWith('node_modules/') || entry.dev) continue
   const directory = resolve(root, location)

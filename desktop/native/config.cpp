@@ -48,7 +48,7 @@ Json defaults() {
             {"show_task_panel", true},
             {"task_panel_x", 10}, {"task_panel_y", 10}, {"task_panel_transparency", 0}, {"task_startup_delay", 500},
             {"timing_task_requires_poe_foreground", true}, {"prompt_on_close", true},
-            {"minimize_to_tray_on_close", false},
+            {"minimize_to_tray_on_close", false}, {"game_resource_directory", ""},
             {trade_league_setting, permanent_trade_league}, {trade_hotkey_setting, default_trade_hotkey},
         }},
         {"coordinates", Json::object()},

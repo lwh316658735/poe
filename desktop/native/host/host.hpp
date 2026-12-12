@@ -15,6 +15,7 @@ struct DesktopApp {
     std::filesystem::path directory;
     std::filesystem::path profile;
     Command command;
+    std::function<void(const Json&, std::stop_token)> hotkey;
     std::function<Json()> take_events;
     std::function<void()> stop;
     std::function<void(std::string_view)> diagnostic;
@@ -28,7 +29,7 @@ struct DesktopApp {
 };
 
 int run_desktop(HINSTANCE instance, DesktopApp app);
-std::optional<std::filesystem::path> pick_folder(HWND owner, const wchar_t* title = L"选择旧版 configs 目录");
+std::optional<std::filesystem::path> pick_folder(HWND owner, const wchar_t* title);
 std::optional<std::filesystem::path> pick_task_file(HWND owner, bool save);
 std::optional<std::filesystem::path> pick_log_file(HWND owner);
 

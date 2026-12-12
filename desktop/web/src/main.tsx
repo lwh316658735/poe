@@ -1,10 +1,11 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {invoke, subscribe} from './bridge'
+import {applyUpdate, type Update} from './configUpdates'
 import {editableRow} from './editableRow'
 import {Check, Modal} from './forms'
 import {GameResourcesPage} from './gameResourcesPage'
-import {isRunning, type Document, type Fields, type Game, type Runtime, type State} from './model'
+import {isRunning, type Document, type Edit, type Fields, type Game, type Runtime, type State} from './model'
 import {AutomationPage, CoordinatesPage, GameStatus, SettingsPage, WorkflowPage} from './pages'
 import {useSettingsAutosave} from './settingsAutosave'
 import {TradeAuthPage, type TradeAuthState} from './tradeAuthPage'
@@ -26,13 +27,33 @@ const pages = [
 type Page = typeof pages[number][0]
 type Log = {time: string; message: string}
 type AppClosePrompt = {kind: 'close'} | {kind: 'unsaved'; remember: boolean}
-const panel = location.hash === '#panel'
+type PanelState = Pick<State, 'runtime' | 'selectedTask' | 'window'> & {tasks: {id: string; name: string}[]}
 
-function Panel({state, run}: {state: State; run: (method: string, params?: object) => Promise<unknown>}) {
-  const tasks = Object.values(state.reforge.tasks).filter(task => !task.is_subtask)
+function Panel() {
+  const [state, setState] = useState<PanelState>()
+  const [error, setError] = useState('')
+  function report(value: unknown) { setError(value instanceof Error ? value.message : String(value)) }
+  async function run(method: string, params: object = {}) {
+    setError('')
+    try { await invoke(method, params) }
+    catch (value) { report(value) }
+  }
+  useEffect(() => {
+    function refresh() { return invoke<PanelState>('app.get').then(setState) }
+    void refresh().then(() => run('app.ready')).catch(report)
+    return subscribe(event => {
+      if (event.event === 'config.changed') void refresh().catch(report)
+      if (event.event === 'window.status') setState(s => s && {...s,window:event.data as Game})
+      if (event.event === 'task.state') setState(s => s && {...s,runtime:event.data as Runtime})
+      if (event.event === 'task.selection') setState(s => s && {...s,selectedTask:String(event.data)})
+    })
+  }, [])
+  if (!state) return <p role="status">{error || '正在载入任务…'}</p>
+  const {tasks} = state
   return <div className="task-panel">
     <div className="section-heading task-panel-header"><GameStatus value={state.window}/>
       <button className="danger quiet" onClick={() => void run('task.stopAll')}>停止</button></div>
+    {error && <p role="alert" className="error">{error}</p>}
     <ul>{tasks.map(task => {
       const active = isRunning(state.runtime, 'reforge', task.id)
       const selected = state.selectedTask === task.id
@@ -40,10 +61,7 @@ function Panel({state, run}: {state: State; run: (method: string, params?: objec
       const edit = () => void run('shell.editTask',{id:task.id})
       return <li key={task.id} {...editableRow(selected, select, edit)}>
         <button type="button" className="name-button" aria-pressed={selected}>{task.name}</button>
-        <button className={active ? 'danger quiet' : 'quiet'} onClick={() => {
-          select()
-          void run(active ? 'task.stop' : 'task.start',{kind:'reforge',id:task.id,delayed:true})
-        }}>{active ? '停止' : '运行'}</button></li>
+        {active && <button className="danger" onClick={() => void run('task.stop',{kind:'reforge',id:task.id})}>停止</button>}</li>
     })}</ul>
     {!tasks.length && <p className="muted">暂无可运行任务。</p>}
   </div>
@@ -100,13 +118,32 @@ function App() {
   const report = useCallback((value: unknown) => setError(value instanceof Error ? value.message : String(value)), [])
   const confirmSettings = useCallback((settings: Fields) => setState(current => current && {...current,settings}), [])
   const {pending: pendingSettings, change: changeSetting, wait: waitForSettings} = useSettingsAutosave(confirmSettings, report)
-  async function refresh() { setState(await invoke<State>('app.get')) }
-  async function save(document: Document, value: object) { await invoke('config.save', {document,value}) }
-  async function run(method: string, params: object = {}) {
+  const versions = useRef<Partial<State['versions']>>({})
+  async function refresh() {
+    const current = await invoke<State>('app.get')
+    versions.current = {...current.versions}
+    setState(current)
+  }
+  async function syncConfig({document, version}: Update) {
+    if ((versions.current[document] ?? -1) >= version) return
+    const result = await invoke<Update>('config.get', {document})
+    versions.current[document] = Math.max(result.version, versions.current[document] ?? 0)
+    setState(current => current && applyUpdate(current, result))
+  }
+  async function save(document: Document, edit: Edit) {
+    const result = await invoke<Update>('config.mutate', {document,...edit})
+    if ((versions.current[document] ?? 0) + 1 !== result.version) await syncConfig(result)
+    else {
+      versions.current[document] = result.version
+      setState(current => current && applyUpdate(current, result, edit))
+    }
+    return result.version
+  }
+  const run = useCallback(async (method: string, params: object = {}) => {
     setError('')
     try { return await invoke(method,params) }
     catch (value) { report(value); return undefined }
-  }
+  }, [report])
   async function exit(remember: boolean) {
     await waitForSettings()
     await invoke('shell.exit', {remember})
@@ -130,12 +167,13 @@ function App() {
   useEffect(() => {
     void refresh().catch(report)
     return subscribe(event => {
-      if (event.event === 'app.changed') void refresh().catch(report)
+      if (event.event === 'config.changed') void syncConfig(event.data as Update).catch(report)
       else if (event.event === 'task.state') setState(current => current && {...current,runtime:event.data as Runtime})
       else if (event.event === 'window.status') setState(current => current && {...current,window:event.data as Game})
+      else if (event.event === 'shell.shortcutsUnavailable') setState(current => current && {...current, shortcutsAvailable:false})
       else if (event.event === 'trade.auth.changed') setTradeRecoveryFailed((event.data as TradeAuthState).startupRecoveryFailed)
       else if (event.event === 'task.selection') setState(current => current && {...current,selectedTask:String(event.data)})
-      else if (event.event === 'shell.taskEditRequested' && !panel && typeof event.data === 'string') {
+      else if (event.event === 'shell.taskEditRequested' && typeof event.data === 'string') {
         if (document.querySelector('dialog[open]')) { report('请先关闭当前对话框，再编辑其他任务。'); return }
         setPage('workflow')
         setEditRequest(event.data)
@@ -148,8 +186,8 @@ function App() {
           void finish(false, false, true).catch(report)
           return
         }
-        void waitForSettings().then(() => invoke<State>('app.get')).then(current => {
-          if (current.settings.prompt_on_close === false) return finish(current.settings.minimize_to_tray_on_close === true,false)
+        void waitForSettings().then(() => invoke<{value: Fields}>('config.get', {document:'settings'})).then(({value: settings}) => {
+          if (settings.prompt_on_close === false) return finish(settings.minimize_to_tray_on_close === true,false)
           setPrompt(previous => previous ?? {kind:'close'})
         }).catch(report)
       }
@@ -157,7 +195,6 @@ function App() {
   }, [])
   if (!state) return <main className="opening" role="status"><h1>流放之路工具</h1>
     <p>{error || '正在载入应用…'}</p>{error && <button onClick={() => void refresh().catch(report)}>重试</button>}</main>
-  if (panel) return <><Panel state={state} run={run}/>{error && <p className="error" role="alert">{error}</p>}</>
   const settings = {...state.settings, ...pendingSettings}
   const runningCount = state.runtime.running.length
   return <div className="app-layout">
@@ -165,7 +202,7 @@ function App() {
       <div className="brand"><img src={gameIcon} alt="" className="brand-icon"/><h1>流放之路工具</h1></div>
       <nav aria-label="主导航">{pages.map(([key,name]) => <button key={key} aria-current={page === key ? 'page' : undefined}
         onClick={() => {setPage(key);setError('')}}>{name}</button>)}</nav>
-      <div className="sidebar-footer"><kbd>Esc</kbd><span>停止所有任务</span></div>
+      <div className="sidebar-footer">{state.shortcutsAvailable ? <><kbd>Esc</kbd><span>停止所有任务</span></> : <span>快捷键不可用，已禁止启动</span>}</div>
     </aside>
     <main className="workspace">
       <header className="workspace-header">
@@ -188,8 +225,7 @@ function App() {
         {page === 'resources' && <GameResourcesPage
           savedDirectory={typeof settings.game_resource_directory === 'string' ? settings.game_resource_directory : ''}
           change={changeSetting} report={report}/>}
-        {page === 'settings' && <SettingsPage settings={settings} canImportLegacy={state.canImportLegacy}
-          change={changeSetting} action={run} report={report}/>}
+        {page === 'settings' && <SettingsPage settings={settings} change={changeSetting} report={report}/>}
         {page === 'logs' && <LogPage logs={logs} clear={() => setLogs([])} run={run}/>}
       </div>
     </main>
@@ -204,5 +240,6 @@ if (element) {
   const root = createRoot(element)
   if (location.hash === '#trade-prices') root.render(<TradePricePopup/>)
   else if (location.hash === '#trade-preview') root.render(<TradeItemPreviewPage/>)
+  else if (location.hash === '#panel') root.render(<Panel/>)
   else root.render(<App/>)
 }

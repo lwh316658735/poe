@@ -34,6 +34,8 @@ if (typeof bridge?.releaseBuffer === 'function') bridge.addEventListener('shared
     for (const handler of bufferHandlers) handler(event.additionalData, buffer)
   } finally {
     bridge.releaseBuffer(buffer)
+    const transfer = (event.additionalData as {transfer?: unknown} | null)?.transfer
+    if (typeof transfer === 'string') bridge.postMessage({v:1, method:'buffer.released', transfer})
   }
 })
 
@@ -41,12 +43,22 @@ export function invoke<T = unknown>(method: string, params: object = {}): Promis
   if (!bridge) return Promise.reject(new Error('请从桌面应用打开此界面。'))
   const id = String(nextId++)
   return new Promise<T>((resolve, reject) => {
+    const request = {v: 1, id, method, params}
+    if (JSON.stringify(request).length > 2_097_152) {
+      reject(new Error('请求超过应用通信上限，请缩小单项内容后重试。'))
+      return
+    }
     const timeout = window.setTimeout(() => {
       pending.delete(id)
       reject(new Error('应用响应超时。'))
     }, 120_000)
     pending.set(id, {resolve: value => resolve(value as T), reject, timeout})
-    bridge.postMessage({v: 1, id, method, params})
+    try { bridge.postMessage(request) }
+    catch (error) {
+      pending.delete(id)
+      window.clearTimeout(timeout)
+      reject(error)
+    }
   })
 }
 

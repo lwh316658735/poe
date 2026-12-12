@@ -74,7 +74,9 @@ void pair_events(INPUT down, INPUT up) {
     std::array events{down, up};
     const auto sent = SendInput(static_cast<UINT>(events.size()), events.data(), sizeof(INPUT));
     if (sent == events.size()) return;
-    if (sent == 1) SendInput(1, &up, sizeof(INPUT));
+    if (sent == 1 && !SendInput(1, &up, sizeof(INPUT)) && !SendInput(1, &up, sizeof(INPUT))) {
+        throw std::runtime_error("Windows 未能释放输入，请检查按键或鼠标状态");
+    }
     throw std::runtime_error("Windows 未能完成输入，请检查游戏权限及窗口状态");
 }
 

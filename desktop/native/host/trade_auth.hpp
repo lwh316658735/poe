@@ -63,6 +63,7 @@ private:
     std::optional<TradeCredential> saved_;
     std::string candidate_;
     std::string message_;
+    Json clear_result_ = nullptr;
     std::future<TradeCheck> result_;
     std::jthread worker_;
     Source source_ = Source::saved;

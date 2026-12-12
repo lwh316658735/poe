@@ -59,7 +59,8 @@ Json defaults() {
 }
 
 Json read_json(const fs::path& file) {
-    if (!fs::is_regular_file(file) || fs::file_size(file) > max_json_bytes) throw std::runtime_error("配置文件不存在或过大");
+    if (!fs::is_regular_file(file)) throw std::runtime_error("配置文件不存在");
+    if (fs::file_size(file) > max_json_bytes) throw std::runtime_error("配置文件超过 32 MiB，请先备份并缩小文件");
     std::ifstream input(file, std::ios::binary);
     if (!input) throw std::runtime_error("无法打开配置文件");
     auto result = Json::parse(input);
@@ -96,7 +97,13 @@ void write_atomic(const fs::path& file, std::string_view value) {
     }
 }
 
-void write_json(const fs::path& file, const Json& value) { write_atomic(file, value.dump(2) + '\n'); }
+void write_json(const fs::path& file, const Json& value) {
+    const auto bytes = value.dump(2) + '\n';
+    if (bytes.size() > max_json_bytes) {
+        throw std::runtime_error("保存后配置超过 32 MiB（" + std::to_string(bytes.size()) + " 字节），已保留原文件");
+    }
+    write_atomic(file, bytes);
+}
 
 fs::path window_size_path(const fs::path& directory) {
     auto path = directory.lexically_normal();
@@ -185,20 +192,17 @@ void validate_task_resolutions(const Json& next, const Json& previous) {
     }
 }
 
-Json read_documents(const fs::path& directory, bool for_import) {
+Json read_documents(const fs::path& directory) {
     auto data = defaults();
-    bool found = false;
     for (const auto& [name, _] : files) {
         const auto path = directory / filename(name);
         if (!fs::exists(path)) continue;
-        found = true;
         try {
-            data[name] = normalized(name, read_json(path), for_import);
+            data[name] = normalized(name, read_json(path), false);
         } catch (const std::exception& error) {
             throw std::runtime_error(std::string(name) + " 配置读取失败：" + error.what());
         }
     }
-    if (for_import && !found) throw std::runtime_error("该目录没有旧版配置文件");
     return data;
 }
 
@@ -207,11 +211,7 @@ Json read_documents(const fs::path& directory, bool for_import) {
 void write_text_file(const fs::path& file, std::string_view contents) { write_atomic(file, contents); }
 
 ConfigStore::ConfigStore(std::filesystem::path directory)
-    : directory_(std::move(directory)), documents_(read_documents(directory_, false)) {}
-
-bool ConfigStore::has_local_data() const {
-    return fs::exists(directory_);
-}
+    : directory_(std::move(directory)), documents_(read_documents(directory_)) {}
 
 std::optional<MainWindowSize> ConfigStore::load_main_window_size() const {
     const auto path = window_size_path(directory_);
@@ -228,6 +228,72 @@ void ConfigStore::save_main_window_size(const MainWindowSize& size) const {
     write_json(path, {{"width", size.width}, {"height", size.height}, {"maximized", size.maximized}});
 }
 
+// 版本只在当前进程内有效。删除的键保留版本，避免旧编辑会话把它重新写回。
+void ConfigStore::record_changes(std::string_view document, const Json& next) {
+    const auto revision = versions_.at(document).get<std::uint64_t>() + 1;
+    const auto& before = documents_.at(document);
+    const auto compare = [&](const std::string& group, const Json& a, const Json& b) {
+        for (const auto& [id, value] : a.items())
+            if (!b.contains(id) || member(b, id) != value) modified_[{group, id}] = revision;
+        for (const auto& [id, value] : b.items())
+            if (!a.contains(id)) modified_[{group, id}] = revision;
+    };
+    if (document == "timing" || document == "reforge") {
+        compare(std::string(document), before.at("tasks"), next.at("tasks"));
+    } else if (document == "coordinates") {
+        for (const auto& [resolution, entries] : next.items())
+            compare("coordinates/" + resolution, member(before, resolution), entries);
+        for (const auto& [resolution, entries] : before.items())
+            if (!next.contains(resolution)) compare("coordinates/" + resolution, entries, Json::object());
+    }
+    versions_.at(document) = revision;
+}
+
+Json ConfigStore::changed_document(const Json& change) const {
+    const auto name = text(change, "document");
+    const auto op = text(change, "op");
+    const auto id = text(change, "id");
+    const auto resolution = text(change, "resolution");
+    const bool coordinate = name == "coordinates";
+    const bool tasks = name == "timing" || name == "reforge";
+    const bool clear = name == "timing" && op == "clear";
+    if (!tasks && !coordinate && name != "inventory") throw std::runtime_error("未知配置");
+    if (!member(change, "version").is_number_integer()) throw std::runtime_error("配置版本缺失");
+    const auto revision = change.at("version").get<std::uint64_t>();
+    const auto current = versions_.at(name).get<std::uint64_t>();
+    const auto key = Entry{coordinate ? "coordinates/" + resolution : name, id};
+    const auto last = modified_.find(key);
+    if (revision > current || ((clear || name == "inventory") && revision != current) ||
+        (last != modified_.end() && last->second > revision))
+        throw std::runtime_error("配置已更新，已保留当前草稿。请核对最新内容后重新编辑。");
+    const auto& value = member(change, "value");
+    if (name == "inventory" && op == "replace" && value.is_object()) return value;
+    auto next = documents_.at(name);
+    if (clear) { next["tasks"] = Json::object(); return next; }
+    if ((!coordinate && !tasks) || id.empty() || (op != "put" && op != "remove"))
+        throw std::runtime_error("无效的配置修改");
+    if (coordinate && resolution.empty()) throw std::runtime_error("缺少分辨率");
+    if (coordinate && !next.contains(resolution)) {
+        const auto& initial = member(change, "initial");
+        if (!initial.is_null() && !initial.is_object()) throw std::runtime_error("初始坐标组格式无效");
+        for (const auto& [item, position] : initial.items()) {
+            if (item.empty() || position != Json::array({0, 0})) throw std::runtime_error("初始坐标须为零");
+        }
+        next[resolution] = initial.is_object() ? initial : Json::object();
+    }
+    auto& entries = next.at(coordinate ? resolution : "tasks");
+    if (op == "remove") entries.erase(id);
+    else {
+        if (coordinate && (!value.is_array() || value.size() != 2 || !value[0].is_number() || !value[1].is_number()))
+            throw std::runtime_error("坐标格式无效");
+        if (tasks && (!value.is_object() || (name == "timing" && member(value, "id").dump() != id)))
+            throw std::runtime_error("任务 ID 与配置索引不一致");
+        if (tasks) next["task_counter"] = std::max(integer(next, "task_counter"), integer(change, "id"));
+        entries[id] = value;
+    }
+    return next;
+}
+
 void ConfigStore::save(std::string_view document, Json value) {
     const auto file = filename(document);
     auto checked = normalized(document, std::move(value), true);
@@ -236,6 +302,7 @@ void ConfigStore::save(std::string_view document, Json value) {
     if (document == "reforge") validate_task_resolutions(checked, documents_.at("reforge"));
     fs::create_directories(directory_);
     write_json(directory_ / file, checked);
+    record_changes(document, checked);
     documents_[std::string(document)] = std::move(checked);
 }
 
@@ -249,22 +316,6 @@ const Json& ConfigStore::update_settings(const Json& changes) {
     settings.update(changes);
     if (settings != documents_.at("settings")) save("settings", std::move(settings));
     return documents_.at("settings");
-}
-
-void ConfigStore::import_legacy(const fs::path& source) {
-    if (has_local_data()) throw std::runtime_error("新版已有配置目录，无法整体导入");
-    auto imported = read_documents(source, true);
-    const auto stage = staging_path(directory_);
-    if (!fs::create_directory(stage)) throw std::runtime_error("无法创建迁移暂存目录");
-    try {
-        for (const auto& [key, _] : files) write_json(stage / filename(key), imported.at(key));
-        fs::rename(stage, directory_);
-    } catch (...) {
-        std::error_code ignored;
-        fs::remove_all(stage, ignored);
-        throw;
-    }
-    documents_ = std::move(imported);
 }
 
 std::string ConfigStore::import_task(const fs::path& source) {

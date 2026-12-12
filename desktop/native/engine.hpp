@@ -22,9 +22,12 @@ public:
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
 
-    void start(std::string kind, std::string id, const Json& documents, bool delayed = false);
+    void start(std::string kind, std::string id, const Json& documents, bool delayed = false,
+               std::stop_token interrupt = {});
+    void start_timing(const Json& documents, std::stop_token interrupt);
     void stop(std::string_view kind, std::string_view id = {});
     void stop_all();
+    void shutdown();
     Json state() const;
     Json window_status() const;
     WindowInfo prepare_coordinate_capture(std::string_view expected_resolution) const;
@@ -33,6 +36,7 @@ public:
     std::string copy_trade_item(const TradeItemTarget& target, std::stop_token stop);
 
 private:
+    void launch(std::string kind, std::string id, Json snapshot, bool delayed, std::stop_token interrupt);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build",
+    "test:bridge": "node scripts/bridgeChecks.mjs",
     "test:resources": "node scripts/resourceIndexChecks.mjs"
   },
   "dependencies": {

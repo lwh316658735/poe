@@ -22,7 +22,7 @@ export interface EdgeRoute {
 
 interface Track { horizontal: boolean; fixed: number; low: number; high: number }
 interface RouteGeometry { points: Point[]; tracks: Track[]; radius: number }
-interface SearchArea { nodes: NodeBounds[]; padding: number; endpointLength: number }
+interface SearchArea { lanes?: Map<number, NodeBounds[]>[]; nodes: NodeBounds[]; padding: number; endpointLength: number }
 type SegmentCheck = (a: Point, b: Point) => boolean
 
 const distance = (a: Point, b: Point) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
@@ -44,13 +44,29 @@ function trackBetween(a: Point, b: Point): Track {
   return {horizontal, fixed: horizontal ? a.y : a.x, low: Math.min(from, to), high: Math.max(from, to)}
 }
 
-function segmentClear(a: Point, b: Point, boxes: NodeBounds[], endpoint?: string) {
+function segmentClear(a: Point, b: Point, boxes: NodeBounds[], endpoint?: string, destination?: string) {
   if (a.y === b.y) {
-    return !boxes.some(box => box.id !== endpoint && a.y > box.top && a.y < box.bottom &&
+    return !boxes.some(box => box.id !== endpoint && box.id !== destination && a.y > box.top && a.y < box.bottom &&
       Math.max(a.x, b.x) > box.left && Math.min(a.x, b.x) < box.right)
   }
-  return !boxes.some(box => box.id !== endpoint && a.x > box.left && a.x < box.right &&
+  return !boxes.some(box => box.id !== endpoint && box.id !== destination && a.x > box.left && a.x < box.right &&
     Math.max(a.y, b.y) > box.top && Math.min(a.y, b.y) < box.bottom)
+}
+
+// 正交网格中同一水平线或垂直线反复访问同一组障碍物。缓存仅在本次路由有效。
+function laneClear(area: SearchArea, a: Point, b: Point) {
+  if (!area.nodes.length) return true
+  const lanes = area.lanes ??= [new Map(), new Map()]
+  const horizontal = a.y === b.y
+  const cache = lanes[horizontal ? 0 : 1]
+  const at = horizontal ? a.y : a.x
+  let candidates = cache.get(at)
+  if (!candidates) {
+    candidates = horizontal ? area.nodes.filter(box => at > box.top && at < box.bottom)
+      : area.nodes.filter(box => at > box.left && at < box.right)
+    cache.set(at, candidates)
+  }
+  return segmentClear(a, b, candidates)
 }
 
 function separated(a: Point, b: Point, tracks: readonly Track[], spacing: number) {
@@ -62,8 +78,12 @@ function separated(a: Point, b: Point, tracks: readonly Track[], spacing: number
 }
 
 function routeLanes(start: Point, end: Point, boxes: NodeBounds[], tracks: readonly Track[], spacing: number) {
-  const xs = new Set([start.x, end.x, ...boxes.flatMap(box => [box.left, box.right])])
-  const ys = new Set([start.y, end.y, ...boxes.flatMap(box => [box.top, box.bottom])])
+  const xs = new Set([start.x, end.x])
+  const ys = new Set([start.y, end.y])
+  for (const box of boxes) {
+    xs.add(box.left).add(box.right)
+    ys.add(box.top).add(box.bottom)
+  }
   for (const {horizontal, fixed, low, high} of tracks) {
     const parallel = horizontal ? ys : xs
     const crossing = horizontal ? xs : ys
@@ -131,7 +151,7 @@ function findRoute({source, target, sourceId, targetId, targetSide}: Omit<EdgeRo
   tracks: readonly Track[], spacing: number): RouteGeometry | undefined {
   const {nodes, padding, endpointLength} = area
   if (targetSide === 'left' && source.y === target.y && source.x < target.x &&
-    segmentClear(source, target, nodes.filter(box => box.id !== targetId), sourceId) && separated(source, target, tracks, spacing)) {
+    segmentClear(source, target, nodes, sourceId, targetId) && separated(source, target, tracks, spacing)) {
     return {points:[source, target], tracks:[trackBetween(source, target)], radius:0}
   }
   const sourceBox = nodes.find(box => box.id === sourceId)
@@ -143,7 +163,7 @@ function findRoute({source, target, sourceId, targetId, targetSide}: Omit<EdgeRo
   }
   // Keep the middle of the route from turning around and retracing either port segment.
   const portSegments = [trackBetween(source, endOfLead), trackBetween(startOfTail, target)]
-  const clear: SegmentCheck = (a, b) => segmentClear(a, b, nodes) &&
+  const clear: SegmentCheck = (a, b) => laneClear(area, a, b) &&
     separated(a, b, portSegments, portSegmentClearance) && separated(a, b, tracks, spacing)
   const {xs, ys} = routeLanes(endOfLead, startOfTail, nodes, tracks, spacing)
   if (!nodes.length) {

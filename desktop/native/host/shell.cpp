@@ -4,6 +4,8 @@
 #include "camera_commands.hpp"
 #include "coordinate_overlay.hpp"
 #include "hotkeys.hpp"
+#include "shortcut_queue.hpp"
+#include "panel_access.hpp"
 #include "main_window_layout.hpp"
 #include "resource_index_reader.hpp"
 #include "trade_auth.hpp"
@@ -101,7 +103,7 @@ private:
     void dispatch();
     void forward_events();
     void forward_trade_auth();
-    void start_trade_lookup();
+    void start_trade_lookup(std::stop_token interrupt);
     void search_trade(const Json& params);
     void start_trade_request(TradeLookupRequest request);
     void forward_trade_lookup();
@@ -132,6 +134,7 @@ private:
     MainWindowLayout main_window_layout_;
     Window main_{this, false, nullptr, Browser{}}, panel_{this, true, nullptr, Browser{}};
     std::unique_ptr<Tray> tray_;
+    ShortcutQueue shortcuts_;
     std::unique_ptr<Hotkeys> hotkeys_;
     CoordinateOverlay coordinate_overlay_;
     CoordinateCapture coordinate_capture_;
@@ -146,9 +149,8 @@ private:
     bool trade_login_closed_ = false;
     bool trade_auth_changed_ = false;
     std::deque<std::pair<Window*, Json>> requests_;
-    std::deque<Json> key_events_;
-    std::mutex key_mutex_;
     Json settings_ = Json::object();
+    Json panel_window_ = nullptr;
     UINT taskbar_created_ = 0;
     bool dispatching_ = false;
     bool hidden_ = false;
@@ -182,7 +184,12 @@ void Shell::create(Window& window, int x, int y, int width, int height) {
     if (!window.panel) style_caption(hwnd);
     window.browser.open(hwnd, app_.directory, app_.profile, window.panel ? Browser::Page::task_panel : Browser::Page::main,
         [this, &window](Json request) {
-            if (requests_.size() >= 128) return;
+            if (requests_.size() >= 128) {
+                const auto id = text(request, "id");
+                if (!id.empty() && id.size() <= 128)
+                    window.browser.send({{"v", 1}, {"id", id}, {"error", {{"message", "应用请求队列已满，请稍后重试。"}}}});
+                return;
+            }
             requests_.emplace_back(&window, std::move(request));
             PostMessageW(main_.handle, dispatch_message, 0, 0);
         }, [this](std::string error) { failure(error); });
@@ -227,7 +234,7 @@ int Shell::run() {
         if (!tray_->show()) app_.diagnostic("Windows 未能注册托盘图标");
         configure_hotkeys();
     }
-    configure(app_.command("app.get", Json::object(), main_.handle).at("settings"));
+    configure(app_.command("config.get", {{"document", "settings"}}, main_.handle).at("value"));
     if (!app_.smoke) {
         ShowWindow(main_.handle, startup_state);
         // The launcher can override the first ShowWindow call via STARTUPINFO.
@@ -256,14 +263,7 @@ void Shell::configure_hotkeys() {
 }
 
 void Shell::queue_key_event(Json event) {
-    {
-        std::lock_guard lock(key_mutex_);
-        if (key_events_.size() >= 256) {
-            key_events_.clear();
-            key_events_.push_back({{"action", "stop"}, {"phase", "toggle"}});
-        }
-        key_events_.push_back(std::move(event));
-    }
+    shortcuts_.push(std::move(event));
     PostMessageW(main_.handle, hotkey_message, 0, 0);
 }
 
@@ -351,13 +351,7 @@ void Shell::restore() {
 void Shell::enter_coordinate_capture(std::string_view session) {
     cancel_trade_lookup();
     hotkeys_->begin_coordinate_capture(session);
-    {
-        std::lock_guard lock(key_mutex_);
-        std::erase_if(key_events_, [](const Json& event) {
-            const auto action = text(event, "action");
-            return !action.empty() && action != "stop" && action != Hotkeys::cancel_coordinate_action;
-        });
-    }
+    shortcuts_.cancel();
     coordinate_overlay_.show(main_.handle, coordinate_capture_message);
     capture_windows_hidden_ = true;
     hide_main();
@@ -404,10 +398,6 @@ Json Shell::coordinate_capture_command(Window& origin, std::string_view method, 
 
 void Shell::edit_task_from_panel(const Json& params) {
     const auto id = text(params, "id");
-    const auto state = app_.command("app.get", Json::object(), main_.handle);
-    if (id.empty() || !member(member(state, "reforge"), "tasks").contains(id)) {
-        throw std::runtime_error("任务不存在或已删除");
-    }
     if (!main_.browser.ready()) throw std::runtime_error("主窗口正在载入，请稍后重试");
     restore();
     main_.browser.send({{"v", 1}, {"event", "shell.taskEditRequested"}, {"data", id}});
@@ -443,9 +433,14 @@ void Shell::failure(const std::string& error) {
 }
 
 Json Shell::command(Window& origin, std::string_view method, const Json& params) {
-    if (method == "hotkey.trigger") throw std::runtime_error("快捷键命令只能由 Windows 宿主触发");
+    if (origin.panel) {
+        if (!panel::allowed(method, params)) throw std::runtime_error("浮动面板无权调用该命令");
+        if (method == "app.get") return app_.command("panel.get", Json::object(), origin.handle);
+        if (method == "task.select" || method == "shell.editTask" || method == "task.stop")
+            app_.command("panel.validate", params, origin.handle);
+    }
+    if (method == "task.stopAll") shortcuts_.cancel();
     if (method.starts_with("resources.")) {
-        if (origin.panel) throw std::runtime_error("请从主窗口打开游戏优化");
         constexpr std::string_view camera = "resources.optimization.";
         if (method.starts_with(camera)) {
             return camera_commands_.command(method.substr(camera.size()), params,
@@ -458,7 +453,7 @@ Json Shell::command(Window& origin, std::string_view method, const Json& params)
     if (method == "shell.coordinateCapture.start" || method == "shell.coordinateCapture.cancel") {
         return coordinate_capture_command(origin, method, params);
     }
-    if (coordinate_capture_.active() && (method == "task.start" || method == "task.startTiming" || method == "shell.hide")) {
+    if (coordinate_capture_.active() && method == "shell.hide") {
         throw std::runtime_error("请先完成坐标采集");
     }
     if (method == "shell.hotkeyCapture.start" || method == "shell.hotkeyCapture.cancel") {
@@ -484,9 +479,7 @@ Json Shell::command(Window& origin, std::string_view method, const Json& params)
     }
     if (method == "config.updateSettings") return update_settings(member(params, "changes"));
     auto result = app_.command(method, params, origin.handle);
-    if (method == "config.importLegacy") {
-        configure(app_.command("app.get", Json::object(), main_.handle).at("settings"));
-    }
+    if (method == "app.get") result["shortcutsAvailable"] = hotkeys_ && hotkeys_->available();
     if (method == "app.ready" && !origin.panel) {
         if (app_.smoke) {
             app_.diagnostic("WebView2 page and bridge ready");
@@ -524,7 +517,16 @@ void Shell::forward_events() {
     for (auto event : app_.take_events()) {
         event["v"] = 1;
         main_.browser.send(event);
-        if (panel_.handle) panel_.browser.send(event);
+        if (!panel_.handle) continue;
+        auto filtered = panel::event(event);
+        if (filtered.is_null()) continue;
+        if (text(filtered, "event") == "task.selection")
+            filtered["data"] = app_.command("panel.selection", Json::object(), panel_.handle);
+        if (text(filtered, "event") == "window.status") {
+            if (panel_window_ == filtered.at("data")) continue;
+            panel_window_ = filtered.at("data");
+        }
+        panel_.browser.send(filtered);
     }
 }
 
@@ -579,7 +581,7 @@ void Shell::forward_trade_auth() {
     }
 }
 
-void Shell::start_trade_lookup() {
+void Shell::start_trade_lookup(std::stop_token interrupt) {
     if (trade_lookup_.busy() || trade_lookup_recovery_) return;
     const auto target = app_.trade_target();
     if (!target) return;
@@ -588,8 +590,11 @@ void Shell::start_trade_lookup() {
         return;
     }
     trade_price_window_.anchor(*target);
-    trade_lookup_.capture([this, target = *target](std::stop_token stop) {
-        return app_.copy_trade_item(target, stop);
+    trade_lookup_.capture([this, target = *target, interrupt](std::stop_token stop) {
+        std::stop_source cancellation;
+        std::stop_callback emergency(interrupt, [&] { cancellation.request_stop(); });
+        std::stop_callback shutdown(stop, [&] { cancellation.request_stop(); });
+        return app_.copy_trade_item(target, cancellation.get_token());
     });
 }
 
@@ -649,27 +654,32 @@ void Shell::resume_trade_lookup() {
 }
 
 void Shell::dispatch_hotkeys() {
-    std::deque<Json> actions;
-    {
-        std::lock_guard lock(key_mutex_);
-        actions.swap(key_events_);
-    }
-    for (const auto& event : actions) {
+    for (const auto& [event, interrupt] : shortcuts_.take()) {
+        if (interrupt.stop_requested()) continue;
         if (event.contains("capture")) {
             main_.browser.send({{"v", 1}, {"event", "shell.hotkeyCapture"}, {"data", event.at("capture")}});
             continue;
         }
         const auto action = text(event, "action");
-        if (action == Hotkeys::cancel_coordinate_action) {
+        if (action == ShortcutQueue::cancel_coordinate_action) {
             if (coordinate_capture_.matches(text(event, "phase"))) finish_coordinate_capture();
             continue;
         }
         if (coordinate_capture_.active() && action != "stop" && action != Hotkeys::trade_action) continue;
         try {
-            if (action == "stop") cancel_trade_lookup();
-            if (action == Hotkeys::trade_action) { start_trade_lookup(); continue; }
-            if (trade_price_window_.focused() && action != "stop" && action != Hotkeys::toggle_window_action) continue;
-            if (action != Hotkeys::toggle_window_action) app_.command("hotkey.trigger", event, main_.handle);
+            if (action == "stop") {
+                app_.stop();
+                cancel_trade_lookup();
+                if (hotkeys_ && !hotkeys_->available()) {
+                    app_.diagnostic("全局快捷键监听已终止，请重启程序");
+                    main_.browser.send({{"v", 1}, {"event", "shell.shortcutsUnavailable"}, {"data", nullptr}});
+                }
+                continue;
+            }
+            if (!hotkeys_ || !hotkeys_->available()) continue;
+            if (action == Hotkeys::trade_action) { start_trade_lookup(interrupt); continue; }
+            if (trade_price_window_.focused() && action != Hotkeys::toggle_window_action) continue;
+            if (action != Hotkeys::toggle_window_action) app_.hotkey(event, interrupt);
             else if (hidden_ || IsIconic(main_.handle)) restore();
             else hide(false);
         } catch (const std::exception& error) {

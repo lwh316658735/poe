@@ -1,3 +1,9 @@
+#include "host/shortcut_queue.hpp"
+#include "runtime_events.hpp"
+#include "host/transfer_budget.hpp"
+#include "host/trade_wait.hpp"
+#include "host/panel_access.hpp"
+#include <atomic>
 #include "config.hpp"
 #include "engine.hpp"
 #include "items.hpp"
@@ -188,29 +194,115 @@ void trade_settings_checks(const fs::path& scratch) {
     expect(text(ConfigStore(dir).documents().at("settings"), "trade_hotkey", "alt+d").empty(), "clearing trade shortcut did not persist");
 }
 
+void size_limit_checks(const fs::path& scratch) {
+    const auto path = scratch / "limits";
+    ConfigStore config(path);
+    const auto file = scratch / "incoming.json";
+    const Json task = {{"name", "大任务"}, {"execution_steps", Json::array()},
+                       {"description", std::string(16 * 1024 * 1024, 'a')}};
+    write_text_file(file, task.dump());
+    config.import_task(file);
+    expect_rejected([&] { config.import_task(file); }, "超过 32 MiB");
+    expect(config.documents().at("reforge").at("tasks").size() == 1 &&
+        ConfigStore(path).documents() == config.documents(), "oversize import damaged the stored document");
+}
+
+void change_checks(const fs::path& scratch) {
+    const auto path = scratch / "concurrent";
+    ConfigStore config(path);
+    Json patch = {{"document", "timing"}, {"op", "put"}, {"version", 0}, {"id", "1"},
+        {"value", {{"id", 1}, {"interval", 50}, {"key", "f3"}}}};
+    config.save("timing", config.changed_document(patch));
+    expect_rejected([&] { config.changed_document(patch); }, "配置已更新");
+    patch["id"] = "2";
+    patch["value"]["id"] = 2;
+    config.save("timing", config.changed_document(patch));
+    expect(ConfigStore(path).documents().at("timing").at("tasks").size() == 2, "independent updates lost");
+    patch["op"] = "clear";
+    expect_rejected([&] { config.changed_document(patch); }, "配置已更新");
+    patch["version"] = 2;
+    config.save("timing", config.changed_document(patch));
+    expect(config.documents().at("timing").at("tasks").empty(), "clear failed");
+    Json point = {{"document","coordinates"}, {"op","put"}, {"id","重铸石"}, {"version",0},
+        {"resolution","800x600"}, {"value",Json::array({3,4})}};
+    config.save("coordinates", config.changed_document(point));
+    expect_rejected([&] { config.changed_document(point); }, "配置已更新");
+    point["resolution"] = "1280x720";
+    config.save("coordinates", config.changed_document(point));
+    point["op"] = "remove";
+    point["version"] = 2;
+    config.save("coordinates", config.changed_document(point));
+    const auto coordinates = ConfigStore(path).documents().at("coordinates");
+    expect(coordinates.at("800x600").contains("重铸石") && coordinates.at("1280x720").empty(), "coordinate merge");
+    write_text_file(scratch / "blocked", "occupied");
+    ConfigStore blocked(scratch / "blocked");
+    try { blocked.save("inventory", Json::object()); throw Cancelled{}; }
+    catch (const fs::filesystem_error&) {}
+    expect(blocked.versions().at("inventory") == 0, "failed write advanced version");
+}
+
+void panel_checks() {
+    Json item = {{"id","3"}, {"kind","reforge"}};
+    expect(panel::allowed("task.stop", item) && panel::allowed("shell.editTask", item), "missing panel action");
+    for (const auto method : {"config.mutate","config.get","task.import","trade.auth.clear","shell.exit","resources.open"})
+        expect(!panel::allowed(method, item), "excess panel access");
+    item["kind"] = "timing";
+    expect(!panel::allowed("task.stop", item), "panel stopped individual timer");
+    const auto tasks = panel::tasks({{"3", {{"name","test"}, {"flow_graph", "private"}}},
+        {"4", {{"is_subtask",true}}}});
+    expect(tasks.size() == 1 && tasks.front().size() == 2, "panel received task internals");
+    expect(panel::event({{"event","log.batch"}, {"data",item}}).is_null(), "panel received logs");
+    expect(!panel::window({{"x",1}}).contains("x"), "panel received mouse position");
+}
+
+void event_checks() {
+    TransferBudget budget;
+    const auto first = budget.reserve(TransferBudget::capacity / 2);
+    const auto second = budget.reserve(TransferBudget::capacity / 2);
+    expect_rejected([&] { budget.reserve(1); }, "传输已达到上限");
+    budget.release(first);
+    budget.release(first);
+    budget.release(second);
+    expect(!budget.active() && budget.peak() == TransferBudget::capacity, "transfer accounting");
+    RuntimeEvents events;
+    for (const auto resolution : {"800x600", "1280x720"}) {
+        for (int i = 0; i < 2; ++i) events.push("coordinate.updated",
+            {{"name", "点金石"}, {"resolution", resolution}, {"position", Json::array({i, i})}});
+    }
+    events.push("task.state", Json::object());
+    for (int i = 0; i < 10000; ++i) events.push("log.batch", {{"messages", Json::array({"日志"})}});
+    events.push("coordinate.updated", {{"name","删除项"}, {"resolution","800x600"}, {"position", Json::array({1,2})}});
+    events.discard_coordinate({"800x600", "删除项"});
+    const auto batch = events.take();
+    expect(batch.latest.contains("task.state") && batch.messages.size() == 512 && batch.dropped == 9488 &&
+        batch.coordinates.size() == 2 && batch.coordinates.at({"800x600", "点金石"})[0] == 1, "event isolation");
+}
+
 void persistence_checks() {
     const auto scratch = fs::temp_directory_path() / ("poe-core-checks-" +
         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(scratch);
     struct Cleanup { fs::path path; ~Cleanup() { std::error_code error; fs::remove_all(path, error); } } cleanup{scratch};
     trade_settings_checks(scratch);
-    ConfigStore source(scratch / "old");
+    size_limit_checks(scratch);
+    change_checks(scratch);
+    panel_checks();
+    event_checks();
+    ConfigStore source(scratch / "unused");
     auto settings = source.documents().at("settings");
     settings.erase("game_resource_directory");
     settings["未知设置"] = Json::array({1, 2});
     settings["collect_hotkey"] = "f4";
     settings["coord_hotkey"] = "f5";
-    fs::create_directory(scratch / "old");
-    write_text_file(scratch / "old" / fs::path(u8"应用设置.json"), settings.dump(2));
-    write_text_file(scratch / "old" / fs::path(u8"物品坐标.json"), R"({"48x33":{"旧坐标":[10,20]}})");
-    write_text_file(scratch / "old" / fs::path(u8"洗练任务.json"),
+    fs::create_directory(scratch / "new");
+    write_text_file(scratch / "new" / fs::path(u8"应用设置.json"), settings.dump(2));
+    write_text_file(scratch / "new" / fs::path(u8"物品坐标.json"), R"({"48x33":{"旧坐标":[10,20]}})");
+    write_text_file(scratch / "new" / fs::path(u8"洗练任务.json"),
         R"({"tasks":{"1":{"name":"旧任务","resolution":"48x33","execution_steps":[]}}})");
     ConfigStore target(scratch / "new");
     expect(!target.load_main_window_size(), "missing window size had no default fallback");
     const MainWindowSize window_size{1080, 740, true};
     target.save_main_window_size(window_size);
-    expect(!target.has_local_data(), "saved window size blocked legacy import");
-    target.import_legacy(scratch / "old");
     expect(target.documents().at("settings").at("未知设置") == Json::array({1, 2}), "unknown field lost");
     expect(text(target.documents().at("settings"), "collect_hotkey") == "f4" &&
         text(target.documents().at("settings"), "coord_hotkey") == "f5", "legacy coordinate hotkeys lost");
@@ -226,12 +318,10 @@ void persistence_checks() {
     expect(ConfigStore(scratch / "new" / "").load_main_window_size() == window_size,
         "trailing separator changed the window size path");
     expect_rejected([&] { reloaded.save_main_window_size({0, 600, false}); }, "窗口宽高须为正整数");
-    try {
-        target.import_legacy(scratch / "old");
-    } catch (const std::runtime_error&) {
-        return;
-    }
-    throw std::runtime_error("existing destination was overwritten");
+    const auto exported = scratch / "task.json";
+    target.export_task("3", exported);
+    const auto imported = target.import_task(exported);
+    expect(imported != "3" && ConfigStore(scratch / "new").documents() == target.documents(), "task import failed");
 }
 
 class FakePlatform final : public Platform {
@@ -246,7 +336,13 @@ public:
         if (on_press) on_press(key, game_only);
     }
     void hold(std::string_view key) override { held.emplace_back(key); }
-    void release(std::string_view key) override { released.emplace_back(key); }
+    void release(std::string_view key) override {
+        if (reject_release) {
+            reject_release = false;
+            throw std::runtime_error("模拟首次释放失败");
+        }
+        released.emplace_back(key);
+    }
     void clear_clipboard() override { ++clears; clipboard_text.clear(); }
     std::uint32_t clipboard_sequence() const override { return clipboard_version; }
     std::string read_clipboard(std::optional<std::uint32_t> version) override {
@@ -259,6 +355,7 @@ public:
     std::string clipboard_text;
     std::uint32_t clipboard_version = 0;
     int clears = 0;
+    bool reject_release = false;
     std::vector<std::string> held, released, pressed;
 };
 
@@ -437,6 +534,78 @@ void reference_checks() {
     expect(platform.pressed == std::vector<std::string>{"a", "b", "c"}, "reference execution order");
 }
 
+void deadline_checks() {
+    using namespace std::chrono_literals;
+    std::stop_source stop;
+    TradeWait pending(TradeWait::Clock::now() + 5s, stop.get_token());
+    unsigned bytes = 0;
+    pending.complete(1, 123);
+    expect(pending.wait(1, bytes) && bytes == 123, "synchronous callback lost");
+    std::jthread cancel([&] { std::this_thread::sleep_for(5ms); stop.request_stop(); });
+    const auto before = TradeWait::Clock::now();
+    expect(!pending.wait(2, bytes) && TradeWait::Clock::now() - before < 1s, "request cancellation stalled");
+    TradeWait expired(TradeWait::Clock::now(), {});
+    expired.complete(1, 2);
+    expect(!expired.wait(1, bytes), "accepted late response");
+}
+
+void automation_checks() {
+    using namespace std::chrono_literals;
+    const Json docs = {{"settings", {{"left_click_interval", 500}}},
+        {"timing", {{"tasks", {{"1", {{"key", "f1"}, {"interval", 5000}}},
+            {"2", {{"key", "f2"}, {"interval", 5000}, {"active", false}}}}}}}};
+    auto platform = std::make_unique<FakePlatform>();
+    auto& fake = *platform;
+    std::atomic_int presses = 0;
+    fake.on_press = [&](auto, auto) { ++presses; };
+    Engine engine([](auto, auto) {}, std::move(platform));
+    auto wait = [](auto ready) {
+        const auto limit = std::chrono::steady_clock::now() + 2s;
+        while (!ready() && std::chrono::steady_clock::now() < limit) std::this_thread::sleep_for(1ms);
+        expect(ready(), "virtual task did not settle");
+    };
+    ShortcutQueue keys;
+    keys.push({{"action", "timing"}});
+    const auto ticket = keys.take().front().interrupt;
+    engine.start_timing(docs, ticket);
+    engine.start_timing(docs, ticket);
+    wait([&] { return presses > 0; });
+    keys.push({{"action", "stop"}});
+    wait([&] { return engine.state().at("running").empty(); });
+    engine.shutdown();
+    expect(presses == 1, "duplicate or disabled timer started");
+    for (std::size_t mode = 0; mode < 3; ++mode) {
+        std::atomic_bool clicked = false;
+        fake.target.foreground = true;
+        fake.on_click = [&](auto) {
+            if (mode == 0) fake.target.foreground = false;
+            clicked = true;
+            if (mode == 1) throw std::runtime_error("模拟点击异常");
+        };
+        engine.start("left", {}, docs);
+        wait([&] { return clicked.load(); });
+        if (mode != 2) wait([&] { return engine.state().at("running").empty(); });
+        engine.shutdown();
+        expect(fake.held.size() == mode + 1 && fake.held == fake.released, "clicker retained input");
+    }
+}
+
+void shortcut_checks() {
+    ShortcutQueue queue;
+    queue.push({{"action", "left"}, {"phase", "down"}});
+    queue.push({{"action", "timing"}});
+    const auto stale = queue.take();
+    queue.push({{"action", "left"}, {"phase", "up"}});
+    expect(stale.front().interrupt.stop_requested() && !stale.back().interrupt.stop_requested(), "key-up isolation");
+    queue.push({{"action", "reforge"}});
+    queue.push({{"action", "stop"}});
+    expect(stale.back().interrupt.stop_requested(), "emergency waited for dispatch");
+    const auto events = queue.take();
+    expect(events.size() == 1 && text(events.front().event, "action") == "stop", "queued start survived emergency");
+    queue.push({{"action", "right"}});
+    expect(!queue.take().front().interrupt.stop_requested(), "emergency blocked future starts");
+}
+
 void cleanup_checks() {
     FakePlatform platform;
     {
@@ -449,6 +618,12 @@ void cleanup_checks() {
         }
     }
     expect(platform.released == std::vector<std::string>{"alt", "ctrl", "shift"}, "held key not released on shutdown");
+    {
+        InputSession retry(platform, [](const auto&) {});
+        retry.hold("ctrl");
+        platform.reject_release = true;
+    }
+    expect(platform.released.size() == 4 && platform.released.back() == "ctrl", "failed release not retried");
     std::stop_source stop;
     stop.request_stop();
     try {
@@ -473,6 +648,9 @@ int main() {
         coordinate_session_checks();
         coordinate_task_guard_checks();
         reference_checks();
+        automation_checks();
+        deadline_checks();
+        shortcut_checks();
         cleanup_checks();
         std::cout << "C++ workflow, parsing, configuration and cleanup checks passed\n";
         return 0;

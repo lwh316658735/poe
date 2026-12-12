@@ -1,9 +1,11 @@
 #include "hotkeys.hpp"
+#include "shortcut_queue.hpp"
 #include "../platform.hpp"
 #include "../trade_settings.hpp"
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <future>
 #include <map>
 #include <mutex>
@@ -112,6 +114,7 @@ struct Hotkeys::State {
     std::optional<Capture> capture;
     std::string coordinate_session;
     DWORD thread_id = 0;
+    std::atomic<bool> listening{false};
     std::jthread listener;
 
     State(Notify send, CaptureNotify send_capture, std::function<void(std::string_view)> report)
@@ -130,12 +133,15 @@ void Hotkeys::State::run(std::promise<DWORD> ready) {
     PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE);
     current = this;
     const auto installed = SetWindowsHookExW(WH_KEYBOARD_LL, hook, GetModuleHandleW(nullptr), 0);
+    listening = installed != nullptr;
     ready.set_value(installed ? GetCurrentThreadId() : 0);
     if (!installed) { log("无法注册全局快捷键"); return; }
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+    listening = false;
+    notify("stop", "toggle");
     UnhookWindowsHookEx(installed);
     current = nullptr;
 }
@@ -145,7 +151,12 @@ LRESULT CALLBACK Hotkeys::State::hook(int code, WPARAM event, LPARAM data) {
         const auto& key = *reinterpret_cast<const KBDLLHOOKSTRUCT*>(data);
         if (!(key.flags & LLKHF_INJECTED)) {
             try { if (current->incoming(event, key)) return 1; }
-            catch (const std::exception& error) { OutputDebugStringA(error.what()); }
+            catch (const std::exception& error) {
+                current->listening = false;
+                OutputDebugStringA(error.what());
+                // 退出消息循环后统一发出停止信号并卸载钩子。
+                PostQuitMessage(1);
+            }
         }
     }
     return CallNextHookEx(nullptr, code, event, data);
@@ -210,7 +221,7 @@ bool Hotkeys::State::incoming(WPARAM event, const KBDLLHOOKSTRUCT& data) {
             return false;
         }
         captured_down.insert(key);
-        notify(Hotkeys::cancel_coordinate_action, coordinate_session);
+        notify(ShortcutQueue::cancel_coordinate_action, coordinate_session);
         return true;
     }
     const auto modifiers = modifiers_down(key);
@@ -254,9 +265,11 @@ Hotkeys::~Hotkeys() {
     if (state_->thread_id) PostThreadMessageW(state_->thread_id, WM_QUIT, 0, 0);
 }
 
+bool Hotkeys::available() const { return state_->listening.load(); }
+
 void Hotkeys::begin_capture(HWND owner, std::string session) {
     const std::lock_guard lock(state_->mutex);
-    if (!state_->thread_id) throw std::runtime_error("全局快捷键监听不可用");
+    if (!available()) throw std::runtime_error("全局快捷键监听不可用");
     if (!state_->coordinate_session.empty()) throw std::runtime_error("请先完成坐标采集");
     if (GetForegroundWindow() != owner) throw std::runtime_error("请将主窗口切到前台后采集快捷键");
     state_->trade_key_down.reset();
@@ -270,7 +283,7 @@ void Hotkeys::cancel_capture(std::string_view session) {
 
 void Hotkeys::begin_coordinate_capture(std::string_view session) {
     const std::lock_guard lock(state_->mutex);
-    if (!state_->thread_id) throw std::runtime_error("无法监听 Esc，请重新启动应用后再采集坐标");
+    if (!available()) throw std::runtime_error("无法监听 Esc，请重新启动应用后再采集坐标");
     if (state_->capture) state_->cancel_capture();
     state_->trade_key_down.reset();
     state_->coordinate_session = session;
@@ -330,7 +343,7 @@ void Hotkeys::validate_changes(const Json& settings, const Json& changes) {
 
 std::string Hotkeys::trade_warning() const {
     const std::lock_guard lock(state_->mutex);
-    return state_->thread_id ? state_->trade_warning : "全局快捷键监听不可用";
+    return available() ? state_->trade_warning : "全局快捷键监听不可用";
 }
 
 }

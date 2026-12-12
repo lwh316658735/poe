@@ -57,7 +57,17 @@ export interface Task extends Fields {
 }
 export interface Timing extends Fields { id: number; key: string; interval: number; active: boolean }
 export interface TaskIndex<T> extends Fields { task_counter: number; tasks: Record<string, T> }
+export type ConfigName = Document | 'settings'
+export type Edit = {version: number} & (
+  | {op: 'put'; id: string; value: Task | Timing}
+  | {op: 'remove'; id: string}
+  | {op: 'put' | 'remove'; id: string; resolution: string; initial?: object; value?: number[]}
+  | {op: 'clear'}
+  | {op: 'replace'; value: Inventory}
+)
 export interface State {
+  versions: Record<ConfigName, number>
+  shortcutsAvailable: boolean
   settings: Fields
   coordinates: Record<string, Record<string, unknown>>
   timing: TaskIndex<Timing>
@@ -66,7 +76,6 @@ export interface State {
   runtime: Runtime
   window: Game
   selectedTask: string
-  canImportLegacy: boolean
 }
 
 export const rarityNames: Record<Rarity, string> = {normal: '普通', magic: '魔法', rare: '稀有', unique: '传奇'}

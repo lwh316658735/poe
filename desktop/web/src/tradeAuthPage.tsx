@@ -10,6 +10,7 @@ export type TradeAuthState = {
   message: string
   canVerify: boolean
   canClear: boolean
+  clearResult: {credential:'cleared' | 'failed'; profile:'pending' | 'cleared' | 'skipped' | 'failed'} | null
   startupRecoveryFailed: boolean
 }
 type TradeAuthAction = 'get' | 'openLogin' | 'submit' | 'verify' | 'clear'
@@ -83,6 +84,11 @@ export function TradeAuthPage({settings, change, report}: {
           {state?.pending === 'signingIn' && <p className="muted">请在官网窗口完成 QQ 或微信登录。</p>}
           {state?.pending === 'verifying' && <p className="muted">正在验证会话…</p>}
         </div>
+        <p className="muted">各目录共用当前 Windows 用户的查价凭据。清除会影响其他目录后续登录，只清理本目录的官网浏览器档案。其他目录已打开的会话可能继续有效。</p>
+        {state?.clearResult && <p role="status">
+          共享凭据{state.clearResult.credential === 'cleared' ? '已清除' : '清除失败'}，
+          本目录官网登录数据{{pending:'正在清除', cleared:'已清除', skipped:'未清除', failed:'清除失败'}[state.clearResult.profile]}。
+        </p>}
         {message && <p className="error" role="alert">{message}</p>}
         <div className="toolbar">
           {!state && error && <button disabled={requesting} onClick={() => void send('get')}>重试</button>}

@@ -56,6 +56,33 @@ TradeAuth::Update finish(TradeAuth& auth) {
     throw std::runtime_error("trade verification did not finish");
 }
 
+void shared_login_checks() {
+    std::optional<TradeCredential> store = TradeCredential{"simulated", true};
+    auto access = TradeAuthAccess{
+        [&] { return store; },
+        [&](const TradeCredential& credential) { store = credential; },
+        [&] { store.reset(); },
+        [](std::string_view, std::stop_token) { return TradeCheck::valid; }
+    };
+    TradeAuth first(access);
+    first.get();
+    finish(first);
+    auto second_access = access;
+    second_access.read = [&]() -> std::optional<TradeCredential> {
+        if (!store) return std::nullopt;
+        return TradeCredential{store->value, false};
+    };
+    TradeAuth second(second_access);
+    second.get();
+    finish(second);
+    expect(second.current_session().has_value(), "second directory could not use shared login");
+    expect(second.clear(), "shared erase failed");
+    second.finish_clear({});
+    expect(!store && !second.current_session() && first.current_session(), "shared erase scope changed");
+    TradeAuth reopened(access);
+    expect(reopened.get().at("status") == "signedOut", "reopened directory retained erased login");
+}
+
 void response_classification() {
     expect(classify_trade_response(200, R"({"result":[]})") == TradeCheck::valid, "empty ignore list should verify");
     expect(classify_trade_response(200, R"({"result":{}})") == TradeCheck::unexpected_response, "invalid schema accepted");
@@ -110,6 +137,7 @@ void saved_and_storage_errors() {
     expect(!restored.auth.snapshot().at("message").get<std::string>().empty(), "write error not shown");
     restored.fail_erase = true;
     restored.auth.clear();
+    expect(restored.auth.snapshot().at("clearResult").at("profile") == "skipped", "failed erase hid profile outcome");
     expect(restored.stored && restored.auth.snapshot().at("status") == "valid", "failed erase discarded active session");
     expect(!restored.auth.snapshot().at("message").get<std::string>().empty(), "erase error not shown");
 
@@ -184,8 +212,11 @@ void abandon_browser_recovery() {
         "clear completed before browser-profile cleanup");
     expect(!fixture.auth.login_cookie("late_cookie"), "late browser callback recreated login after clear");
     fixture.auth.finish_clear("profile could not be cleared");
+    const auto result = fixture.auth.snapshot().at("clearResult");
+    expect(result.at("credential") == "cleared" && result.at("profile") == "failed", "partial clear lost");
     expect(fixture.auth.snapshot().at("canClear") == true && fixture.auth.clear(), "profile cleanup cannot be retried");
     fixture.auth.finish_clear({});
+    expect(fixture.auth.snapshot().at("clearResult").at("profile") == "cleared", "successful retry lost");
     expect(!fixture.stored && fixture.auth.snapshot().at("status") == "signedOut", "clear retained the old session");
     expect(fixture.auth.snapshot().at("startupRecoveryFailed") == false, "clear retained the startup warning");
 }
@@ -243,6 +274,7 @@ void startup_warning_lifecycle() {
 
 int main() {
     try {
+        shared_login_checks();
         response_classification();
         manual_and_replacement();
         saved_and_storage_errors();

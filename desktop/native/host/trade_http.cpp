@@ -1,4 +1,5 @@
 #include "trade_http.hpp"
+#include "trade_wait.hpp"
 #include "../win_text.hpp"
 
 #include <winhttp.h>
@@ -40,7 +41,36 @@ std::optional<std::chrono::seconds> retry_delay(HINTERNET request) {
     return seconds((ticks(when) - ticks(now) + ticks_per_second - 1) / ticks_per_second);
 }
 
-TradeHttpResponse receive(HINTERNET request, std::stop_token stop, std::size_t body_limit) {
+struct Transfer {
+    TradeWait pending;
+    std::string payload;
+    std::array<char, 8192> buffer{};
+};
+
+// WinHTTP 取消后仍可能投递完成通知。最后一个句柄关闭通知负责释放请求体和读取缓冲区。
+void CALLBACK completed(HINTERNET, DWORD_PTR context, DWORD status, void*, DWORD length) {
+    if (!context) return;
+    auto* owner = reinterpret_cast<std::shared_ptr<Transfer>*>(context);
+    if (status == WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING) {
+        delete owner;
+    } else if (status != WINHTTP_CALLBACK_STATUS_HANDLE_CREATED) {
+        auto transfer = *owner;
+        transfer->pending.complete(status, length);
+    }
+}
+
+DWORD_PTR observe(HINTERNET request, const std::shared_ptr<Transfer>& transfer) {
+    auto lifetime = std::make_unique<std::shared_ptr<Transfer>>(transfer);
+    auto context = reinterpret_cast<DWORD_PTR>(lifetime.get());
+    constexpr DWORD flags = WINHTTP_CALLBACK_FLAG_HANDLES | WINHTTP_CALLBACK_FLAG_SENDREQUEST_COMPLETE |
+        WINHTTP_CALLBACK_FLAG_HEADERS_AVAILABLE | WINHTTP_CALLBACK_FLAG_READ_COMPLETE | WINHTTP_CALLBACK_FLAG_REQUEST_ERROR;
+    if (!WinHttpSetOption(request, WINHTTP_OPTION_CONTEXT_VALUE, &context, sizeof(context)) ||
+        WinHttpSetStatusCallback(request, completed, flags, 0) == WINHTTP_INVALID_STATUS_CALLBACK) return 0;
+    lifetime.release();
+    return context;
+}
+
+TradeHttpResponse receive(HINTERNET request, Transfer& transfer, std::size_t body_limit) {
     DWORD status = 0;
     DWORD size = sizeof(status);
     if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
@@ -49,16 +79,15 @@ TradeHttpResponse receive(HINTERNET request, std::stop_token stop, std::size_t b
     if (status == 429) response.retry_after = retry_delay(request);
     if (status != 200) return response;
 
-    std::array<char, 8192> buffer{};
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(request_timeout_ms);
-    while (!stop.stop_requested() && std::chrono::steady_clock::now() < deadline) {
-        DWORD read = 0;
-        if (!WinHttpReadData(request, buffer.data(), static_cast<DWORD>(buffer.size()), &read)) return {};
+    auto& buffer = transfer.buffer;
+    for (;;) {
+        unsigned read = 0;
+        if (!WinHttpReadData(request, buffer.data(), static_cast<DWORD>(buffer.size()), nullptr) ||
+            !transfer.pending.wait(WINHTTP_CALLBACK_STATUS_READ_COMPLETE, read)) return {};
         if (!read) return response;
         if (response.body.size() + read > body_limit) return {status, {}, {}};
         response.body.append(buffer.data(), read);
     }
-    return {};
 }
 
 }
@@ -66,8 +95,9 @@ TradeHttpResponse receive(HINTERNET request, std::stop_token stop, std::size_t b
 TradeHttpResponse request_trade(std::string_view path, std::string_view body, std::string_view session,
                                 std::stop_token stop, std::size_t body_limit) {
     if (stop.stop_requested() || !path.starts_with("/api/trade/")) return {};
+    const auto deadline = TradeWait::Clock::now() + std::chrono::milliseconds(request_timeout_ms);
     const InternetHandle client(WinHttpOpen(L"PoeDesktop", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-        WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+        WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC));
     if (!client || !WinHttpSetTimeouts(client.get(), request_timeout_ms, request_timeout_ms,
                                        request_timeout_ms, request_timeout_ms)) return {};
     const InternetHandle connection(WinHttpConnect(client.get(), trade_host, INTERNET_DEFAULT_HTTPS_PORT, 0));
@@ -85,12 +115,18 @@ TradeHttpResponse request_trade(std::string_view path, std::string_view body, st
     std::wstring headers;
     if (!body.empty()) headers += L"Content-Type: application/json\r\n";
     if (!session.empty()) headers += L"Cookie: POESESSID=" + wide(session) + L"\r\n";
+    auto transfer = std::shared_ptr<Transfer>(new Transfer{{deadline, stop}, std::string(body)});
+    const auto context = observe(request.get(), transfer);
+    if (!context || stop.stop_requested()) return {};
+    unsigned ignored = 0;
     const auto body_size = static_cast<DWORD>(body.size());
     if (!WinHttpSendRequest(request.get(), headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(),
-                            static_cast<DWORD>(headers.size()), body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char*>(body.data()),
-                            body_size, body_size, 0) || stop.stop_requested() ||
-        !WinHttpReceiveResponse(request.get(), nullptr) || stop.stop_requested()) return {};
-    return receive(request.get(), stop, body_limit);
+                            static_cast<DWORD>(headers.size()), body.empty() ? WINHTTP_NO_REQUEST_DATA : transfer->payload.data(),
+                            body_size, body_size, context) ||
+        !transfer->pending.wait(WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE, ignored) ||
+        !WinHttpReceiveResponse(request.get(), nullptr) ||
+        !transfer->pending.wait(WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE, ignored)) return {};
+    return receive(request.get(), *transfer, body_limit);
 }
 
 }

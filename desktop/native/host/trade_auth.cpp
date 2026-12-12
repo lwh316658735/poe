@@ -55,7 +55,7 @@ Json TradeAuth::snapshot() const {
     if (browser_work_ == BrowserWork::clearing) pending = "clearing";
     else if (browser_work_ == BrowserWork::restoring) pending = "restoring";
     else if (browser_work_ == BrowserWork::signing_in && !result_.valid()) pending = "signingIn";
-    return {{"status", status}, {"pending", pending}, {"message", message_},
+    return {{"status", status}, {"pending", pending}, {"message", message_}, {"clearResult", clear_result_},
         {"canVerify", saved_.has_value() || !loaded_}, {"canClear", browser_work_ != BrowserWork::clearing},
         {"startupRecoveryFailed", startup_recovery_ == StartupRecovery::failed}};
 }
@@ -97,6 +97,7 @@ void TradeAuth::require_idle() const {
 
 bool TradeAuth::begin_login() {
     require_idle();
+    clear_result_ = nullptr;
     browser_work_ = BrowserWork::signing_in;
     message_.clear();
     return status_ == Status::valid || !saved_ || !saved_->has_browser_profile;
@@ -150,6 +151,7 @@ TradeAuth::Update TradeAuth::reject_session(std::uint64_t revision, bool allow_r
 
 void TradeAuth::submit(std::string_view value) {
     require_idle();
+    clear_result_ = nullptr;
     value = session_value(value);
     if (value.empty()) throw std::runtime_error("请输入有效的 POESESSID 会话值。");
     start(std::string(value), Source::manual);
@@ -157,6 +159,7 @@ void TradeAuth::submit(std::string_view value) {
 
 void TradeAuth::verify() {
     require_idle();
+    clear_result_ = nullptr;
     message_.clear();
     if (!loaded_) load();
     if (saved_) start(saved_->value, Source::saved);
@@ -179,9 +182,11 @@ bool TradeAuth::clear() {
         status_ = Status::signed_out;
         finish_startup_recovery(true);
         message_.clear();
+        clear_result_ = {{"credential", "cleared"}, {"profile", "pending"}};
         browser_work_ = BrowserWork::clearing;
         return true;
     } catch (...) {
+        clear_result_ = {{"credential", "failed"}, {"profile", "skipped"}};
         message_ = "无法清除 Windows 中保存的登录，请重试。";
         return false;
     }
@@ -189,6 +194,7 @@ bool TradeAuth::clear() {
 
 void TradeAuth::finish_clear(std::string_view message) {
     if (browser_work_ != BrowserWork::clearing) return;
+    clear_result_["profile"] = message.empty() ? "cleared" : "failed";
     browser_work_ = BrowserWork::idle;
     message_ = message;
 }

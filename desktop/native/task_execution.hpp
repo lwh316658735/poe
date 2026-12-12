@@ -19,6 +19,7 @@ class InputSession {
 public:
     InputSession(Platform& platform, std::function<void(const std::string&)> log);
     ~InputSession();
+    void wait(std::stop_token stop, double seconds, bool require_focus = false) const;
     void hold(const std::string& key);
     void release(const std::string& key);
     bool holds(const std::string& key) const;

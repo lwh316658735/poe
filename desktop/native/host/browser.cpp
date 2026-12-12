@@ -1,5 +1,6 @@
 #include "browser.hpp"
 #include "appearance.hpp"
+#include "transfer_budget.hpp"
 #include "../win_text.hpp"
 
 #include "webview_support.hpp"
@@ -41,6 +42,7 @@ struct Browser::State : std::enable_shared_from_this<Browser::State> {
     Page page = Page::main;
     bool desired_visible = true;
     bool loaded = false;
+    TransferBudget budget;
     Com<ICoreWebView2Environment> environment;
     Com<ICoreWebView2Controller> controller;
     Com<ICoreWebView2> web;
@@ -51,7 +53,7 @@ struct Browser::State : std::enable_shared_from_this<Browser::State> {
     HRESULT create_controller(HRESULT status, ICoreWebView2Environment* environment);
     HRESULT attach(HRESULT status, ICoreWebView2Controller* value, bool early_background);
     void listeners();
-    void incoming(ICoreWebView2WebMessageReceivedEventArgs* args) const;
+    void incoming(ICoreWebView2WebMessageReceivedEventArgs* args);
     void bounds() const;
     WritableBuffer share(std::size_t size, const Json& metadata, std::span<const std::uint8_t> data);
 };
@@ -177,7 +179,7 @@ void Browser::State::listeners() {
     ok(web->add_ProcessFailed(failed.get(), &token), "无法监听 WebView2 进程状态");
 }
 
-void Browser::State::incoming(ICoreWebView2WebMessageReceivedEventArgs* args) const {
+void Browser::State::incoming(ICoreWebView2WebMessageReceivedEventArgs* args) {
     wchar_t* source = nullptr;
     args->get_Source(&source);
     const CoString owned_source(source, &CoTaskMemFree);
@@ -187,7 +189,12 @@ void Browser::State::incoming(ICoreWebView2WebMessageReceivedEventArgs* args) co
     const CoString owned(json, &CoTaskMemFree);
     if (!json || std::wcslen(json) > message_limit) return;
     auto message = Json::parse(utf8(json), nullptr, false);
-    if (message.is_object()) request(std::move(message));
+    if (!message.is_object()) return;
+    if (page == Page::main && text(message, "method") == "buffer.released") {
+        budget.release(text(message, "transfer"));
+        return;
+    }
+    request(std::move(message));
 }
 
 void Browser::State::bounds() const {
@@ -250,11 +257,33 @@ Browser::WritableBuffer Browser::State::share(std::size_t size, const Json& meta
 
 void Browser::send_read_only_buffer(std::span<const std::uint8_t> data, const Json& metadata) {
     if (data.empty()) throw std::runtime_error("资源缓冲区为空");
-    state_->share(data.size(), metadata, data);
+    const auto id = state_->budget.reserve(data.size());
+    try {
+        auto info = metadata;
+        info["transfer"] = id;
+        state_->share(data.size(), info, data);
+    } catch (...) {
+        state_->budget.release(id);
+        throw;
+    }
 }
 
 Browser::WritableBuffer Browser::send_writable_buffer(std::size_t size, const Json& metadata) {
-    return state_->share(size, metadata, {});
+    const auto id = state_->budget.reserve(size);
+    try {
+        auto result = state_->share(size, metadata, {});
+        // UI 线程销毁上传映射后再归还额度，脚本提前释放不能缩短校验期。
+        auto owner = std::move(result.lifetime);
+        auto* mapping = owner.get();
+        result.lifetime = std::shared_ptr<void>(mapping, [state = state_, id, owner = std::move(owner)](void*) mutable {
+            owner.reset();
+            state->budget.release(id);
+        });
+        return result;
+    } catch (...) {
+        state_->budget.release(id);
+        throw;
+    }
 }
 
 }

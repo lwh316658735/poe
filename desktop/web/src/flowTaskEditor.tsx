@@ -73,7 +73,12 @@ export function TaskEditor({initial, mode, state, close, save, reportCloseState}
   const [graph, setGraph] = useState(() => ensureEndNode(initial.flow_graph ?? emptyGraph()))
   const snapshot = useMemo(() => editSnapshot(task, graph), [task, graph])
   const [initialSnapshot] = useState(snapshot)
-  const topology = useMemo(() => analyzeFlowTopology(graph.nodes, graph.edges), [graph.nodes, graph.edges])
+  // React 状态更新保持 step 引用不变时，坐标移动不改变可达性和环路。
+  const [structure, setStructure] = useState(graph.nodes)
+  const changed = structure.length !== graph.nodes.length || structure.some((node, i) =>
+    node.id !== graph.nodes[i].id || node.step !== graph.nodes[i].step)
+  if (changed) setStructure(graph.nodes)
+  const topology = useMemo(() => analyzeFlowTopology(structure, graph.edges), [structure, graph.edges])
   const [selected, select] = useState(new Set<string>())
   const [drawer, setDrawer] = useState<DrawerPanel>()
   const [reveal, setReveal] = useState<{id: string}>()

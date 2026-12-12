@@ -272,12 +272,27 @@ function Canvas({graph, labels, setGraph, selected, select, onNodeClick, onPaneC
     if (key === 'v') { event.preventDefault(); paste() }
   }
 
-  function changeNodes(changes: NodeChangeset<CanvasNode>) {
-    const positions = new Map(changes.getByType('position').flatMap(change => change.position ? [[change.id, change.position] as const] : []))
-    if (positions.size) setGraph(current => ({...current, nodes: current.nodes.map(node => {
+  const pendingPositions = useRef(new Map<string, {x: number; y: number}>())
+  const frame = useRef<number | undefined>(undefined)
+  useEffect(() => () => { if (frame.current !== undefined) cancelAnimationFrame(frame.current) }, [])
+  function flushPositions() {
+    if (frame.current !== undefined) cancelAnimationFrame(frame.current)
+    frame.current = undefined
+    const positions = pendingPositions.current
+    if (!positions.size) return
+    pendingPositions.current = new Map()
+    setGraph(current => ({...current, nodes: current.nodes.map(node => {
       const position = positions.get(node.id)
-      return position ? {...node, x: position.x, y: position.y} : node
+      if (!position || (position.x === node.x && position.y === node.y)) return node
+      return {...node, x:position.x, y:position.y}
     })}))
+  }
+
+  function changeNodes(changes: NodeChangeset<CanvasNode>) {
+    const moves = changes.getByType('position')
+    for (const move of moves) if (move.position) pendingPositions.current.set(move.id, move.position)
+    if (moves.some(move => !move.dragging)) flushPositions()
+    else if (moves.length && frame.current === undefined) frame.current = requestAnimationFrame(flushPositions)
     const selection = changes.getByType('select')
     if (selection.length) select(previous => newSelection(previous, selection))
     const dimensions = changes.getByType('dimensions')
@@ -335,7 +350,7 @@ function Canvas({graph, labels, setGraph, selected, select, onNodeClick, onPaneC
         <EdgeRoutes.Provider value={routeLayout}>
           <ReactFlow<CanvasNode, CanvasEdge> nodes={nodes} edges={edges}
             nodeTypes={nodeTypes} edgeTypes={edgeTypes} defaultEdgeOptions={defaultEdgeOptions}
-            onNodesChange={changeNodes} onEdgesChange={changeEdges}
+            onNodesChange={changeNodes} onNodeDragStop={flushPositions} onEdgesChange={changeEdges}
             onNodeClick={(_event, node) => onNodeClick(node.id)} onPaneClick={onPaneClick}
             onNodeDoubleClick={(_event, node) => inspect(node.id)}
             onEdgeDoubleClick={(_event, edge) => editDelay(edge.id)}

@@ -36,6 +36,24 @@ else {
     if (-not $package) { throw '发布目录和构建目录中均缺少可启动的桌面版。请运行 .\desktop\build.ps1 -SkipTests，或用 -PackageDirectory 指定可运行的便携目录。' }
 }
 
+$manifest = Join-Path $package 'manifest.sha256'
+if (Test-Path -LiteralPath $manifest -PathType Leaf) {
+    $verified = @{}
+    foreach ($line in Get-Content -LiteralPath $manifest -Encoding UTF8) {
+        if ($line -notmatch '^([0-9a-f]{64})  ([\w.-]+(?:/[\w.-]+)*)$' -or $Matches[2].Contains('..')) {
+            throw '发布清单格式错误，请重新构建或解压完整分发包'
+        }
+        $expected = $Matches[1]
+        $name = $Matches[2]
+        $file = Join-Path $package $name
+        if ((Get-FileHash -LiteralPath $file).Hash -ne $expected) { throw "发布文件校验失败 $name" }
+        $verified[$name] = $true
+    }
+    foreach ($name in @('PoeDesktop.exe', 'WebView2Loader.dll', 'web/index.html')) {
+        if (!$verified[$name]) { throw "发布清单缺失 $name" }
+    }
+}
+
 $config = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ConfigDirectory)
 # Start-Process 将参数拼接为 Windows 命令行，结束引号前的反斜杠需要转义。
 $configArgument = '"' + ($config -replace '(\\+)$', '$1$1') + '"'

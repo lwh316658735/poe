@@ -30,65 +30,6 @@ function Invoke-NativeCommand([string]$Executable, [string[]]$Arguments) {
     }
 }
 
-function Test-Administrator {
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-    try {
-        $principal = [Security.Principal.WindowsPrincipal]::new($identity)
-        $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-    }
-    finally {
-        $identity.Dispose()
-    }
-}
-
-function Invoke-AdministratorBuild([string]$ScriptPath, [hashtable]$Arguments, [string]$Directory) {
-    $logPath = Join-Path ([IO.Path]::GetTempPath()) "poe-desktop-build-$([guid]::NewGuid()).log"
-    # Encode data separately so arrays and paths survive relaunch in both Windows PowerShell and PowerShell 7.
-    $request = @{ script = $ScriptPath; directory = $Directory; parameters = $Arguments; log = $logPath } |
-        ConvertTo-Json -Compress -Depth 4
-    $requestData = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($request))
-    $command = @'
-$ErrorActionPreference = 'Stop'
-$request = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__REQUEST__')) | ConvertFrom-Json
-$parameters = @{}
-foreach ($entry in $request.parameters.PSObject.Properties) {
-    $parameters[$entry.Name] = $entry.Value
-}
-$log = [IO.StreamWriter]::new($request.log)
-try {
-    Set-Location -LiteralPath $request.directory
-    & $request.script @parameters *>&1 | ForEach-Object {
-        $log.WriteLine([string]$_)
-        $_
-    } | Out-Default
-}
-catch {
-    $log.WriteLine($_.Exception.Message)
-    Write-Host $_.Exception.Message -ForegroundColor Red
-    exit 1
-}
-finally {
-    $log.Dispose()
-}
-'@
-    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command.Replace('__REQUEST__', $requestData)))
-    $shellName = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' }
-    try {
-        $process = Start-Process -FilePath (Join-Path $PSHOME $shellName) -Verb RunAs `
-            -ArgumentList @('-NoProfile', '-EncodedCommand', $encoded) -WorkingDirectory $Directory -PassThru -Wait
-    }
-    catch {
-        throw "无法启动管理员构建。$($_.Exception.Message)"
-    }
-    if ($process.ExitCode -eq 0) { return }
-
-    if (Test-Path -LiteralPath $logPath -PathType Leaf) {
-        Get-Content -LiteralPath $logPath -Encoding UTF8 -Tail 40 | Write-Host
-        throw "管理员构建失败（退出码 $($process.ExitCode)）。完整日志：$logPath"
-    }
-    throw "管理员构建失败（退出码 $($process.ExitCode)）。请在管理员 PowerShell 中重新运行构建命令以查看错误。"
-}
-
 function Find-Tool([string]$Name, [string[]]$Candidates) {
     foreach ($candidate in $Candidates) {
         if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
@@ -135,7 +76,7 @@ function Build-WebAssets([string]$Npm, [string]$Node, [string]$WebDirectory) {
     Push-Location -LiteralPath $WebDirectory
     try {
         $env:Path = "$(Split-Path -Parent $Node);$previousPath"
-        Invoke-NativeCommand $Npm @('ci', '--no-fund')
+        Invoke-NativeCommand $Npm @('ci', '--ignore-scripts', '--no-audit', '--no-fund')
         Invoke-NativeCommand $Npm @('run', 'build')
     }
     finally {
@@ -179,6 +120,26 @@ function Update-DesktopBundle([string]$Bundle, [string]$StagedBundle, [string]$B
     }
 }
 
+function Write-PackageManifest([string]$Stage) {
+    $loader = Get-FileHash -LiteralPath (Join-Path $Stage 'WebView2Loader.dll')
+    # 与 CMake 固定的 WebView2 SDK x64 文件一致。升级 SDK 时一并核对。
+    if ($loader.Hash -ne '37996D81F0F3A13E93549F74F722FCE25D70B00E93E4A470C34B75D7231BFD1D') {
+        throw 'WebView2Loader.dll 与预期版本不一致'
+    }
+    $allowed = '^(PoeDesktop\.exe|WebView2Loader\.dll|使用说明\.md|web/index\.html|web/assets/[\w.-]+\.(js|css|ico|wasm)|licenses/(nlohmann-json|WebView2-license|WebView2-notice|web-dependencies)\.txt)$'
+    $lines = foreach ($entry in Get-ChildItem -LiteralPath $Stage -Force -Recurse) {
+        if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "发布目录中存在链接 $entry" }
+        $name = $entry.FullName.Substring($Stage.Length + 1).Replace('\', '/')
+        if ($entry.PSIsContainer) {
+            if ($name -notin @('web','web/assets','licenses')) { throw "分发清单外的目录 $name" }
+            continue
+        }
+        if ($name -notmatch $allowed) { throw "分发清单外的文件 $name" }
+        "$( (Get-FileHash -LiteralPath $entry.FullName).Hash )  $name"
+    }
+    Set-Content -LiteralPath (Join-Path $Stage 'manifest.sha256') -Value ($lines | Sort-Object) -Encoding UTF8
+}
+
 function Publish-DesktopBundle([string]$Bundle, [string]$CMake, [string]$Build, [string]$Node, [string]$Web) {
     $null = [IO.Directory]::CreateDirectory($Bundle)
     $lockPath = Join-Path $Bundle '.publish.lock'
@@ -192,7 +153,13 @@ function Publish-DesktopBundle([string]$Bundle, [string]$CMake, [string]$Build, 
         $null = [IO.Directory]::CreateDirectory($backup)
         Invoke-NativeCommand $CMake @('--install', $Build, '--config', 'Release', '--prefix', $stage)
         Invoke-NativeCommand $Node @((Join-Path $Web 'scripts/licenses.mjs'), (Join-Path $stage 'licenses'))
+        Write-PackageManifest $stage
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $archive = Join-Path $work 'portable.zip'
+        [IO.Compression.ZipFile]::CreateFromDirectory($stage, $archive)
         Update-DesktopBundle $Bundle $stage $backup
+        Move-Item -LiteralPath $archive -Destination "$Bundle.zip" -Force
+        Write-Output "分发压缩包 $Bundle.zip，SHA256 $((Get-FileHash -LiteralPath "$Bundle.zip").Hash)"
         $published = $true
     }
     finally {
@@ -213,21 +180,6 @@ function Publish-DesktopBundle([string]$Bundle, [string]$CMake, [string]$Build, 
 $resolvePath = $ExecutionContext.SessionState.Path
 $output = $resolvePath.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 $bundle = Join-Path $output 'PoeDesktop-win-x64'
-if (-not (Test-Administrator)) {
-    $forwarded = @{
-        Generator = $Generator
-        OutputDirectory = $output
-        CMakeOptions = $CMakeOptions
-        ToolchainDirectory = $resolvePath.GetUnresolvedProviderPathFromPSPath($ToolchainDirectory)
-        SkipTests = $SkipTests.IsPresent
-    }
-    if ($BuildDirectory) { $forwarded.BuildDirectory = $resolvePath.GetUnresolvedProviderPathFromPSPath($BuildDirectory) }
-    Write-Host '构建需要管理员权限，请确认 Windows 的 UAC 提示。'
-    Invoke-AdministratorBuild $PSCommandPath $forwarded ($resolvePath.GetUnresolvedProviderPathFromPSPath('.'))
-    Write-Output "构建完成，产物位于 $bundle"
-    return
-}
-
 $toolchain = $resolvePath.GetUnresolvedProviderPathFromPSPath($ToolchainDirectory)
 $nodeFolders = Get-ChildItem -LiteralPath $toolchain -Directory -Filter 'node-*-win-x64' -ErrorAction SilentlyContinue |
     Sort-Object Name -Descending

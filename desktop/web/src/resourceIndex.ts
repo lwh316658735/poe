@@ -259,6 +259,20 @@ export class ResourceIndex {
     return resourceLocation(this.filesTable, locateRecord(this.filesTable, path))
   }
 
+  // 每个索引仅保留当前目录。搜索仍按索引原顺序返回首批结果。
+  private pageCache?: {directory: Directory; original: string[]; sorted: string[]}
+
+  private sortedFiles(directory: Directory) {
+    if (this.pageCache?.directory === directory) return this.pageCache.sorted
+    this.pageCache = undefined
+    const original = [...this.files(directory)]
+    if (original.length > 200_000 || original.reduce((n, path) => n + path.length, 0) > 8 * 1024 * 1024)
+      return original.sort()
+    const sorted = original.slice().sort()
+    this.pageCache = {directory, original, sorted}
+    return sorted
+  }
+
   private *files(directory: Directory) {
     for (const section of directory.sections) yield* sectionPaths(this.paths, section)
   }
@@ -271,7 +285,7 @@ export class ResourceIndex {
     const entries = directory.children.slice(start, end).map<ResourceEntry>(path => ({kind:'directory', path}))
     if (end > directory.children.length && directory.fileCount) {
       const firstFile = Math.max(0, start - directory.children.length)
-      const files = [...this.files(directory)].sort().slice(firstFile, firstFile + resourcePageSize - entries.length)
+      const files = this.sortedFiles(directory).slice(firstFile, firstFile + resourcePageSize - entries.length)
       for (const path of files) entries.push({kind:'file', path})
     }
     return {entries, total:directory.children.length + directory.fileCount}
@@ -282,7 +296,8 @@ export class ResourceIndex {
     let examined = 0
     let sliceStarted = performance.now()
     for (const directory of this.directories.values()) {
-      for (const path of this.files(directory)) {
+      const paths = this.pageCache?.directory === directory ? this.pageCache.original : this.files(directory)
+      for (const path of paths) {
         if (path.toLowerCase().includes(query)) {
           if (entries.length === resourcePageSize) return {entries, total:entries.length, overflow:true}
           entries.push({kind:'file', path})

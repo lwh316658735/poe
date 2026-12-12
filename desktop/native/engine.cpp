@@ -21,13 +21,17 @@ constexpr auto trade_copy_timeout = std::chrono::milliseconds(250);
 constexpr auto modifier_release_timeout = std::chrono::milliseconds(250);
 constexpr double modifier_poll_seconds = 0.005;
 
-void run_timing(Platform& platform, const Json& documents, std::string_view id, std::stop_token stop) {
-    const auto& config = member(member(member(documents, "timing"), "tasks"), id);
-    if (config.is_null() || !flag(config, "active", true)) throw std::runtime_error("定时任务未启用");
+Json timing_snapshot(const Json& task, bool guard) {
+    return {{"key", text(task, "key")}, {"interval", integer(task, "interval")},
+            {"active", task.is_object() && flag(task, "active", true)}, {"guard", guard}};
+}
+
+void run_timing(Platform& platform, const Json& config, std::stop_token stop) {
+    if (!flag(config, "active")) throw std::runtime_error("定时任务未启用");
     const auto key = text(config, "key");
     const int interval = integer(config, "interval");
     if (interval <= 0 || key.empty()) throw std::runtime_error("定时任务的按键或间隔无效");
-    const bool guard = flag(member(documents, "settings"), "timing_task_requires_poe_foreground", true);
+    const bool guard = flag(config, "guard", true);
     for (;;) {
         wait_for(stop, 0);
         platform.press(key, guard);
@@ -41,15 +45,10 @@ void run_clicker(Platform& platform, const Json& settings, const std::string& ki
     if (interval <= 0) throw std::runtime_error("连点间隔必须大于零");
     InputSession input(platform, log);
     for (;;) {
-        wait_for(stop, 0);
-        if (platform.failsafe()) throw std::runtime_error("鼠标进入屏幕角落，连点已停止");
-        if (platform.game().foreground) {
-            if (kind == "left") input.hold("ctrl");
-            platform.click(kind);
-        } else {
-            input.release("ctrl");
-        }
-        wait_for(stop, interval / 1000.0);
+        input.wait(stop, 0, true);
+        if (kind == "left") input.hold("ctrl");
+        platform.click(kind);
+        input.wait(stop, interval / 1000.0, true);
     }
 }
 
@@ -95,7 +94,7 @@ void Engine::Impl::run(Job& job, Json docs, bool delayed,
             TaskExecution task(*platform, clipboard_mutex, std::move(docs), stop, emit);
             task.run(job.id);
         } else if (job.kind == "timing") {
-            run_timing(*platform, docs, job.id, stop);
+            run_timing(*platform, docs, stop);
         } else {
             run_clicker(*platform, settings, job.kind, stop, [this](const auto& message) { log(message); });
         }
@@ -112,7 +111,9 @@ void Engine::Impl::run(Job& job, Json docs, bool delayed,
 Engine::Engine(Emit emit, std::unique_ptr<Platform> platform)
     : impl_(std::make_unique<Impl>(std::move(emit), std::move(platform))) {}
 
-Engine::~Engine() {
+Engine::~Engine() { shutdown(); }
+
+void Engine::shutdown() {
     stop_all();
     std::vector<std::unique_ptr<Job>> retired;
     {
@@ -121,11 +122,40 @@ Engine::~Engine() {
     }
 }
 
-void Engine::start(std::string kind, std::string id, const Json& documents, bool delayed) {
+void Engine::start(std::string kind, std::string id, const Json& documents, bool delayed, std::stop_token interrupt) {
+    if (interrupt.stop_requested()) return;
     if (kind != "left" && kind != "right" && kind != "timing" && kind != "reforge") throw std::runtime_error("未知任务类型");
     if ((kind == "timing" || kind == "reforge") && id.empty()) throw std::runtime_error("任务 ID 缺失");
     if (kind == "reforge") reject_removed_task_chain(member(member(documents, "reforge"), "tasks"), id);
     if (kind == "left" || kind == "right") id.clear();
+    const auto& settings = member(documents, "settings");
+    Json snapshot;
+    if (kind == "timing") {
+        snapshot = timing_snapshot(member(member(member(documents, "timing"), "tasks"), id),
+            flag(settings, "timing_task_requires_poe_foreground", true));
+    } else if (kind == "reforge") snapshot = documents;
+    else snapshot = {{"settings", settings}};
+    launch(std::move(kind), std::move(id), std::move(snapshot), delayed, interrupt);
+    impl_->emit("task.state", Json::object());
+}
+
+void Engine::start_timing(const Json& documents, std::stop_token interrupt) {
+    const bool guard = flag(member(documents, "settings"), "timing_task_requires_poe_foreground", true);
+    // 启动期间 UI 线程独占配置。线程只带走本项参数，不持有配置引用。
+    try {
+        for (const auto& [id, task] : documents.at("timing").at("tasks").items()) {
+            if (interrupt.stop_requested()) break;
+            if (flag(task, "active", true) && !id.empty())
+                launch("timing", id, timing_snapshot(task, guard), false, interrupt);
+        }
+    } catch (...) {
+        stop("timing");
+        throw;
+    }
+    impl_->emit("task.state", Json::object());
+}
+
+void Engine::launch(std::string kind, std::string id, Json snapshot, bool delayed, std::stop_token interrupt) {
     auto job = std::make_unique<Job>();
     job->kind = std::move(kind);
     job->id = std::move(id);
@@ -148,12 +178,16 @@ void Engine::start(std::string kind, std::string id, const Json& documents, bool
             }
         }
         auto* pointer = job.get();
-        job->worker = std::jthread([engine = impl_.get(), pointer, docs = documents, delayed, previous](std::stop_token stop) mutable {
-            engine->run(*pointer, std::move(docs), delayed, previous, stop);
+        job->worker = std::jthread([engine = impl_.get(), pointer, docs = std::move(snapshot),
+                                    delayed, previous = std::move(previous), interrupt](std::stop_token stop) mutable {
+            std::stop_source cancel;
+            const auto request = [&] { cancel.request_stop(); };
+            std::stop_callback local(stop, request);
+            std::stop_callback emergency(interrupt, request);
+            engine->run(*pointer, std::move(docs), delayed, previous, cancel.get_token());
         });
         impl_->jobs.push_back(std::move(job));
     }
-    impl_->emit("task.state", state());
 }
 
 void Engine::stop(std::string_view kind, std::string_view id) {
@@ -163,7 +197,7 @@ void Engine::stop(std::string_view kind, std::string_view id) {
             if (job->kind == kind && (id.empty() || job->id == id)) job->worker.request_stop();
         }
     }
-    impl_->emit("task.state", state());
+    impl_->emit("task.state", Json::object());
 }
 
 void Engine::stop_all() {
@@ -171,7 +205,7 @@ void Engine::stop_all() {
         std::lock_guard lock(impl_->jobs_mutex);
         for (auto& job : impl_->jobs) job->worker.request_stop();
     }
-    impl_->emit("task.state", state());
+    impl_->emit("task.state", Json::object());
 }
 
 Json Engine::state() const { return impl_->state(); }

@@ -108,11 +108,32 @@ void wait_for(std::stop_token stop, double seconds) {
 InputSession::InputSession(Platform& platform, std::function<void(const std::string&)> log)
     : platform_(platform), log_(std::move(log)) {}
 
+void InputSession::wait(std::stop_token stop, double seconds, bool require_focus) const {
+    if (!require_focus && keys_.empty()) return wait_for(stop, seconds);
+    // 持键时不能把失焦检测推迟到整段业务等待结束。
+    constexpr auto focus_interval = std::chrono::milliseconds(10);
+    using Clock = std::chrono::steady_clock;
+    const auto start = Clock::now();
+    for (;;) {
+        if (stop.stop_requested()) throw Cancelled{};
+        const auto game = platform_.game();
+        if (!game.available() || !game.foreground) throw std::runtime_error("POE 窗口不可用或不在前台");
+        if (platform_.failsafe()) throw std::runtime_error("鼠标进入主屏幕角落，任务已停止");
+        const auto remaining = seconds - std::chrono::duration<double>(Clock::now() - start).count();
+        if (remaining <= 0) return;
+        wait_for(stop, std::min(remaining, std::chrono::duration<double>(focus_interval).count()));
+    }
+}
+
 InputSession::~InputSession() {
     while (!keys_.empty()) {
         auto entry = keys_.extract(keys_.begin());
         try { platform_.release(entry.value()); }
-        catch (const std::exception& error) { log_(error.what()); }
+        catch (const std::exception& error) {
+            log_(error.what());
+            try { platform_.release(entry.value()); }
+            catch (const std::exception& retry) { log_(retry.what()); }
+        }
     }
 }
 
@@ -192,7 +213,7 @@ Flow TaskExecution::run(std::string_view id, bool subtask) {
     validate_window(task);
     Task current{task, std::nullopt};
     const Execution executor{
-        [this](double seconds) { wait_for(stop_, seconds); },
+        [this](double seconds) { input_.wait(stop_, seconds); },
         [this, &current](const Step& step, bool in_loop) { return action(step, current, in_loop); },
         [this](ItemDetectionChecks checks) { return detect(checks); },
         [this](const auto& message) { log(message); },
@@ -225,14 +246,14 @@ Flow TaskExecution::run_cycles(Task& task, const std::function<Flow()>& execute)
         if (flow == Flow::stop) return flow;
         if (count != 0 && task.round >= static_cast<std::uint64_t>(count)) return Flow::proceed;
         if (task.round < std::numeric_limits<std::uint64_t>::max()) ++task.round;
-        wait_for(stop_, interval > 0 ? interval : 0.001);
+        input_.wait(stop_, interval > 0 ? interval : 0.001);
     }
 }
 
 Flow TaskExecution::action(const Step& step, Task& task, bool in_loop) {
     const auto& params = step.params;
     log("步骤 " + std::to_string(step.number) + " · " + step.type, 4);
-    if (step.type == "delay") wait_for(stop_, number(params, "delay_ms") / 1000.0);
+    if (step.type == "delay") input_.wait(stop_, number(params, "delay_ms") / 1000.0);
     else if (step.type == "mouse_move") return mouse_move(params);
     else if (step.type == "use_item") use_item(params, task);
     else if (step.type == "click") click(params);
@@ -329,13 +350,13 @@ void TaskExecution::use_item(const Json& params, Task& task, const ContinuousIte
     const auto perform = [&] {
         check_window();
         platform_.move(source_screen.first, source_screen.second);
-        wait_for(stop_, interval);
+        input_.wait(stop_, interval);
         click_at(source_screen, "right");
-        wait_for(stop_, interval);
+        input_.wait(stop_, interval);
         check_window();
         platform_.move(target_screen.first, target_screen.second);
         task.inventory_cell = destination.cell;
-        wait_for(stop_, interval);
+        input_.wait(stop_, interval);
         if (check) apply_continuously(interval, check, [&] { check_position(target_screen); }, clear_before_copy);
         else click_at(target_screen, "left");
     };
@@ -359,7 +380,7 @@ void TaskExecution::apply_continuously(double interval, const ContinuousItemChec
         verify_target();
         platform_.click("left");
         if (check(read_updated_item)) return;
-        wait_for(stop_, interval);
+        input_.wait(stop_, interval);
     }
 }
 
@@ -398,9 +419,9 @@ void TaskExecution::click(const Json& params) {
         require_game(true);
         platform_.clear_clipboard();
         platform_.click("left");
-        wait_for(stop_, 0.03);
+        input_.wait(stop_, 0.03);
         input_.with_keys({"ctrl"}, [this] { platform_.press("c", true); });
-        wait_for(stop_, 0.05);
+        input_.wait(stop_, 0.05);
         if (has_text(platform_.read_clipboard())) return;
     }
     log("物品拾取检查未读到内容", 2);
@@ -451,7 +472,7 @@ std::string TaskExecution::copy_item(double before, const std::function<void()>&
     std::chrono::milliseconds response_timeout, bool clear_before_copy) {
     std::lock_guard lock(clipboard_mutex_);
     require_game(true);
-    wait_for(stop_, before);
+    input_.wait(stop_, before);
     return copy_game_item(platform_, input_, stop_, [&] {
         if (verify_target) verify_target();
         else require_game(true);

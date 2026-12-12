@@ -27,10 +27,10 @@ function readHeader(bytes: Uint8Array, resource: string): BundleHeader {
 }
 
 export function decompressResourceBundle(bytes: Uint8Array, resource: string, range?: ResourceRange) {
-  return resourceBundleReader(bytes, resource)(range)
+  return resourceBundleReader(bytes, resource, false)(range)
 }
 
-export function resourceBundleReader(bytes: Uint8Array, resource: string) {
+export function resourceBundleReader(bytes: Uint8Array, resource: string, reuseBlocks = true) {
   const {outputSize, blockSize, blockCount, payloadOffset, view} = readHeader(bytes, resource)
   const offsets = new Uint32Array(blockCount + 1)
   offsets[0] = payloadOffset
@@ -62,7 +62,7 @@ export function resourceBundleReader(bytes: Uint8Array, resource: string) {
         const data = index === cachedIndex && cached
           ? cached : decompressUnsafe(bytes.subarray(offsets[index], offsets[index + 1]), rawSize)
         output.set(data.subarray(from - rawStart, to - rawStart), from - start)
-        if (range && index !== cachedIndex) { cached = data.slice(); cachedIndex = index }
+        if (reuseBlocks && range && index !== cachedIndex && rawSize <= 4 * 1024 * 1024) { cached = data.slice(); cachedIndex = index }
       } catch (cause) {
         throw new Error(resource + '解压失败，文件可能已损坏或格式不受支持。', {cause})
       }

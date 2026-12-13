@@ -2,6 +2,7 @@
 
 #include "coordinate_capture.hpp"
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <stop_token>
@@ -29,6 +30,9 @@ public:
     void stop_all();
     void shutdown();
     Json state() const;
+    WindowInfo game_window() const;
+    bool press_flask(std::string_view key, const WindowInfo& target, std::stop_token stop,
+                     std::chrono::steady_clock::time_point expires);
     Json window_status() const;
     WindowInfo prepare_coordinate_capture(std::string_view expected_resolution) const;
     Json capture_coordinate(const WindowInfo& target, ScreenPoint point) const;

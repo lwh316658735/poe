@@ -95,6 +95,7 @@ public:
     void move(int x, int y) override;
     void click(std::string_view button) override;
     void press(std::string_view key, bool game_only) override;
+    bool press_if(std::string_view key, const std::function<bool()>& ready) override;
     void hold(std::string_view key) override;
     void release(std::string_view key) override;
     void clear_clipboard() override;
@@ -195,6 +196,16 @@ void WindowsPlatform::press(std::string_view key, bool game_only) {
         return;
     }
     pair_events(keyboard(code), keyboard(code, KEYEVENTF_KEYUP));
+}
+
+bool WindowsPlatform::press_if(std::string_view key, const std::function<bool()>& ready) {
+    const auto code = static_cast<WORD>(virtual_key(key));
+    std::lock_guard lock(input_mutex_);
+    // Recheck the target and cancellation after any wait for another input session.
+    verify(false);
+    if (held_.contains(code) || (GetAsyncKeyState(code) & 0x8000) || modifiers_pressed() || !ready()) return false;
+    pair_events(keyboard(code), keyboard(code, KEYEVENTF_KEYUP));
+    return true;
 }
 
 void WindowsPlatform::hold(std::string_view key) {

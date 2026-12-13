@@ -335,6 +335,11 @@ public:
         pressed.emplace_back(key);
         if (on_press) on_press(key, game_only);
     }
+    bool press_if(std::string_view key, const std::function<bool()>& ready) override {
+        if (!ready()) return false;
+        press(key, true);
+        return true;
+    }
     void hold(std::string_view key) override { held.emplace_back(key); }
     void release(std::string_view key) override {
         if (reject_release) {
@@ -346,18 +351,45 @@ public:
     void clear_clipboard() override { ++clears; clipboard_text.clear(); }
     std::uint32_t clipboard_sequence() const override { return clipboard_version; }
     std::string read_clipboard(std::optional<std::uint32_t> version) override {
+        if (on_read) on_read();
         return version == clipboard_version ? std::string{} : clipboard_text;
     }
     WindowInfo target{1, true, 0, 0, 800, 600};
     std::pair<int, int> pointer{10, 10};
     std::function<void(std::string_view)> on_click;
     std::function<void(std::string_view, bool)> on_press;
+    std::function<void()> on_read;
     std::string clipboard_text;
     std::uint32_t clipboard_version = 0;
     int clears = 0;
     bool reject_release = false;
     std::vector<std::string> held, released, pressed;
 };
+
+void flask_input_checks() {
+    auto platform = std::make_unique<FakePlatform>();
+    auto& input = *platform;
+    Engine engine([](const auto&, const auto&) {}, std::move(platform));
+    const auto target = engine.game_window();
+    const auto now = std::chrono::steady_clock::now();
+    const auto expires = now + std::chrono::seconds(3);
+    expect_rejected([&] { engine.press_flask("F1", target, {}, expires); }, "药剂按键");
+    std::stop_source stop;
+    stop.request_stop();
+    expect(!engine.press_flask("2", target, stop.get_token(), expires), "stopped flask pressed");
+    expect(!engine.press_flask("2", target, {}, now), "expired flask pressed");
+    input.target.foreground = false;
+    expect(!engine.press_flask("2", target, {}, expires), "background flask pressed");
+    input.target = target;
+    ++input.target.x;
+    expect(!engine.press_flask("2", target, {}, expires), "moved window accepted");
+    input.target = target;
+    ++input.target.handle;
+    expect(!engine.press_flask("2", target, {}, expires), "other window accepted");
+    input.target = target;
+    expect(engine.press_flask("5", target, {}, expires), "foreground flask refused");
+    expect(input.pressed == std::vector<std::string>{"5"} && input.held.empty(), "unexpected flask input");
+}
 
 void trade_capture_checks() {
     auto platform = std::make_unique<FakePlatform>();
@@ -371,14 +403,28 @@ void trade_capture_checks() {
     input.clipboard_text = "old clipboard item";
     input.on_press = verify_copy;
     expect(engine.copy_trade_item(*target, {}).empty() && input.clears == 0, "trade copy accepted stale clipboard or cleared it");
+    ++input.pointer.first;
     input.on_press = [&](auto key, auto game_only) {
         verify_copy(key, game_only);
+        ++input.pointer.second;
+    };
+    int reads = 0;
+    input.on_read = [&] {
+        input.pointer = {-30, 100};
+        if (++reads == 1) throw ClipboardBusy{};
+        if (reads == 2) return;
         ++input.clipboard_version;
         input.clipboard_text = "new clipboard item";
     };
-    expect(engine.copy_trade_item(*target, {}) == "new clipboard item", "fresh clipboard was ignored");
+    const auto snapshot = engine.copy_trade_item(*target, {});
+    input.clipboard_text = "different item";
+    expect(snapshot == "new clipboard item" && reads == 3 && input.pressed.size() == 2,
+        "cursor motion invalidated the copy or triggered a second Ctrl+C");
+    expect(!engine.trade_target(), "trade started outside the game");
+    input.pointer = target->cursor;
+    input.on_read = {};
     input.on_press = [&](auto, auto) { input.target.foreground = false; };
-    expect_rejected([&] { engine.copy_trade_item(*target, {}); }, "游戏窗口或鼠标位置已变化");
+    expect_rejected([&] { engine.copy_trade_item(*target, {}); }, "游戏窗口已变化");
     expect(input.held == input.released && !engine.trade_target(), "focus loss retained keys or allowed capture");
     input.target.foreground = true;
     input.on_press = {};
@@ -386,6 +432,31 @@ void trade_capture_checks() {
     engine.start("timing", "busy", documents, true);
     expect_rejected([&] { engine.copy_trade_item(*target, {}); }, "请先停止正在运行的任务和连点");
     engine.stop_all();
+}
+
+void trade_copy_cleanup_checks() {
+    auto platform = std::make_unique<FakePlatform>();
+    auto& input = *platform;
+    Engine engine([](const auto&, const auto&) {}, std::move(platform));
+    const auto target = engine.trade_target().value();
+    for (auto field : {&WindowInfo::x, &WindowInfo::y, &WindowInfo::width, &WindowInfo::height}) {
+        ++(input.target.*field);
+        expect_rejected([&] { engine.copy_trade_item(target, {}); }, "游戏窗口已变化");
+        input.target = target.window;
+    }
+    ++input.target.handle;
+    expect_rejected([&] { engine.copy_trade_item(target, {}); }, "游戏窗口已变化");
+    expect(input.held.empty() && input.pressed.empty(), "copy sent input to a different window");
+    input.target = target.window;
+    input.on_press = [](auto, auto) { throw std::runtime_error("copy failed"); };
+    expect_rejected([&] { engine.copy_trade_item(target, {}); }, "copy failed");
+    std::stop_source stop;
+    input.on_press = [&](auto, auto) { stop.request_stop(); };
+    try {
+        engine.copy_trade_item(target, stop.get_token());
+        throw std::runtime_error("trade copy ignored emergency stop");
+    } catch (const Cancelled&) {}
+    expect(input.held.size() == 2 && input.held == input.released, "failed or cancelled copy retained Ctrl");
 }
 
 void place_item_checks() {
@@ -641,7 +712,9 @@ int main() {
         sequence_checks();
         parser_checks();
         persistence_checks();
+        flask_input_checks();
         trade_capture_checks();
+        trade_copy_cleanup_checks();
         place_item_checks();
         round_end_checks();
         coordinate_capture_checks();

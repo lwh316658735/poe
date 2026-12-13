@@ -6,6 +6,9 @@
 #include <iostream>
 
 void check_gem_lookup();
+void check_trade_names(const poe::TradeRequest& request);
+void check_trade_fractures(const poe::TradeRequest& request);
+void check_trade_window();
 
 namespace {
 
@@ -45,6 +48,10 @@ constexpr auto stat_catalog = R"json({"result":[
         {"id":"explicit.stat_20","text":"伤害降低 #%"},
         {"id":"explicit.stat_21","text":"伤害提高 #%"},
         {"id":"explicit.stat_3372524247","text":"+#% 火焰抗性"},
+        {"id":"explicit.stat_3917489142","text":"物品稀有度 +#%"},
+        {"id":"explicit.stat_789117908","text":"魔力再生速度提高 #%"},
+        {"id":"explicit.stat_174664100","text":"召唤生物的移动速度加快 #%"},
+        {"id":"explicit.stat_4052037485","text":"+# 最大能量护盾 (区域)"},
         {"id":"explicit.stat_3489782002","text":"+# 最大能量护盾"},
         {"id":"explicit.stat_4015621042","text":"该装备的能量护盾提高 #% (区域)"},
         {"id":"explicit.stat_3484657501","text":"+# 护甲 (区域)"},
@@ -60,6 +67,7 @@ constexpr auto stat_catalog = R"json({"result":[
         {"id":"explicit.stat_3182498570","text":"生效期间，移动速度加快 #%"},
         {"id":"explicit.effect_3232631539","text":"镶嵌的宝石被 # 级 元素穿透（辅） 辅助"}]},
     {"id":"implicit","entries":[
+        {"id":"implicit.stat_3917489142","text":"物品稀有度 +#%"},
         {"id":"implicit.stat_3372524247","text":"+#% 火焰抗性"},
         {"id":"implicit.stat_387439868","text":"攻击技能的元素伤害提高 #%"},
         {"id":"implicit.stat_4015621042","text":"该装备的能量护盾提高 #% (区域)"},
@@ -69,9 +77,14 @@ constexpr auto stat_catalog = R"json({"result":[
         {"id":"implicit.stat_3182714256","text":"允许的前缀 +#"},
         {"id":"implicit.stat_718638445","text":"允许的后缀 +#"},
         {"id":"implicit.stat_532463031","text":"基底词缀不能改变"},
+        {"id":"implicit.stat_1794120699","text":"前缀幅度提高 #%"},
         {"id":"implicit.stat_1033086302","text":"后缀幅度提高 #%"}]},
-    {"id":"crafted","entries":[{"id":"crafted.stat_3372524247","text":"+#% 火焰抗性"}]},
-    {"id":"fractured","entries":[{"id":"fractured.stat_3372524247","text":"+#% 火焰抗性"}]}
+    {"id":"crafted","entries":[
+        {"id":"crafted.stat_3372524247","text":"+#% 火焰抗性"},
+        {"id":"crafted.stat_174664100","text":"召唤生物的移动速度加快 #%"}]},
+    {"id":"fractured","entries":[
+        {"id":"fractured.stat_3372524247","text":"+#% 火焰抗性"},
+        {"id":"fractured.stat_3917489142","text":"物品稀有度 +#%"}]}
 ]})json";
 const auto rare = parse_item(rare_clipboard);
 const auto magic = parse_item("物品类别: 戒指\n稀 有 度：魔法\n坚韧的红玉戒指\n红玉戒指\n--------\n");
@@ -105,7 +118,7 @@ TradeHttpResponse MarketFixture::respond(std::string_view path, std::string_view
     if (path == "/api/trade/data/items") {
         expect(body.empty() && session.empty(), "item catalog was requested with a body or a credential");
         if (items_status != 200) return {items_status, {}, {}};
-        return {200, R"({"result":[{"entries":[
+        return {200, R"({"result":[{"id":"jewel","entries":[
           {"type":"翠绿珠宝","text":"翠绿珠宝"},
           {"type":"翠绿珠宝","name":"先祖的远视","text":"先祖的远视 翠绿珠宝","flags":{"unique":true}},
           {"type":"翠绿珠宝","name":"先祖的远视","text":"先祖的远视 翠绿珠宝（遗产）","disc":"legacy","flags":{"unique":true}},
@@ -127,6 +140,7 @@ TradeHttpResponse MarketFixture::respond(std::string_view path, std::string_view
             "name":"忧伤之眼","typeLine":"齿轮戒指","stackSize":5,"ilvl":85,
             "descrText":"物品描述","flavourText":["物品故事"],
             "explicitMods":[{"description":"+38% 火焰抗性","hash":"example"},"+27 最大能量护盾"],
+            "fractured":true,"fracturedMods":[{"description":"物品稀有度 +20%"},"+35 最大生命"],
             "properties":[{"name":"品质","displayMode":0,"values":[["+20%",1]]}]}},
           {"id":"3","listing":{}},
           {"id":"11","listing":{"price":{"amount":4,"currency":"divine"}},"item":{"baseType":"齿轮戒指","corrupted":true}}
@@ -165,6 +179,7 @@ void market_searches() {
     expect(item.at("name") == "忧伤之眼" && item.at("typeLine") == "齿轮戒指" && item.at("ilvl") == 85 &&
         item.at("properties")[0].at("values")[0][0] == "+20%" && !item.contains("stackSize") &&
         !item.contains("descrText") && !item.contains("flavourText") &&
+        item.at("fractured") == true && item.at("fracturedMods") == Json::array({"物品稀有度 +20%", "+35 最大生命"}) &&
         item.at("explicitMods") == Json::array({"+38% 火焰抗性", "+27 最大能量护盾"}),
         "listing item lost its name, properties or modifiers");
 
@@ -222,6 +237,11 @@ void shortcut_settings() {
     Hotkeys::validate_changes(settings, {{"log_level", 2}});
     Hotkeys::validate_changes(settings, {{"trade_hotkey", "ctrl+d"}});
     Hotkeys::validate_changes(settings, {{"trade_hotkey", ""}});
+    Hotkeys::validate_changes(settings, {{"ocr_hotkey", "ctrl+f4"}});
+    Hotkeys::validate_changes(settings, {{"ocr_hotkey", ""}});
+    expect_error([&] { Hotkeys::validate_changes(settings, {{"ocr_hotkey", "f1"}}); }, "左键连点");
+    expect_error([&] { Hotkeys::validate_changes(settings, {{"trade_hotkey", "F4"}}); }, "自动药剂启停");
+    expect_error([&] { Hotkeys::validate_changes(settings, {{"ocr_hotkey", "escape"}}); }, "紧急停止键");
     expect_error([&] { Hotkeys::validate_changes(settings, {{"trade_hotkey", "ALT+D"}}); }, "全部定时任务");
     expect_error([&] { Hotkeys::validate_changes(settings, {{"trade_hotkey", "alt+escape"}}); }, "紧急停止键");
     expect_error([&] { Hotkeys::validate_changes(settings, {{"trade_hotkey", "home"}}); }, "显示或隐藏主窗口");
@@ -371,8 +391,8 @@ void lookup_filters() {
     expect_error([&] { lookup.prepare_search("standard", params); }, "等待当前");
     const auto results = finish(lookup);
     expect(results.size() == 2 && results.front().state.at("status") == "searching" && results.back().state.at("status") == "result" &&
-        results.back().state.at("item") == "齿轮戒指" && fixture.query.at("query").at("term") == "齿轮戒指",
-        "lookup did not use the base name for the popup and the search term");
+        results.back().state.at("item") == "齿轮戒指" && fixture.query.at("query").at("type") == "齿轮戒指",
+        "lookup did not use the base name for the popup and exact type query");
     const auto& query = fixture.query.at("query");
     const auto& stats = query.at("stats").at(0);
     const auto& filters = stats.at("filters");
@@ -388,6 +408,10 @@ void lookup_filters() {
     const auto next = capture_ring(lookup);
     expect(next.at("id") != draft.at("id") && fixture.paths.size() == 3, "draft replacement did not reuse the catalog");
     expect_error([&] { lookup.prepare_search("standard", params); }, "物品信息已失效");
+    lookup.capture([](auto) { return "物品类别: 珠宝\n稀有度: 魔法\n坚韧的翠绿珠宝\n--------\n+20% 火焰抗性"; });
+    const auto jewel = finish(lookup).back().state;
+    expect(jewel.at("item") == "翠绿珠宝" && fixture.paths.back() == "/api/trade/data/items",
+        "a magic item without affix titles skipped the item catalog");
 }
 
 void fixed_and_duplicate_bounds() {
@@ -795,30 +819,6 @@ void map_modifiers_initially_unselected() {
     }
 }
 
-void modifier_source_tags() {
-    MarketFixture fixture;
-    TradeStatCatalog catalog(fixture.request);
-    auto draft = read_trade_item("物品类别: 戒指\n稀有度: 稀有\n忧伤之眼\n红玉戒指\n--------\n"
-        "+25% 火焰抗性 (crafted)\n{ 分裂的后缀属性 }\n+30% 火焰抗性\n"
-        "{ 后缀属性 }\n+38% 火焰抗性");
-    catalog.resolve(draft, {});
-    const auto& mods = draft.modifiers;
-    expect(mods.size() == 3 && mods[0].effects.front().stat_ids == std::vector<std::string>{"crafted.stat_3372524247"} &&
-        mods[1].effects.front().stat_ids == std::vector<std::string>{"fractured.stat_3372524247"} &&
-        mods[2].effects.front().stat_ids == std::vector<std::string>{"explicit.stat_3372524247"},
-        "modifier was bound to the wrong source category");
-    expect(trade_draft_state(draft, "1").at("modifiers")[1].at("section") == "suffix",
-        "modifier sections lost the suffix title");
-
-    auto basic = read_trade_item("物品类别: 戒指\n稀有度: 稀有\n忧伤之眼\n红玉戒指\n--------\n"
-        "+15% 火焰抗性\n允许的前缀 -2");
-    catalog.resolve(basic, {});
-    const auto basic_state = trade_draft_state(basic, "2");
-    const auto& rows = basic_state.at("modifiers");
-    expect(rows.size() == 2 && basic.modifiers[0].effects.front().stat_ids.size() == 4 && rows[0].at("section") == "affix" &&
-        rows[1].at("section") == "base", "unlabelled basic modifiers were discarded or assigned an affix kind");
-}
-
 void clipboard_modifier_parsing() {
     const auto ring = read_trade_item(rare_clipboard);
     const auto& ring_modifiers = ring.modifiers;
@@ -857,7 +857,7 @@ void synthesised_belt_modifier_parsing() {
         {"suffix", "+13(12-17)% 冰霜抗性"},
         {"suffix", "药剂充能使用降低 14(20-10)%"},
     };
-    expect(belt.item == "忆境 扣链腰带" && rows.size() == std::size(expected),
+    expect(belt.item == "扣链腰带" && belt.statuses.contains(ItemStatus::synthesised) && rows.size() == std::size(expected),
         "belt parser included an item status or missed an effect");
     for (std::size_t i = 0; i < std::size(expected); ++i) {
         const auto& [section, effect] = expected[i];
@@ -954,6 +954,7 @@ int main() {
         shortcut_settings();
         price_window_layout();
         preview_window_layout();
+        check_trade_window();
         lookup_filters();
         fixed_and_duplicate_bounds();
         matching_stat_candidates();
@@ -973,9 +974,11 @@ int main() {
         unidentified_unique_name_choices();
         check_gem_lookup();
         map_modifiers_initially_unselected();
-        modifier_source_tags();
         clipboard_modifier_parsing();
         synthesised_belt_modifier_parsing();
+        MarketFixture catalog;
+        check_trade_names(catalog.request);
+        check_trade_fractures(catalog.request);
         unique_jewel_modifier_parsing();
         item_descriptions();
         lookup_lifecycle();

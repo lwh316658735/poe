@@ -32,16 +32,23 @@ configure_file(native/flow_ports.hpp.in flow_ports.hpp @ONLY)
 
 add_library(poe_core STATIC
     native/config.cpp native/coordinate_capture.cpp native/workflow.cpp native/flow_graph.cpp native/items.cpp
+    native/digit_ocr.cpp native/ocr_fonts.cpp native/ocr_profile.cpp native/ocr_monitor.cpp native/ocr_capture.cpp native/flask.cpp
     native/platform.cpp native/task_execution.cpp native/engine.cpp
 )
 target_include_directories(poe_core PUBLIC native PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-target_link_libraries(poe_core PUBLIC nlohmann_json::nlohmann_json user32)
+target_link_libraries(poe_core PUBLIC nlohmann_json::nlohmann_json user32 PRIVATE gdi32)
 
 include(CTest)
 if(BUILD_TESTING)
     add_executable(poe_core_checks tests/core_checks.cpp)
     target_link_libraries(poe_core_checks PRIVATE poe_core)
     add_test(NAME poe_core_checks COMMAND poe_core_checks)
+    add_executable(poe_ocr_checks tests/ocr_checks.cpp)
+    target_link_libraries(poe_ocr_checks PRIVATE poe_core)
+    add_test(NAME poe_ocr_checks COMMAND poe_ocr_checks)
+    add_executable(poe_flask_checks tests/flask_checks.cpp)
+    target_link_libraries(poe_flask_checks PRIVATE poe_core)
+    add_test(NAME poe_flask_checks COMMAND poe_flask_checks)
 endif()
 
 option(POE_BUILD_DESKTOP "Build the WebView2 desktop executable" ON)

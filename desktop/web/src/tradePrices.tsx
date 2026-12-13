@@ -1,4 +1,4 @@
-import {useEffect, useId, useRef, useState} from 'react'
+import {useEffect, useId, useRef, useState, type ReactNode} from 'react'
 import {invoke, subscribe} from './bridge'
 import {rarityNames, type Rarity} from './model'
 import {TradeResults, type PriceResult} from './tradeResults'
@@ -6,7 +6,10 @@ import {TradeUniqueName, type UniqueNames} from './tradeUniqueName'
 
 type TradeRarity = Rarity | 'any'
 type ModifierEffect = {text: string; filterable: boolean; boundsLocked?: boolean; defaultMin?: number}
-type Modifier = ModifierEffect & {rowId: number; section: 'base' | 'prefix' | 'suffix' | 'affix'; effects?: ModifierEffect[]}
+type Modifier = ModifierEffect & {
+  rowId: number; section: 'base' | 'prefix' | 'suffix' | 'affix'; effects?: ModifierEffect[]
+  fractured?: boolean; canToggleFracture?: boolean
+}
 type StatusFilter = {id: string; label: string; selected: boolean}
 type Gem = {level?: number; quality: number; vaal: boolean; canSelectVaal: boolean}
 type Draft = {
@@ -20,9 +23,9 @@ type TradePriceState = (Draft | PriceResult |
   {status: 'catalog'; item: string; catalogNames?: boolean} |
   {status: 'searching' | 'restoring'; item: string} | {status: 'error'; message: string}) & {layoutId: string}
 type EffectInput = {min: string; max: string}
-type ModifierInput = {selected: boolean; effects: EffectInput[]}
+type ModifierInput = {selected: boolean; fractured?: boolean; effects: EffectInput[]}
 type EffectBounds = {min?: number; max?: number}
-type ModifierSelection = EffectBounds & {rowId: number; effects?: (EffectBounds & {effectId: number})[]}
+type ModifierSelection = EffectBounds & {rowId: number; fractured?: boolean; effects?: (EffectBounds & {effectId: number})[]}
 type SearchParams = {
   draftId: string; rarity: TradeRarity; stats: ModifierSelection[]; statusFilters: string[]
   league?: 'season'
@@ -56,9 +59,18 @@ function selectedBounds(effect: ModifierEffect, input: EffectInput): EffectBound
 }
 
 function selectedModifier(row: Modifier, input: ModifierInput): ModifierSelection {
-  if (!row.effects) return {rowId: row.rowId, ...selectedBounds(row, input.effects[0])}
-  return {rowId: row.rowId, effects: row.effects.flatMap((effect, effectId) =>
+  const selection = {rowId: row.rowId, fractured: input.fractured}
+  if (!row.effects) return {...selection, ...selectedBounds(row, input.effects[0])}
+  return {...selection, effects: row.effects.flatMap((effect, effectId) =>
     effect.filterable ? [{effectId, ...selectedBounds(effect, input.effects[effectId])}] : [])}
+}
+
+function initialModifierInputs(draft: Draft): Record<number, ModifierInput> {
+  return Object.fromEntries(draft.modifiers.map(row => [row.rowId, {
+    selected: row.filterable && draft.modifierMode !== 'unselected',
+    fractured: row.fractured,
+    effects: modifierEffects(row).map(effect => ({min: effect.defaultMin?.toString() ?? '', max: ''})),
+  }]))
 }
 
 function TradeFilters({draft, busy, pending, submit}: {
@@ -66,10 +78,7 @@ function TradeFilters({draft, busy, pending, submit}: {
 }) {
   const [rarity, setRarity] = useState(draft.rarity)
   const [uniqueName, setUniqueName] = useState(draft.uniqueNames?.baseType ?? '')
-  const [inputs, setInputs] = useState<Record<number, ModifierInput>>(() => Object.fromEntries(draft.modifiers.map(row => [row.rowId, {
-    selected: row.filterable && draft.modifierMode !== 'unselected',
-    effects: modifierEffects(row).map(effect => ({min: effect.defaultMin?.toString() ?? '', max: ''})),
-  }])))
+  const [inputs, setInputs] = useState(() => initialModifierInputs(draft))
   const statusFilters = draft.statusFilters?.filter(filter => filter.id !== 'mirrored' || rarity !== 'unique') ?? []
   const visibleStatuses = draft.gem?.canSelectVaal ?
     [...statusFilters, {id: 'vaal', label: '瓦尔技能', selected: draft.gem.vaal}] : statusFilters
@@ -77,6 +86,11 @@ function TradeFilters({draft, busy, pending, submit}: {
   const [error, setError] = useState('')
   const originallyUnidentified = draft.statusFilters?.some(filter => filter.id === 'identified' && filter.selected)
   const suspendModifiers = !originallyUnidentified && selectedStatuses.includes('identified')
+
+  function inputFor(row: Modifier) {
+    const input = inputs[row.rowId]
+    return rarity === 'unique' ? {...input, fractured: undefined} : input
+  }
 
   function update(row: Modifier, changes: Partial<ModifierInput>) {
     setError('')
@@ -101,7 +115,7 @@ function TradeFilters({draft, busy, pending, submit}: {
   function search() {
     try {
       const stats = suspendModifiers ? [] : draft.modifiers.filter(row => row.filterable && inputs[row.rowId].selected)
-        .map(row => selectedModifier(row, inputs[row.rowId]))
+        .map(row => selectedModifier(row, inputFor(row)))
       submit({draftId: draft.id, rarity, stats, uniqueName: draft.uniqueNames ? uniqueName : undefined,
         gemVaal: draft.gem?.canSelectVaal ? selectedStatuses.includes('vaal') : undefined,
         statusFilters: statusFilters.filter(filter => selectedStatuses.includes(filter.id)).map(filter => filter.id)})
@@ -132,7 +146,7 @@ function TradeFilters({draft, busy, pending, submit}: {
     {error && <p className="error" role="alert">{error}</p>}
     {!draft.gem && <div className="trade-price-details">
       <div className="trade-price-detail-content">
-        <TradeModifiers draft={draft} inputs={inputs} busy={busy} suspended={suspendModifiers} update={update}/>
+        <TradeModifiers draft={draft} inputFor={inputFor} busy={busy} suspended={suspendModifiers} update={update}/>
       </div>
     </div>}
   </section>
@@ -151,8 +165,8 @@ function TradeStatusOptions({filters, selected, busy, update}: {
   </fieldset>
 }
 
-function TradeModifiers({draft, inputs, busy, suspended, update}: {
-  draft: Draft; inputs: Record<number, ModifierInput>; busy: boolean; suspended: boolean
+function TradeModifiers({draft, inputFor, busy, suspended, update}: {
+  draft: Draft; inputFor(row: Modifier): ModifierInput; busy: boolean; suspended: boolean
   update(row: Modifier, changes: Partial<ModifierInput>): void
 }) {
   const hasNamedAffixSections = draft.modifiers.some(row => row.section === 'prefix' || row.section === 'suffix')
@@ -169,7 +183,7 @@ function TradeModifiers({draft, inputs, busy, suspended, update}: {
             <><span>下限</span><span>上限</span></>}
         </div>
         {rows.map(row => {
-          const input = inputs[row.rowId]
+          const input = inputFor(row)
           return <ModifierRow key={row.rowId} row={row} input={suspended ? {...input, selected: false} : input}
             busy={busy || suspended} update={changes => update(row, changes)}/>
         })}
@@ -183,25 +197,37 @@ function ModifierRow({row, input, busy, update}: {
 }) {
   const toggleId = useId()
   const effects = modifierEffects(row)
-  return <div className="trade-modifier">
+  return <div className="trade-modifier" data-fractured={input.fractured}>
     <input id={toggleId} className="trade-modifier-toggle" type="checkbox" aria-label={row.text}
       data-has-bounds={effects[0].defaultMin !== undefined} checked={input.selected} disabled={busy || !row.filterable}
       onChange={event => update({selected: event.target.checked})}/>
     <div className="trade-modifier-effects">
       {effects.map((effect, index) => <ModifierEffectRow key={index} effect={effect} toggleId={toggleId}
         input={input.effects[index]} disabled={busy || !input.selected}
-        change={changes => update({effects: input.effects.map((value, at) => at === index ? {...value, ...changes} : value)})}/>)}
+        change={changes => update({effects: input.effects.map((value, at) => at === index ? {...value, ...changes} : value)})}>
+        {index === 0 && input.fractured !== undefined && <label className="trade-fracture-toggle"
+          title={row.canToggleFracture ? '按破碎词缀查价' : '交易站目录中没有可切换的对应词缀'}>
+          <input type="checkbox" aria-label={`${row.text} 破碎`} checked={input.fractured}
+            disabled={busy || !row.canToggleFracture || !row.filterable}
+            onChange={event => update({fractured: event.target.checked, selected: input.selected || event.target.checked})}/>
+          破碎
+        </label>}
+      </ModifierEffectRow>)}
     </div>
   </div>
 }
 
-function ModifierEffectRow({effect, toggleId, input, disabled, change}: {
+function ModifierEffectRow({effect, toggleId, input, disabled, change, children}: {
   effect: ModifierEffect; toggleId: string; input: EffectInput; disabled: boolean; change(changes: Partial<EffectInput>): void
+  children: ReactNode
 }) {
   return <div className="trade-modifier-effect">
     <div className="trade-modifier-content">
-      <label className="trade-modifier-label" htmlFor={toggleId}>{effect.text}</label>
-      {!effect.filterable && <small className="muted">暂不可筛选</small>}
+      <div>
+        <label className="trade-modifier-label" htmlFor={toggleId}>{effect.text}</label>
+        {!effect.filterable && <small className="muted">暂不可筛选</small>}
+      </div>
+      {children}
     </div>
     {effect.defaultMin !== undefined && <>
       <input className="trade-modifier-bound" aria-label={`${effect.text} 下限`} inputMode="decimal" placeholder="—"

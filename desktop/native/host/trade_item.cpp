@@ -11,11 +11,14 @@ namespace poe {
 namespace {
 
 constexpr std::string_view unmodified_rarity = "normal";
+constexpr std::string_view foulborn_header = "秽生传奇词缀";
 
 struct ModifierCategory { std::string_view id, zh, en; };
 constexpr std::array categories{
+    ModifierCategory{"fractured", "破碎", "fractured"},
     ModifierCategory{"fractured", "破裂", "fractured"}, ModifierCategory{"fractured", "分裂", "fractured"},
-    ModifierCategory{"crafted", "工艺", "crafted"}, ModifierCategory{"enchant", "附魔", "enchant"},
+    ModifierCategory{"crafted", "大师级", "crafted"}, ModifierCategory{"crafted", "工艺", "crafted"},
+    ModifierCategory{"enchant", "附魔", "enchant"},
     ModifierCategory{"implicit", "基底", "implicit"}, ModifierCategory{"implicit", "隐式", "implicit"},
     ModifierCategory{"imbued", "灌注", "imbued"}, ModifierCategory{"scourge", "异度天灾", "scourge"},
     ModifierCategory{"veiled", "影匿", "veiled"}, ModifierCategory{"veiled", "隐匿", "veiled"},
@@ -24,6 +27,7 @@ constexpr std::array categories{
     ModifierCategory{"sanctum", "禁域", "sanctum"}, ModifierCategory{"explicit", "前缀", "prefix"},
     ModifierCategory{"explicit", "后缀", "suffix"}, ModifierCategory{"explicit", "外延", "explicit"},
     ModifierCategory{"explicit", "传奇属性", "unique modifier"},
+    ModifierCategory{"explicit", foulborn_header, "foulborn unique modifier"},
 };
 
 std::string_view trim(std::string_view value) {
@@ -39,7 +43,8 @@ std::string_view take_line(std::string_view& content) {
 }
 
 std::string_view category_of(std::string_view title) {
-    auto lower = std::string(title);
+    // 词缀名称本身也可能含有“破碎”等字样，来源标记在引号之前。
+    auto lower = std::string(title.substr(0, title.find('"')));
     for (auto& ch : lower) if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
     for (const auto& category : categories) {
         if (lower.find(category.zh) != lower.npos || lower.find(category.en) != lower.npos) return category.id;
@@ -93,9 +98,11 @@ bool modifier_header(std::string_view line) {
     return line.starts_with('{') && line.ends_with('}');
 }
 
-bool has_modifier_headers(std::string_view content) {
+bool has_modifier_header(std::string_view content, std::string_view title = {}) {
     while (!content.empty()) {
-        if (modifier_header(take_line(content))) return true;
+        const auto line = take_line(content);
+        if (!modifier_header(line)) continue;
+        if (title.empty() || trim(line.substr(1, line.size() - 2)) == title) return true;
     }
     return false;
 }
@@ -178,7 +185,8 @@ std::string parse_roll_text(std::string_view line, bool& has_roll_range) {
 TradeEffect parse_effect(std::string_view line, std::string_view header) {
     const bool bounds_locked = remove_fixed_value_marker(line);
     const auto tag = tag_category(line);
-    const auto category = tag.empty() ? category_of(header) : tag;
+    const auto source = category_of(header);
+    const auto category = tag.empty() || source == "fractured" ? source : tag;
     bool has_roll_range = false;
     auto match_text = parse_roll_text(line, has_roll_range);
     return {std::string(line), std::move(match_text), std::string(category), {}, {}, bounds_locked, has_roll_range};
@@ -192,7 +200,7 @@ void read_modifiers(TradeDraft& draft, std::string_view content) {
     bool section_has_explicit = false;
     bool after_explicit = false;
     const bool unique = draft.rarity == "unique";
-    const bool detailed = has_modifier_headers(content);
+    const bool detailed = has_modifier_header(content);
     while (!content.empty()) {
         const auto line = take_line(content);
         if (line.empty() || modifier_note(line)) continue;
@@ -243,6 +251,7 @@ struct Rolls { std::size_t count = 0; double first = 0, second = 0; };
 constexpr std::array negative_stats{
     std::pair<std::string_view, std::string_view>{"提高", "降低"},
     std::pair<std::string_view, std::string_view>{"延长", "缩短"},
+    std::pair<std::string_view, std::string_view>{"加快", "减慢"},
 };
 
 std::optional<bool> consume_stat_literal(std::string_view& input, std::string_view literal, bool allow_reduction) {
@@ -298,9 +307,10 @@ std::optional<double> bound(const Json& selected, std::string_view key) {
     return field.get<double>();
 }
 
-TradeStatFilter selected_stat(const TradeEffect& effect, const Json* selected) {
-    if (!selected || effect.bounds_locked || !effect.has_roll_range) return {effect.stat_ids, effect.minimum, {}};
-    TradeStatFilter filter{effect.stat_ids, bound(*selected, "min"), bound(*selected, "max")};
+TradeStatFilter selected_stat(const TradeEffect& effect, const Json* selected, bool alternate) {
+    const auto& ids = alternate ? effect.alternate_stat_ids : effect.stat_ids;
+    if (!selected || effect.bounds_locked || !effect.has_roll_range) return {ids, effect.minimum, {}};
+    TradeStatFilter filter{ids, bound(*selected, "min"), bound(*selected, "max")};
     if (!effect.minimum && (filter.min || filter.max)) throw std::runtime_error("所选词缀没有数值筛选项。");
     if (filter.min && filter.max && *filter.min > *filter.max) throw std::runtime_error("词缀下限不能大于上限。");
     return filter;
@@ -320,10 +330,22 @@ void add_stat_filter(std::vector<TradeStatFilter>& filters, TradeStatFilter filt
     }
 }
 
+bool use_alternate_source(const TradeModifier& modifier, const Json& selected, bool unique) {
+    const auto& input = member(selected, "fractured");
+    if (selected.contains("fractured") && !input.is_boolean()) throw std::runtime_error("破碎选项无效。");
+    const bool fractured = input.is_boolean() ? input.get<bool>() : !unique && modifier.fractured();
+    if (unique && fractured) throw std::runtime_error("传奇物品不能筛选破碎词缀。");
+    if (fractured == modifier.fractured()) return false;
+    if (!modifier.can_toggle_fracture()) throw std::runtime_error("该词缀没有对应的普通或破碎筛选项。");
+    return true;
+}
+
 void add_selected_modifier(TradeSearch& search, const TradeDraft& draft, const Json& selected) {
     const auto& row = member(selected, "rowId");
     if (!row.is_number_integer() || row < 0 || row >= draft.modifiers.size()) throw std::runtime_error("词缀选项已失效。");
-    const auto& effects = draft.modifiers[row.get<std::size_t>()].effects;
+    const auto& modifier = draft.modifiers[row.get<std::size_t>()];
+    const auto& effects = modifier.effects;
+    const bool alternate = use_alternate_source(modifier, selected, search.rarity == "unique");
     if (std::ranges::none_of(effects, [](const auto& effect) { return !effect.stat_ids.empty(); })) {
         throw std::runtime_error("所选词缀暂不可筛选。");
     }
@@ -341,7 +363,7 @@ void add_selected_modifier(TradeSearch& search, const TradeDraft& draft, const J
         }
     }
     for (std::size_t i = 0; i < effects.size(); ++i) {
-        if (!effects[i].stat_ids.empty()) add_stat_filter(search.stats, selected_stat(effects[i], bounds[i]));
+        if (!effects[i].stat_ids.empty()) add_stat_filter(search.stats, selected_stat(effects[i], bounds[i], alternate));
     }
 }
 
@@ -372,15 +394,80 @@ bool allows_mirrored_filter(const TradeDraft& draft, std::string_view rarity) {
 
 bool allows_status(const TradeDraft& draft, std::string_view rarity, ItemStatus status) {
     if (draft.gem) return status == ItemStatus::corrupted || status == ItemStatus::twice_corrupted;
+    if (status == ItemStatus::synthesised) return draft.statuses.contains(status);
     return status != ItemStatus::mirrored || allows_mirrored_filter(draft, rarity);
 }
 
+void remove_synthesis_marker(std::string& name) {
+    constexpr std::string_view marker = "忆境";
+    const auto at = name.find(marker);
+    if (at == name.npos || (at && name[at - 1] != ' ' && name[at - 1] != '\t')) return;
+    const auto after = at + marker.size();
+    const auto base = name.find_first_not_of(" \t", after);
+    if (base != name.npos && base > after) name.erase(at, base - at);
+}
+
+void normalize_trade_name(TradeDraft& draft, std::string_view content) {
+    constexpr std::string_view foulborn = "秽生";
+    auto& first = draft.unique_name ? draft.unique_name->name : draft.item;
+    if (draft.rarity == "unique" && first.starts_with(foulborn) && has_modifier_header(content, foulborn_header)) {
+        const auto start = first.find_first_not_of(" \t", foulborn.size());
+        if (start != first.npos) first.erase(0, start);
+    }
+    if (draft.statuses.contains(ItemStatus::synthesised)) {
+        remove_synthesis_marker(first);
+        if (draft.unique_name) remove_synthesis_marker(draft.unique_name->base_type);
+    }
+    // 传奇查询分别提交名称和底材，浮窗也使用这两个字段生成标题。
+    if (draft.unique_name) draft.item = first + " " + draft.unique_name->base_type;
+}
+
 std::string_view trade_base_type(std::string_view name) {
-    constexpr std::array prefixes{std::string_view{"精良的 "}, std::string_view{"Superior "}};
+    constexpr std::array prefixes{std::string_view{"精良的"}, std::string_view{"Superior "}};
     for (const auto prefix : prefixes) {
-        if (name.starts_with(prefix)) return trim(name.substr(prefix.size()));
+        if (name.size() > prefix.size() && name.starts_with(prefix)) return trim(name.substr(prefix.size()));
     }
     return name;
+}
+
+std::string_view magic_base_type(std::string_view name, std::span<const Affix> affixes) {
+    if (affixes.empty()) return {};
+    std::vector<std::string_view> titles;
+    for (const auto& affix : affixes) {
+        const auto title = trim(affix.name);
+        if (title.empty() || title == "prefix" || title == "suffix") return {};
+        titles.push_back(title);
+    }
+    // 国服后缀也可能在底材前面，标题顺序与名称中的顺序不一定一致。
+    std::ranges::sort(titles, std::greater{}, &std::string_view::size);
+    while (!titles.empty()) {
+        const auto match = std::ranges::find_if(titles, [&](auto title) {
+            return name.starts_with(title) || name.ends_with(title);
+        });
+        if (match == titles.end() || (name.starts_with(*match) && name.ends_with(*match))) return {};
+        if (name.starts_with(*match)) name.remove_prefix(match->size());
+        else name.remove_suffix(match->size());
+        name = trim(name);
+        titles.erase(match);
+    }
+    return name;
+}
+
+void read_equipment_base(TradeDraft& draft, const Item& item) {
+    if (draft.kind != TradeItemKind::standard || !draft.rarity || draft.rarity == "unique") return;
+    const bool plain = item.has_base_line || draft.rarity == "normal" || draft.statuses.contains(ItemStatus::unidentified);
+    std::string_view base;
+    if (plain) base = trade_base_type(draft.item);
+    else if (draft.rarity == "magic") base = magic_base_type(trade_base_type(draft.item), item.affixes);
+    if (base.empty()) {
+        draft.name_match = TradeNameMatch::needs_catalog;
+        draft.item_class = item.item_class;
+        return;
+    }
+    draft.item = base;
+    // 无空格的词缀去掉后，紧邻它的“忆境 ”才会成为独立的名称前缀。
+    if (!plain && draft.statuses.contains(ItemStatus::synthesised)) remove_synthesis_marker(draft.item);
+    draft.name_match = TradeNameMatch::base_type;
 }
 
 void apply_unique_name(TradeSearch& search, const TradeDraft& draft, const Json& params) {
@@ -391,7 +478,7 @@ void apply_unique_name(TradeSearch& search, const TradeDraft& draft, const Json&
     if (!input.is_null() && !input.is_string()) throw std::runtime_error("传奇名称无效。");
     const auto value = input.is_string() ? trim(input.get_ref<const std::string&>()) : std::string_view{};
     if (value.empty() || value == names.base_type || value == draft.item) {
-        search.unnamed_base_type = names.base_type;
+        search.base_type = names.base_type;
         return;
     }
     auto match = std::ranges::find(names.options, value, &TradeUniqueOption::label);
@@ -510,6 +597,21 @@ std::string TradeModifier::text() const {
     return result;
 }
 
+bool TradeModifier::fractured() const {
+    return effects.front().category == "fractured";
+}
+
+bool TradeModifier::can_toggle_fracture() const {
+    // 同一词缀中能筛选的效果必须一起切换，未匹配的说明行不参与查询。
+    bool available = false;
+    for (const auto& effect : effects) {
+        if (effect.stat_ids.empty()) continue;
+        if (effect.alternate_stat_ids.empty()) return false;
+        available = true;
+    }
+    return available;
+}
+
 TradeDraft read_trade_item(std::string_view clipboard) {
     auto item = parse_item(clipboard);
     TradeDraft draft{std::move(item.name), std::move(item.rarity), {}, {}, {}};
@@ -538,6 +640,8 @@ TradeDraft read_trade_item(std::string_view clipboard) {
         return draft;
     }
     read_modifiers(draft, clipboard);
+    normalize_trade_name(draft, clipboard);
+    read_equipment_base(draft, item);
     if (draft.rarity == "unique" && !draft.unique_name && draft.statuses.contains(ItemStatus::unidentified)) {
         draft.unique_names = TradeUniqueNames{std::string(trade_base_type(draft.item))};
     }
@@ -558,6 +662,11 @@ Json trade_draft_state(const TradeDraft& draft, std::string_view id) {
         }
         entry["rowId"] = row;
         entry["section"] = modifier_section(mod);
+        const bool can_toggle = mod.can_toggle_fracture();
+        if (rarity != "unique" && (mod.fractured() || can_toggle)) {
+            entry["fractured"] = mod.fractured();
+            entry["canToggleFracture"] = can_toggle;
+        }
         modifiers.push_back(std::move(entry));
     }
     auto statuses = Json::array();
@@ -588,6 +697,7 @@ TradeSearch prepare_trade_search(const TradeDraft& draft, std::string league, co
     const auto rarity = unique || draft.modifiers.empty() ? default_trade_rarity(draft) : text(params, "rarity");
     if (rarity != "any" && !valid_rarity(rarity)) throw std::runtime_error("所选稀有度无效。");
     TradeSearch search{text(params, "league", std::move(league)), draft.item, {}, {}};
+    if (draft.name_match == TradeNameMatch::base_type) search.base_type = draft.item;
     apply_unique_name(search, draft, params);
     if (draft.gem) apply_gem_search(search, *draft.gem, params);
     if (rarity != "any") search.rarity = rarity;
@@ -729,6 +839,29 @@ std::size_t TradeStatCatalog::resolve_modifier(std::span<TradeModifier> rows, st
     return length;
 }
 
+void TradeStatCatalog::resolve_fracture(TradeEffect& effect) const {
+    const auto& source = effect.category;
+    if (!source.empty() && source != "explicit" && source != "fractured" && source != "crafted") return;
+    // 简略物品文本没有标题时，原始候选可能同时包含普通和破碎版本。
+    if (source.empty()) {
+        std::erase_if(effect.stat_ids, [&](const auto& id) {
+            if (!id.starts_with("fractured.")) return false;
+            effect.alternate_stat_ids.push_back(id);
+            return true;
+        });
+        return;
+    }
+    // 同一官方词缀在两个分类中共用编号。只允许切换到目录中实际存在的条目。
+    const std::string target = source == "fractured" ? "explicit" : "fractured";
+    for (const auto& id : effect.stat_ids) {
+        const auto separator = id.find('.');
+        if (separator == id.npos) continue;
+        const auto counterpart = target + id.substr(separator);
+        const auto match = std::ranges::find(entries_, counterpart, &Entry::id);
+        if (match != entries_.end() && match->category == target) effect.alternate_stat_ids.push_back(match->id);
+    }
+}
+
 void TradeStatCatalog::resolve(TradeDraft& draft, std::stop_token stop) {
     if (draft.modifiers.empty()) return;
     refresh(stop);
@@ -739,6 +872,9 @@ void TradeStatCatalog::resolve(TradeDraft& draft, std::stop_token stop) {
     for (std::size_t at = 0; at < draft.modifiers.size();) {
         const auto rows = modifiers.subspan(at);
         at += resolve_modifier(rows, stop);
+        if (draft.rarity != "unique") {
+            for (auto& effect : rows.front().effects) resolve_fracture(effect);
+        }
         resolved.push_back(std::move(rows.front()));
     }
     draft.modifiers = std::move(resolved);

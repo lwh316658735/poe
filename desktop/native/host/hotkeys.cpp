@@ -1,5 +1,6 @@
 #include "hotkeys.hpp"
 #include "shortcut_queue.hpp"
+#include "../ocr_settings.hpp"
 #include "../platform.hpp"
 #include "../trade_settings.hpp"
 
@@ -16,6 +17,7 @@ namespace poe {
 namespace {
 
 constexpr unsigned control = 1, shift = 2, alt = 4, windows = 8;
+constexpr UINT watch_trade_message = WM_APP + 1;
 constexpr auto reserved_home_message = "Home 已保留为显示或隐藏主窗口";
 
 bool window_toggle_key(unsigned key, unsigned modifiers) {
@@ -43,6 +45,7 @@ constexpr std::array definitions{
     Definition{"previous", nullptr, "ctrl+up", "上一个任务"},
     Definition{"next", nullptr, "ctrl+down", "下一个任务"},
     Definition{Hotkeys::trade_action, trade_hotkey_setting, default_trade_hotkey, "查价"},
+    Definition{ocr::toggle_action, ocr::hotkey_setting, ocr::default_hotkey, "自动药剂启停"},
 };
 
 std::string configured_key(const Definition& definition, const Json& settings) {
@@ -83,6 +86,7 @@ Binding checked_binding(const Definition& definition, const std::string& shortcu
     if (binding.key == VK_ESCAPE) throw std::runtime_error("Esc 已保留为紧急停止键");
     if (window_toggle_key(binding.key, binding.modifiers)) throw std::runtime_error(reserved_home_message);
     if (binding.action == Hotkeys::trade_action && modifier(binding.key)) throw std::runtime_error("查价快捷键需要一个普通按键");
+    if (binding.action == ocr::toggle_action && modifier(binding.key)) throw std::runtime_error("自动药剂快捷键需要一个普通按键");
     return binding;
 }
 
@@ -115,17 +119,21 @@ struct Hotkeys::State {
     std::string coordinate_session;
     DWORD thread_id = 0;
     std::atomic<bool> listening{false};
+    TradeMouseWatch trade_watch;
+    HHOOK mouse_hook = nullptr;
     std::jthread listener;
 
     State(Notify send, CaptureNotify send_capture, std::function<void(std::string_view)> report)
         : notify(std::move(send)), capture_notify(std::move(send_capture)), log(std::move(report)) {}
     void run(std::promise<DWORD> ready);
+    void watch_trade_window(TradeMouseWatch watch);
     bool incoming(WPARAM event, const KBDLLHOOKSTRUCT& data);
     bool release_key(unsigned key);
     unsigned modifiers_down(unsigned except = 0) const;
     void cancel_capture();
     bool capture_key(unsigned key, unsigned modifiers);
     static LRESULT CALLBACK hook(int code, WPARAM event, LPARAM data);
+    static LRESULT CALLBACK mouse(int code, WPARAM event, LPARAM data);
 };
 
 void Hotkeys::State::run(std::promise<DWORD> ready) {
@@ -137,13 +145,43 @@ void Hotkeys::State::run(std::promise<DWORD> ready) {
     ready.set_value(installed ? GetCurrentThreadId() : 0);
     if (!installed) { log("无法注册全局快捷键"); return; }
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
+        if (!message.hwnd && message.message == watch_trade_message) {
+            watch_trade_window({reinterpret_cast<HWND>(message.lParam), message.wParam});
+            continue;
+        }
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
     listening = false;
+    watch_trade_window({});
     notify("stop", "toggle");
     UnhookWindowsHookEx(installed);
     current = nullptr;
+}
+
+void Hotkeys::State::watch_trade_window(TradeMouseWatch watch) {
+    trade_watch = watch;
+    if (watch.popup && !mouse_hook) {
+        mouse_hook = SetWindowsHookExW(WH_MOUSE_LL, mouse, GetModuleHandleW(nullptr), 0);
+        if (!mouse_hook) log("无法监听查价浮窗外的点击，请按 Esc 关闭浮窗");
+    } else if (!watch.popup && mouse_hook) {
+        if (!UnhookWindowsHookEx(mouse_hook)) log("无法卸载查价浮窗鼠标监听");
+        mouse_hook = nullptr;
+    }
+}
+
+LRESULT CALLBACK Hotkeys::State::mouse(int code, WPARAM event, LPARAM data) {
+    if (code == HC_ACTION && current) {
+        const auto watch = current->trade_watch;
+        const auto& input = *reinterpret_cast<const MSLLHOOKSTRUCT*>(data);
+        // 按下时就确定命中窗口，避免 UI 线程处理消息时菜单已收起或浮窗已重新布局。
+        if (watch.outside_press(event, input, [](POINT point) {
+            return TradeWindowHit::from(WindowFromPoint(point));
+        })) {
+            PostMessageW(watch.popup, TradeMouseWatch::outside_press_message, watch.session, 0);
+        }
+    }
+    return CallNextHookEx(nullptr, code, event, data);
 }
 
 LRESULT CALLBACK Hotkeys::State::hook(int code, WPARAM event, LPARAM data) {
@@ -266,6 +304,13 @@ Hotkeys::~Hotkeys() {
 }
 
 bool Hotkeys::available() const { return state_->listening.load(); }
+
+void Hotkeys::watch_trade_window(TradeMouseWatch watch) {
+    if (available() && !PostThreadMessageW(state_->thread_id, watch_trade_message, watch.session,
+                                          reinterpret_cast<LPARAM>(watch.popup))) {
+        state_->log("无法更新查价浮窗鼠标监听");
+    }
+}
 
 void Hotkeys::begin_capture(HWND owner, std::string session) {
     const std::lock_guard lock(state_->mutex);

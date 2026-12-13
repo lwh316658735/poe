@@ -2,18 +2,60 @@
   "collect_hotkey": "f5",
   "coord_capture_hotkey": "",
   "coord_hotkey": "shift+!",
+  "digit_ocr": {
+    "2560x1369": {
+      "glyphs": {
+        "1": {
+          "bottom": 0,
+          "height": 18,
+          "mask": "000010001100111111110001100011000110001100011000110001100011000110001100011000110001100011",
+          "width": 5
+        },
+        "6": {
+          "bottom": 0,
+          "height": 18,
+          "mask": "000001000000011111110001110001110011000001101100000001011000000000110001100001101111110011110001110111000001101100000001111000000011110000000111100000001101100000110011000011100011111110000011110000",
+          "width": 11
+        }
+      },
+      "regions": {
+        "0": {
+          "height": 33,
+          "width": 196,
+          "x": 106,
+          "y": 1022
+        },
+        "1": {
+          "height": 36,
+          "width": 150,
+          "x": 2409,
+          "y": 1020
+        }
+      }
+    }
+  },
+  "flask_interval_ms": 100,
   "game_resource_directory": "I:\\WeGameApps\\rail_apps\\流放之路(511)",
   "left_hotkey": "f1",
+  "life_flask_cooldown_ms": 500,
+  "life_flask_key": "2",
+  "life_flask_percent": 0,
+  "life_flask_value": null,
   "log_level": 0,
+  "mana_flask_cooldown_ms": 2000,
+  "mana_flask_key": "1",
+  "mana_flask_percent": 0,
+  "mana_flask_value": 40,
   "minimize_to_tray_on_close": true,
+  "ocr_hotkey": "f4",
   "prompt_on_close": false,
   "reforge_hotkey": "f3",
   "right_hotkey": "f2",
   "show_task_panel": false,
   "task_control_hotkey": "delete",
   "task_panel_transparency": 26,
-  "task_panel_x": 13,
-  "task_panel_y": 595,
+  "task_panel_x": 2118,
+  "task_panel_y": 87,
   "task_startup_delay": 500,
   "timing_task_requires_poe_foreground": true,
   "trade_hotkey": "ctrl+d",

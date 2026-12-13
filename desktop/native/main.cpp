@@ -4,6 +4,7 @@
 #include "engine.hpp"
 #include "flow_graph.hpp"
 #include "host/host.hpp"
+#include "ocr_monitor.hpp"
 #include "task_execution.hpp"
 #include "win_text.hpp"
 
@@ -52,6 +53,7 @@ public:
     Json invoke(std::string_view method, const Json& params, HWND owner);
     Json take_events(bool closing = false);
     void finish() {
+        ocr_.stop();
         engine_.shutdown();
         monitor_.request_stop();
         monitor_.join();
@@ -59,8 +61,11 @@ public:
     }
     void hotkey(const Json& params, std::stop_token interrupt);
     void log(std::string_view message);
-    void stop() { engine_.stop_all(); }
-    WindowInfo prepare_coordinate_capture(std::string_view expected) const { return engine_.prepare_coordinate_capture(expected); }
+    void stop() { ocr_.stop(); engine_.stop_all(); }
+    WindowInfo prepare_coordinate_capture(std::string_view expected) const {
+        if (ocr_.active()) throw std::runtime_error("请先停止自动药剂或校准");
+        return engine_.prepare_coordinate_capture(expected);
+    }
     Json capture_coordinate(const WindowInfo& target, ScreenPoint point, std::string_view name);
     std::optional<TradeItemTarget> trade_target() const { return engine_.trade_target(); }
     std::string copy_trade_item(const TradeItemTarget& target, std::stop_token stop) { return engine_.copy_trade_item(target, stop); }
@@ -87,12 +92,19 @@ private:
     Json window_ = {{"available", false}, {"foreground", false}, {"width", 0}, {"height", 0}};
     std::string selected_task_;
     Engine engine_;
+    ocr::Monitor ocr_;
     std::jthread monitor_;
 };
 
 Runtime::Runtime(const Options& options)
     : configuration_(options.configs), diagnostic_(options.log),
       engine_([this](std::string event, Json data) { emit(std::move(event), std::move(data)); }),
+      ocr_([this] { return engine_.game_window(); },
+          [this](const Json& changes) { configuration_.update_settings(changes); changed("settings"); },
+          [this](const Json& state) { emit("ocr.state", state); },
+          [this](std::string_view key, const WindowInfo& target, std::stop_token stop, flask::Clock::time_point expires) {
+              return engine_.press_flask(key, target, stop, expires);
+          }),
       monitor_([this](std::stop_token stop) { monitor(stop); }) {}
 
 void Runtime::monitor(std::stop_token stop) {
@@ -127,6 +139,7 @@ void Runtime::log(std::string_view message) {
 }
 
 Json Runtime::take_events(bool closing) {
+    if (!closing) ocr_.poll(configuration_.documents().at("settings"));
     auto batch = events_.take();
     auto result = Json::array();
     // 暂时写入失败时保留最新值，下一次坐标更新或退出时重试，避免按定时器持续写盘。
@@ -158,6 +171,7 @@ Json Runtime::snapshot() {
     auto result = configuration_.documents();
     result["versions"] = configuration_.versions();
     result["runtime"] = engine_.state();
+    result["ocr"] = ocr_.state();
     result["selectedTask"] = selected_task_;
     std::lock_guard lock(mutex_);
     result["window"] = window_;
@@ -243,6 +257,8 @@ void Runtime::hotkey(const Json& params, std::stop_token interrupt) {
     if (action == "left" || action == "right") {
         if (phase == "down") engine_.start(action, {}, configuration_.documents(), false, interrupt);
         else toggle(interrupt, action);
+    } else if (action == ocr::toggle_action) {
+        ocr_.toggle(configuration_.documents().at("settings"), interrupt);
     } else if (action == "timing") {
         if (running("timing")) engine_.stop("timing");
         else engine_.start_timing(configuration_.documents(), interrupt);
@@ -296,7 +312,7 @@ Json Runtime::invoke(std::string_view method, const Json& params, HWND owner) {
         auto runtime = panel::runtime(engine_.state());
         std::lock_guard lock(mutex_);
         return {{"tasks", std::move(tasks)}, {"runtime", std::move(runtime)},
-            {"selectedTask", panel_selection()}, {"window", panel::window(window_)}};
+            {"selectedTask", panel_selection()}, {"window", panel::window(window_)}, {"ocr", panel::ocr_state(ocr_.state())}};
     }
     if (method == "panel.validate" || method == "task.select") {
         const auto& task = member(configuration_.documents().at("reforge").at("tasks"), text(params, "id"));
@@ -305,8 +321,14 @@ Json Runtime::invoke(std::string_view method, const Json& params, HWND owner) {
         if (method == "panel.validate") return Json::object();
     }
     if (method == "app.ready") return Json::object();
+    if (method.starts_with("ocr.")) return ocr_.command(method, params, configuration_.documents().at("settings"));
     if (method == "config.updateSettings") {
-        const auto& settings = configuration_.update_settings(member(params, "changes"));
+        const auto& changes = member(params, "changes");
+        if (changes.contains(ocr::setting)) throw std::runtime_error("请在自动药剂页修改校准");
+        if (ocr_.active() && (flask::changes_settings(changes) || changes.contains(ocr::hotkey_setting))) {
+            throw std::runtime_error("请先停止自动药剂或校准，再修改设置");
+        }
+        const auto& settings = configuration_.update_settings(changes);
         changed("settings");
         return settings;
     }
@@ -327,7 +349,7 @@ Json Runtime::invoke(std::string_view method, const Json& params, HWND owner) {
         selected_task_ = text(params, "id");
         emit("task.selection", selected_task_);
     } else if (method == "task.stop") engine_.stop(text(params, "kind"), text(params, "id"));
-    else if (method == "task.stopAll") engine_.stop_all();
+    else if (method == "task.stopAll") stop();
     else throw std::runtime_error("未授权的应用命令");
     return Json::object();
 }

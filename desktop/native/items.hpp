@@ -46,6 +46,7 @@ struct Item {
     std::map<std::string, double> properties;
     std::vector<Affix> affixes;
     std::optional<UniqueItemName> unique_name;
+    bool has_base_line = false;
 };
 
 Item parse_item(std::string_view content);

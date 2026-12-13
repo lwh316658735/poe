@@ -32,6 +32,20 @@ inline Json runtime(const Json& data) {
     return {{"running", std::move(jobs)}};
 }
 
+inline Json ocr_state(const Json& data) {
+    auto readings = Json::array();
+    for (const auto& item : member(data, "readings")) {
+        if (item.is_null()) { readings.push_back(nullptr); continue; }
+        auto reading = Json::object();
+        for (const auto* key : {"value", "maximum", "percent", "status", "action", "key", "cooldownMs", "lastSentAt"}) {
+            if (item.contains(key)) reading[key] = item.at(key);
+        }
+        readings.push_back(std::move(reading));
+    }
+    return {{"mode", text(data, "mode")}, {"message", text(data, "message")}, {"startFailed", flag(data, "startFailed")},
+        {"timestamp", member(data, "timestamp")}, {"expiryMs", member(data, "expiryMs")}, {"readings", std::move(readings)}};
+}
+
 inline Json event(const Json& message) {
     const auto name = text(message, "event");
     const auto& data = message.at("data");
@@ -39,6 +53,7 @@ inline Json event(const Json& message) {
     if (name == "config.changed" && text(data, "document") == "reforge")
         return {{"v", 1}, {"event", "config.changed"}, {"data", {{"document", "reforge"}}}};
     if (name == "task.state") return {{"v", 1}, {"event", name}, {"data", runtime(data)}};
+    if (name == "ocr.state") return {{"v", 1}, {"event", name}, {"data", ocr_state(data)}};
     if (name == "window.status") return {{"v", 1}, {"event", name}, {"data", window(data)}};
     return nullptr;
 }

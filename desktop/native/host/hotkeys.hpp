@@ -1,6 +1,7 @@
 #pragma once
 
 #include "host.hpp"
+#include "trade_window_input.hpp"
 #include <memory>
 
 namespace poe {
@@ -15,6 +16,7 @@ public:
     static void validate_changes(const Json& settings, const Json& changes);
     bool available() const;
     std::string trade_warning() const;
+    void watch_trade_window(TradeMouseWatch watch);
     void begin_capture(HWND owner, std::string session);
     void cancel_capture(std::string_view session = {});
     static constexpr char toggle_window_action[] = "toggleWindow";

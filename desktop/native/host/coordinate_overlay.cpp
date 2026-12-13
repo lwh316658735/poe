@@ -1,6 +1,7 @@
 #include "coordinate_overlay.hpp"
 
 #include <windowsx.h>
+#include <algorithm>
 
 namespace poe {
 namespace {
@@ -8,6 +9,7 @@ namespace {
 constexpr wchar_t overlay_class[] = L"PoeCoordinateOverlay";
 // Fully transparent layered windows pass clicks through in Windows.
 constexpr BYTE overlay_opacity = 1;
+constexpr BYTE selection_opacity = 86;
 
 }
 
@@ -16,7 +18,7 @@ CoordinateOverlay::~CoordinateOverlay() {
     if (registered_) UnregisterClassW(overlay_class, instance_);
 }
 
-void CoordinateOverlay::show(HWND receiver, UINT result_message) {
+void CoordinateOverlay::show(HWND receiver, UINT result_message, bool rectangle) {
     if (!registered_) {
         cursor_ = LoadCursorW(nullptr, IDC_CROSS);
         WNDCLASSW type{};
@@ -33,9 +35,10 @@ void CoordinateOverlay::show(HWND receiver, UINT result_message) {
     if (width <= 0 || height <= 0) throw std::runtime_error("无法取得显示器范围");
     receiver_ = receiver;
     result_message_ = result_message;
+    rectangle_ = rectangle;
     window_ = CreateWindowExW(WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
         overlay_class, L"坐标采集", WS_POPUP, x, y, width, height, nullptr, nullptr, instance_, this);
-    if (!window_ || !SetLayeredWindowAttributes(window_, 0, overlay_opacity, LWA_ALPHA) ||
+    if (!window_ || !SetLayeredWindowAttributes(window_, 0, rectangle ? selection_opacity : overlay_opacity, LWA_ALPHA) ||
         !SetWindowPos(window_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)) {
         throw std::runtime_error("无法显示坐标采集窗口");
     }
@@ -70,17 +73,49 @@ LRESULT CALLBACK CoordinateOverlay::procedure(HWND window, UINT message, WPARAM 
     return overlay ? overlay->message(window, message, wparam, lparam) : DefWindowProcW(window, message, wparam, lparam);
 }
 
+void CoordinateOverlay::paint_selection() {
+    PAINTSTRUCT paint{};
+    const auto dc = BeginPaint(window_, &paint);
+    FillRect(dc, &paint.rcPaint, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+    if (left_down_) {
+        RECT box{std::min(anchor_.x, current_.x), std::min(anchor_.y, current_.y),
+                 std::max(anchor_.x, current_.x) + 1, std::max(anchor_.y, current_.y) + 1};
+        FrameRect(dc, &box, static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
+    }
+    EndPaint(window_, &paint);
+}
+
+void CoordinateOverlay::release_left(HWND window, POINT point) {
+    if (!std::exchange(left_down_, false) || right_down_) return;
+    if (!ClientToScreen(window, &point) || (rectangle_ && !ClientToScreen(window, &anchor_))) {
+        complete({{}, "无法换算采集位置", {}});
+        return;
+    }
+    Result result{ScreenPoint{static_cast<int>(point.x), static_cast<int>(point.y)}, {}, {}};
+    if (rectangle_) result.anchor = ScreenPoint{static_cast<int>(anchor_.x), static_cast<int>(anchor_.y)};
+    complete(result);
+}
+
 LRESULT CoordinateOverlay::message(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
     switch (message) {
     case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
-    case WM_LBUTTONDOWN: left_down_ = true; return 0;
+    case WM_LBUTTONDOWN:
+        left_down_ = true;
+        anchor_ = current_ = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+        return 0;
+    case WM_MOUSEMOVE:
+        if (rectangle_ && left_down_) {
+            current_ = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+            InvalidateRect(window, nullptr, FALSE);
+        }
+        return 0;
+    case WM_PAINT:
+        if (!rectangle_ || !window_) return DefWindowProcW(window, message, wparam, lparam);
+        paint_selection();
+        return 0;
     case WM_RBUTTONDOWN: right_down_ = true; return 0;
     case WM_LBUTTONUP:
-        if (std::exchange(left_down_, false) && !right_down_) {
-            POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
-            if (ClientToScreen(window, &point)) complete({ScreenPoint{static_cast<int>(point.x), static_cast<int>(point.y)}, {}});
-            else complete({{}, "无法换算采集位置"});
-        }
+        release_left(window, {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)});
         return 0;
     case WM_RBUTTONUP:
         if (std::exchange(right_down_, false)) complete();

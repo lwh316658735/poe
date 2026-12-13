@@ -11,10 +11,8 @@ constexpr int maximum_reported_height = 32'768;
 
 }
 
-TradePriceWindow::TradePriceWindow(HINSTANCE instance, const DesktopApp& app, std::function<void()> on_dismiss,
-                                   std::function<void(const Json&)> on_search, std::function<void()> on_more)
-    : instance_(instance), app_(app), on_dismiss_(std::move(on_dismiss)), on_search_(std::move(on_search)),
-      on_more_(std::move(on_more)), item_preview_(instance, app) {}
+TradePriceWindow::TradePriceWindow(HINSTANCE instance, const DesktopApp& app, Callbacks callbacks)
+    : instance_(instance), app_(app), callbacks_(std::move(callbacks)), item_preview_(instance, app) {}
 
 TradePriceWindow::~TradePriceWindow() {
     close();
@@ -28,9 +26,7 @@ void TradePriceWindow::anchor(const TradeItemTarget& target) {
 }
 
 bool TradePriceWindow::focused() const {
-    if (!window_) return false;
-    const auto foreground = GetForegroundWindow();
-    return foreground && (foreground == window_ || IsChild(window_, foreground) || GetAncestor(foreground, GA_ROOTOWNER) == window_);
+    return window_ && TradeWindowHit::from(GetForegroundWindow()).inside(window_);
 }
 
 HWND TradePriceWindow::game_window() const {
@@ -42,8 +38,7 @@ HWND TradePriceWindow::game_window() const {
 }
 
 bool TradePriceWindow::active_context() const {
-    const auto game = game_window();
-    return game && (GetForegroundWindow() == game || focused());
+    return TradeWindowHit::from(GetForegroundWindow()).keeps_open(game_window(), window_);
 }
 
 void TradePriceWindow::update(Json state) {
@@ -72,7 +67,7 @@ void TradePriceWindow::update(Json state) {
 
 void TradePriceWindow::poll() {
     if (failed_) close();
-    else if (target_ && !active_context()) dismiss();
+    else if (target_ && !active_context()) callbacks_.dismiss(Focus::preserve);
     else item_preview_.poll();
 }
 
@@ -128,6 +123,11 @@ void TradePriceWindow::place() {
                       bounds.bottom - bounds.top, SWP_NOACTIVATE | SWP_SHOWWINDOW)) {
         throw std::runtime_error("无法显示查价浮窗");
     }
+    if (!mouse_watch_.popup) {
+        // 同一次查价的后续布局共用首次显示的编号，旧点击不能关闭下一次查价。
+        mouse_watch_ = {window_, layout_id_};
+        callbacks_.watch(mouse_watch_);
+    }
 }
 
 void TradePriceWindow::update_height(const Json& params) {
@@ -170,14 +170,14 @@ void TradePriceWindow::receive(const Json& request) {
             preview(member(request, "params"));
         } else if (method == "trade.price.search") {
             if (!active_context() || !IsWindowVisible(window_)) throw std::runtime_error("查价浮窗已关闭，请重新读取物品。");
-            on_search_(member(request, "params"));
+            callbacks_.search(member(request, "params"));
         } else if (method == "trade.price.more") {
             const auto& params = member(request, "params");
             if (!active_context() || !IsWindowVisible(window_) || text(state_, "status") != "result" ||
                 text(params, "layoutId") != text(state_, "layoutId") || member(state_, "hasMore") != true) {
                 throw std::runtime_error("挂牌结果已更新，请重新操作。");
             }
-            on_more_();
+            callbacks_.more();
         } else throw std::runtime_error("未知的查价浮窗命令。");
         response["result"] = Json::object();
     } catch (const std::exception& error) {
@@ -187,23 +187,22 @@ void TradePriceWindow::receive(const Json& request) {
     if (browser_) browser_->send(response);
 }
 
-void TradePriceWindow::dismiss() {
-    hide();
-    on_dismiss_();
-}
-
 void TradePriceWindow::failed(std::string_view message) {
     app_.diagnostic("查价浮窗：" + std::string(message));
     failed_ = true;
-    dismiss();
+    callbacks_.dismiss(Focus::preserve);
 }
 
-void TradePriceWindow::hide() {
+void TradePriceWindow::hide(Focus focus) {
+    if (mouse_watch_.popup) {
+        mouse_watch_ = {};
+        callbacks_.watch(mouse_watch_);
+    }
     item_preview_.hide();
     const auto game = game_window();
     target_.reset();
     game_process_ = 0;
-    if (game && focused()) SetForegroundWindow(game);
+    if (focus == Focus::return_to_game && game && focused()) SetForegroundWindow(game);
     preferred_size_ = trade_price_loading_size;
     const bool had_state = !std::exchange(state_, nullptr).is_null();
     if (browser_) {
@@ -228,7 +227,11 @@ LRESULT CALLBACK TradePriceWindow::procedure(HWND window, UINT message, WPARAM w
     }
     auto* self = reinterpret_cast<TradePriceWindow*>(GetWindowLongPtrW(window, GWLP_USERDATA));
     if (self && message == WM_SIZE && self->browser_) self->browser_->resize(window);
-    if (self && message == WM_CLOSE) { self->dismiss(); return 0; }
+    if (self && message == TradeMouseWatch::outside_press_message) {
+        if (self->mouse_watch_.matches(wparam)) self->callbacks_.dismiss(Focus::preserve);
+        return 0;
+    }
+    if (self && message == WM_CLOSE) { self->callbacks_.dismiss(Focus::return_to_game); return 0; }
     return DefWindowProcW(window, message, wparam, lparam);
 }
 

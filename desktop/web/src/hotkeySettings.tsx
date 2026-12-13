@@ -4,18 +4,18 @@ import {str, type Fields} from './model'
 
 const taskBindings = [
   ['left_hotkey', '左键连点'], ['right_hotkey', '右键连点'], ['task_control_hotkey', '全部定时任务'],
-  ['reforge_hotkey', '洗练任务启停'],
+  ['reforge_hotkey', '洗练任务启停'], ['ocr_hotkey', '自动药剂启停'],
 ] as const
 
 type Capture = {key: string; session: string; input: HTMLInputElement}
 type CaptureResult = {session: string; shortcut: string; error: string}
-type HotkeyProps = {settings: Fields; change: (key: string, value: string) => void; report: (error: unknown) => void}
+type HotkeyProps = {settings: Fields; change: (key: string, value: string) => void; report: (error: unknown) => void; lockedKey?: string}
 
 export function HotkeyHelp({id}: {id: string}) {
   return <p className="muted" id={id}>聚焦输入框后按下单键或组合键。Tab 可切换焦点，Esc 停止所有任务并退出录入。</p>
 }
 
-export function HotkeyFields({settings, change, report, bindings, helpId}: HotkeyProps & {
+export function HotkeyFields({settings, change, report, bindings, helpId, lockedKey}: HotkeyProps & {
   bindings: readonly (readonly [string, string])[]; helpId: string;
 }) {
   const active = useRef<Capture>(undefined)
@@ -80,10 +80,10 @@ export function HotkeyFields({settings, change, report, bindings, helpId}: Hotke
       return <div key={key} className="field">
         <span><label htmlFor={id}>{label}</label></span>
         <div className="hotkey-controls">
-          <input id={id} readOnly value={shortcut.toUpperCase()} aria-describedby={helpId}
+          <input id={id} readOnly disabled={key === lockedKey} value={shortcut.toUpperCase()} aria-describedby={helpId}
             placeholder={recording ? '请按下快捷键' : '未设置'}
             onFocus={event => void begin(key, event.currentTarget)} onBlur={event => cancel(event.currentTarget)}/>
-          <button type="button" className="quiet" disabled={!shortcut}
+          <button type="button" className="quiet" disabled={!shortcut || key === lockedKey}
             aria-label={'清空' + label + '快捷键'} onClick={() => change(key, '')}>清空</button>
         </div>
         {recording && feedback && <p className="muted" role="status">{feedback}</p>}

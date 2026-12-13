@@ -380,8 +380,8 @@ function StartupDelayField({value, change}: {value: unknown; change: (value: num
   </Field>
 }
 
-export function SettingsPage({settings, change, report}: {
-  settings: Fields; change: ChangeSetting; report: (error: unknown) => void;
+export function SettingsPage({settings, change, report, ocrActive}: {
+  settings: Fields; change: ChangeSetting; report: (error: unknown) => void; ocrActive: boolean;
 }) {
   const panelTransparency = Math.min(maxPanelTransparency, Math.max(0, num(settings.task_panel_transparency)))
   const toggles = [
@@ -407,7 +407,7 @@ export function SettingsPage({settings, change, report}: {
           {['关闭','错误','警告','信息','详细'].map((key,index) => <option key={key} value={index}>{key}</option>)}
         </select></Field>
       </section>
-      <HotkeySettings settings={settings} change={change} report={report}/>
+      <HotkeySettings settings={settings} change={change} report={report} lockedKey={ocrActive ? 'ocr_hotkey' : undefined}/>
     </div>
   </div>
 }

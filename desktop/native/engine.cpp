@@ -1,4 +1,5 @@
 #include "engine.hpp"
+#include "flask.hpp"
 #include "flow_graph.hpp"
 #include "task_execution.hpp"
 
@@ -210,8 +211,19 @@ void Engine::stop_all() {
 
 Json Engine::state() const { return impl_->state(); }
 
+WindowInfo Engine::game_window() const { return impl_->platform->game(); }
+
+bool Engine::press_flask(std::string_view key, const WindowInfo& target, std::stop_token stop,
+                         std::chrono::steady_clock::time_point expires) {
+    if (!flask::valid_key(key)) throw std::runtime_error("药剂按键只能选择 1–5");
+    if (!target.available() || !target.foreground || stop.stop_requested()) return false;
+    return impl_->platform->press_if(key, [&] {
+        return game_window() == target && flask::Clock::now() < expires && !stop.stop_requested();
+    });
+}
+
 Json Engine::window_status() const {
-    const auto game = impl_->platform->game();
+    const auto game = game_window();
     const auto [x, y] = impl_->platform->cursor();
     const auto inside = game.contains(x, y);
     return {
@@ -257,16 +269,18 @@ std::string Engine::copy_trade_item(const TradeItemTarget& target, std::stop_tok
         Impl& engine;
         ~ReleaseCopy() { std::lock_guard lock(engine.jobs_mutex); engine.copying_trade_item = false; }
     } release{*impl_};
+    auto& platform = *impl_->platform;
     const auto check_target = [&] {
         wait_for(stop, 0);
-        const auto current = trade_target();
-        if (!current || current->window.handle != target.window.handle || current->cursor != target.cursor ||
-            current->window.x != target.window.x || current->window.y != target.window.y ||
-            current->window.resolution() != target.window.resolution()) {
-            throw std::runtime_error("游戏窗口或鼠标位置已变化，请重新对准物品查价");
+        // 触发时的坐标只用于定位浮窗，查价内容以这次 Ctrl+C 取得的文本为准。
+        const auto current = platform.game();
+        const auto& original = target.window;
+        if (!current.available() || !current.foreground || current.handle != original.handle ||
+            current.x != original.x || current.y != original.y ||
+            current.width != original.width || current.height != original.height) {
+            throw std::runtime_error("游戏窗口已变化或不在前台，请重新查价");
         }
     };
-    auto& platform = *impl_->platform;
     const auto deadline = std::chrono::steady_clock::now() + modifier_release_timeout;
     while (platform.modifiers_pressed()) {
         check_target();

@@ -4,6 +4,26 @@ export type Rarity = 'normal' | 'magic' | 'rare' | 'unique'
 export type Document = 'coordinates' | 'timing' | 'reforge' | 'inventory'
 export interface Job { kind: Kind; id: string; stopping?: boolean }
 export interface Runtime { running: Job[] }
+export interface OcrReading {
+  status: string
+  raw?: string
+  value: number | null
+  maximum: number | null
+  percent: number | null
+  action: string
+  key: string
+  cooldownMs: number
+  lastSentAt?: number
+  score?: number | null
+}
+export interface OcrState {
+  mode: 'idle' | 'calibrating' | 'running'
+  startFailed?: boolean
+  message: string
+  timestamp: number
+  expiryMs?: number
+  readings: (OcrReading | null)[]
+}
 export interface Game {
   available: boolean
   foreground: boolean
@@ -66,6 +86,7 @@ export type Edit = {version: number} & (
   | {op: 'replace'; value: Inventory}
 )
 export interface State {
+  ocr: OcrState
   versions: Record<ConfigName, number>
   shortcutsAvailable: boolean
   settings: Fields

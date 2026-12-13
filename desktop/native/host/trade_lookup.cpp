@@ -24,7 +24,7 @@ void TradeLookup::capture(Capture copy) {
             publish({{}, true, {}, {}, {}});
             return;
         }
-        const bool needs_items = draft.unique_names.has_value() || draft.gem.has_value();
+        const bool needs_items = draft.unique_names || draft.gem || draft.name_match == TradeNameMatch::needs_catalog;
         if (!draft.modifiers.empty() || needs_items) {
             publish({{{"status", "catalog"}, {"item", draft.item}, {"catalogNames", needs_items}}, false, {}, {}, {}});
         }

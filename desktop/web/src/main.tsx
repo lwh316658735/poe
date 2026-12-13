@@ -5,7 +5,8 @@ import {applyUpdate, type Update} from './configUpdates'
 import {editableRow} from './editableRow'
 import {Check, Modal} from './forms'
 import {GameResourcesPage} from './gameResourcesPage'
-import {isRunning, type Document, type Edit, type Fields, type Game, type Runtime, type State} from './model'
+import {isRunning, type Document, type Edit, type Fields, type Game, type OcrState, type Runtime, type State} from './model'
+import {DigitOcrPage, OcrPanel} from './digitOcr'
 import {AutomationPage, CoordinatesPage, GameStatus, SettingsPage, WorkflowPage} from './pages'
 import {useSettingsAutosave} from './settingsAutosave'
 import {TradeAuthPage, type TradeAuthState} from './tradeAuthPage'
@@ -19,6 +20,7 @@ const pages = [
   ['workflow','洗练任务'],
   ['automation','连点与定时'],
   ['coordinates','物品与背包'],
+  ['ocr','自动药剂'],
   ['trade','查价器'],
   ['resources','游戏优化'],
   ['logs','执行日志'],
@@ -27,7 +29,7 @@ const pages = [
 type Page = typeof pages[number][0]
 type Log = {time: string; message: string}
 type AppClosePrompt = {kind: 'close'} | {kind: 'unsaved'; remember: boolean}
-type PanelState = Pick<State, 'runtime' | 'selectedTask' | 'window'> & {tasks: {id: string; name: string}[]}
+type PanelState = Pick<State, 'runtime' | 'selectedTask' | 'window' | 'ocr'> & {tasks: {id: string; name: string}[]}
 
 function Panel() {
   const [state, setState] = useState<PanelState>()
@@ -45,6 +47,7 @@ function Panel() {
       if (event.event === 'config.changed') void refresh().catch(report)
       if (event.event === 'window.status') setState(s => s && {...s,window:event.data as Game})
       if (event.event === 'task.state') setState(s => s && {...s,runtime:event.data as Runtime})
+      if (event.event === 'ocr.state') setState(s => s && {...s,ocr:event.data as OcrState})
       if (event.event === 'task.selection') setState(s => s && {...s,selectedTask:String(event.data)})
     })
   }, [])
@@ -54,6 +57,7 @@ function Panel() {
     <div className="section-heading task-panel-header"><GameStatus value={state.window}/>
       <button className="danger quiet" onClick={() => void run('task.stopAll')}>停止</button></div>
     {error && <p role="alert" className="error">{error}</p>}
+    <OcrPanel state={state.ocr}/>
     <ul>{tasks.map(task => {
       const active = isRunning(state.runtime, 'reforge', task.id)
       const selected = state.selectedTask === task.id
@@ -169,6 +173,10 @@ function App() {
     return subscribe(event => {
       if (event.event === 'config.changed') void syncConfig(event.data as Update).catch(report)
       else if (event.event === 'task.state') setState(current => current && {...current,runtime:event.data as Runtime})
+      else if (event.event === 'ocr.state') {
+        const ocr = event.data as OcrState
+        setState(current => current && current.ocr.mode !== ocr.mode ? {...current,ocr} : current)
+      }
       else if (event.event === 'window.status') setState(current => current && {...current,window:event.data as Game})
       else if (event.event === 'shell.shortcutsUnavailable') setState(current => current && {...current, shortcutsAvailable:false})
       else if (event.event === 'trade.auth.changed') setTradeRecoveryFailed((event.data as TradeAuthState).startupRecoveryFailed)
@@ -196,7 +204,7 @@ function App() {
   if (!state) return <main className="opening" role="status"><h1>流放之路工具</h1>
     <p>{error || '正在载入应用…'}</p>{error && <button onClick={() => void refresh().catch(report)}>重试</button>}</main>
   const settings = {...state.settings, ...pendingSettings}
-  const runningCount = state.runtime.running.length
+  const runningCount = state.runtime.running.length + Number(state.ocr.mode !== 'idle')
   return <div className="app-layout">
     <aside className="sidebar">
       <div className="brand"><img src={gameIcon} alt="" className="brand-icon"/><h1>流放之路工具</h1></div>
@@ -221,11 +229,14 @@ function App() {
         {page === 'automation' && <AutomationPage state={{...state,settings}} save={save} changeSetting={changeSetting}
           action={run} report={report}/>}
         {page === 'coordinates' && <CoordinatesPage state={state} save={save} report={report}/>}
+        {page === 'ocr' && <DigitOcrPage game={state.window} initial={state.ocr} settingsVersion={state.versions.settings}
+          settings={settings} change={changeSetting} shortcutsAvailable={state.shortcutsAvailable} report={report}/>}
         {page === 'trade' && <TradeAuthPage settings={settings} change={changeSetting} report={report}/>}
         {page === 'resources' && <GameResourcesPage
           savedDirectory={typeof settings.game_resource_directory === 'string' ? settings.game_resource_directory : ''}
           change={changeSetting} report={report}/>}
-        {page === 'settings' && <SettingsPage settings={settings} change={changeSetting} report={report}/>}
+        {page === 'settings' && <SettingsPage settings={settings} change={changeSetting} report={report}
+          ocrActive={state.ocr.mode !== 'idle'}/>}
         {page === 'logs' && <LogPage logs={logs} clear={() => setLogs([])} run={run}/>}
       </div>
     </main>

@@ -109,7 +109,7 @@ private:
     void forward_trade_lookup();
     bool recover_trade_lookup(TradeLookupUpdate& update);
     void resume_trade_lookup();
-    void cancel_trade_lookup();
+    void cancel_trade_lookup(TradePriceWindow::Focus focus = TradePriceWindow::Focus::preserve);
     void start_trade_browser(TradeLoginWindow::Mode mode);
     Json trade_auth_command(Window& origin, std::string_view method, const Json& params);
     void configure_hotkeys();
@@ -123,7 +123,8 @@ private:
     void restore();
     void enter_coordinate_capture(std::string_view session);
     void leave_coordinate_capture(bool restore);
-    void finish_coordinate_capture(std::optional<ScreenPoint> point = {}, std::string_view error = {});
+    void finish_coordinate_capture(std::optional<ScreenPoint> point = {}, std::string_view error = {},
+                                   std::optional<ScreenPoint> anchor = {});
     void dispatch_coordinate_capture();
     Json coordinate_capture_command(Window& origin, std::string_view method, const Json& params);
     void edit_task_from_panel(const Json& params);
@@ -144,8 +145,12 @@ private:
     TradeLoginWindow trade_login_;
     TradeLookup trade_lookup_{request_trade};
     std::optional<TradeLookupRecovery> trade_lookup_recovery_;
-    TradePriceWindow trade_price_window_{instance_, app_, [this] { cancel_trade_lookup(); },
-        [this](const Json& params) { search_trade(params); }, [this] { start_trade_request(MoreTradeListings{}); }};
+    TradePriceWindow trade_price_window_{instance_, app_, {
+        [this](auto focus) { cancel_trade_lookup(focus); },
+        [this](const Json& params) { search_trade(params); },
+        [this] { start_trade_request(MoreTradeListings{}); },
+        [this](TradeMouseWatch watch) { if (hotkeys_) hotkeys_->watch_trade_window(watch); },
+    }};
     bool trade_login_closed_ = false;
     bool trade_auth_changed_ = false;
     std::deque<std::pair<Window*, Json>> requests_;
@@ -352,7 +357,7 @@ void Shell::enter_coordinate_capture(std::string_view session) {
     cancel_trade_lookup();
     hotkeys_->begin_coordinate_capture(session);
     shortcuts_.cancel();
-    coordinate_overlay_.show(main_.handle, coordinate_capture_message);
+    coordinate_overlay_.show(main_.handle, coordinate_capture_message, coordinate_capture_.rectangle());
     capture_windows_hidden_ = true;
     hide_main();
     set_panel_visible(false);
@@ -369,13 +374,13 @@ void Shell::leave_coordinate_capture(bool restore) {
     SetForegroundWindow(main_.handle);
 }
 
-void Shell::finish_coordinate_capture(std::optional<ScreenPoint> point, std::string_view error) {
-    auto result = coordinate_capture_.finish(point, error);
+void Shell::finish_coordinate_capture(std::optional<ScreenPoint> point, std::string_view error, std::optional<ScreenPoint> anchor) {
+    auto result = coordinate_capture_.finish(point, error, anchor);
     if (!result.is_null()) main_.browser.send({{"v", 1}, {"event", "shell.coordinateCapture"}, {"data", std::move(result)}});
 }
 
 void Shell::dispatch_coordinate_capture() {
-    if (auto result = coordinate_overlay_.take_result()) finish_coordinate_capture(result->point, result->error);
+    if (auto result = coordinate_overlay_.take_result()) finish_coordinate_capture(result->point, result->error, result->anchor);
 }
 
 Json Shell::coordinate_capture_command(Window& origin, std::string_view method, const Json& params) {
@@ -392,7 +397,7 @@ Json Shell::coordinate_capture_command(Window& origin, std::string_view method, 
     if (hidden_ || !IsWindowVisible(main_.handle) || IsIconic(main_.handle)) {
         throw std::runtime_error("请先打开主窗口，再采集坐标");
     }
-    coordinate_capture_.start({session, text(params, "expectedResolution"), text(params, "itemName")});
+    coordinate_capture_.start({session, text(params, "expectedResolution"), text(params, "itemName"), flag(params, "rectangle")});
     return Json::object();
 }
 
@@ -610,10 +615,10 @@ void Shell::start_trade_request(TradeLookupRequest request) {
     trade_lookup_.search(std::move(request), std::move(*session));
 }
 
-void Shell::cancel_trade_lookup() {
+void Shell::cancel_trade_lookup(TradePriceWindow::Focus focus) {
     trade_lookup_recovery_.reset();
     trade_lookup_.cancel();
-    trade_price_window_.hide();
+    trade_price_window_.hide(focus);
 }
 
 void Shell::forward_trade_lookup() {
@@ -669,7 +674,7 @@ void Shell::dispatch_hotkeys() {
         try {
             if (action == "stop") {
                 app_.stop();
-                cancel_trade_lookup();
+                cancel_trade_lookup(TradePriceWindow::Focus::return_to_game);
                 if (hotkeys_ && !hotkeys_->available()) {
                     app_.diagnostic("全局快捷键监听已终止，请重启程序");
                     main_.browser.send({{"v", 1}, {"event", "shell.shortcutsUnavailable"}, {"data", nullptr}});

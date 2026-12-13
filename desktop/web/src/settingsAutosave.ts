@@ -2,7 +2,7 @@ import {useCallback, useRef, useState} from 'react'
 import {invoke} from './bridge'
 import type {Fields} from './model'
 
-export type ChangeSetting = (key: string, value: boolean | number | string) => void
+export type ChangeSetting = (key: string, value: boolean | number | string | null) => void
 
 export function useSettingsAutosave(confirm: (settings: Fields) => void, report: (error: unknown) => void) {
   const [pending, setPending] = useState<Fields>({})

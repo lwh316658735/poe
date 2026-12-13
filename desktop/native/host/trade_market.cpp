@@ -87,8 +87,8 @@ Json search_query(const TradeSearch& search) {
     } else if (search.unique_name) {
         query["name"] = item_query_option(search.unique_name->name, search.unique_discriminator);
         query["type"] = item_query_option(search.unique_name->base_type, search.unique_discriminator);
-    } else if (search.unnamed_base_type) {
-        query["type"] = *search.unnamed_base_type;
+    } else if (search.base_type) {
+        query["type"] = *search.base_type;
     } else {
         query["term"] = search.item;
     }
@@ -122,6 +122,28 @@ std::string listing_path(std::span<const std::string> ids, std::string_view quer
     return path + "?query=" + encode(query);
 }
 
+void listing_modifiers(Json& details, const Json& item) {
+    // 先读取单列的破碎词缀，再合并新版 ItemMod 对象上的逐条标记。
+    constexpr std::array fields{"fracturedMods", "enchantMods", "implicitMods", "explicitMods",
+        "craftedMods", "veiledMods", "runeMods", "crucibleMods"};
+    for (const auto field : fields) {
+        const auto& modifiers = member(item, field);
+        if (!modifiers.is_array()) continue;
+        // 旧格式只有整件物品的标记时，仅在唯一一条外延词缀上推断破碎。
+        const bool single = std::string_view(field) == "explicitMods" && modifiers.size() == 1 &&
+            flag(item, "fractured") && !details.contains("fracturedMods");
+        for (const auto& modifier : modifiers) {
+            auto line = modifier.is_string() ? modifier.get<std::string>() : text(modifier, "description");
+            if (line.empty()) continue;
+            const auto& flags = member(modifier, "flags");
+            const bool fractured = flag(flags, "fractured", single && flags.empty());
+            auto& lines = details[fractured ? "fracturedMods" : field];
+            if (fractured && std::find(lines.begin(), lines.end(), line) != lines.end()) continue;
+            lines.push_back(std::move(line));
+        }
+    }
+}
+
 Json listing_item(const Json& item) {
     Json details = Json::object();
     constexpr std::array fields{"name", "typeLine", "baseType", "rarity", "ilvl", "properties", "requirements",
@@ -130,18 +152,7 @@ Json listing_item(const Json& item) {
         const auto& value = member(item, field);
         if (!value.is_null()) details[field] = value;
     }
-    constexpr std::array mod_fields{"enchantMods", "implicitMods", "explicitMods", "fracturedMods",
-        "craftedMods", "veiledMods", "runeMods", "crucibleMods"};
-    for (const auto field : mod_fields) {
-        const auto& modifiers = member(item, field);
-        if (!modifiers.is_array()) continue;
-        auto lines = Json::array();
-        for (const auto& modifier : modifiers) {
-            auto line = modifier.is_string() ? modifier.get<std::string>() : text(modifier, "description");
-            if (!line.empty()) lines.push_back(std::move(line));
-        }
-        if (!lines.empty()) details[field] = std::move(lines);
-    }
+    listing_modifiers(details, item);
     return details;
 }
 

@@ -4,6 +4,7 @@
 #include "workflow.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -23,6 +24,7 @@ struct WindowInfo {
     int y = 0;
     int width = 0;
     int height = 0;
+    bool operator==(const WindowInfo&) const = default;
     bool available() const { return handle != 0 && supported_resolution(width, height); }
     bool contains(int screen_x, int screen_y) const;
     std::string resolution() const;
@@ -38,6 +40,7 @@ public:
     virtual void move(int x, int y) = 0;
     virtual void click(std::string_view button) = 0;
     virtual void press(std::string_view key, bool game_only) = 0;
+    virtual bool press_if(std::string_view key, const std::function<bool()>& ready) = 0;
     virtual void hold(std::string_view key) = 0;
     virtual void release(std::string_view key) = 0;
     virtual void clear_clipboard() = 0;

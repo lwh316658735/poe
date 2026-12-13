@@ -17,6 +17,7 @@ struct TradeEffect {
     std::optional<double> minimum;
     bool bounds_locked = false;
     bool has_roll_range = false;
+    std::vector<std::string> alternate_stat_ids{};
 };
 
 struct TradeModifier {
@@ -25,9 +26,12 @@ struct TradeModifier {
     bool has_header = false;
     std::optional<AffixKind> affix_kind;
     std::string text() const;
+    bool fractured() const;
+    bool can_toggle_fracture() const;
 };
 
 enum class TradeItemKind { standard, map, skill_gem, support_gem, unavailable };
+enum class TradeNameMatch { term, base_type, needs_catalog };
 
 struct TradeStatusFilter {
     ItemStatus status;
@@ -42,6 +46,7 @@ inline constexpr std::array trade_status_filters{
     TradeStatusFilter{ItemStatus::twice_corrupted, "twice_corrupted", "二次腐化", true},
     TradeStatusFilter{ItemStatus::split, "split", "分裂", true},
     TradeStatusFilter{ItemStatus::unidentified, "identified", "未鉴定", false},
+    TradeStatusFilter{ItemStatus::synthesised, "synthesised_item", "忆境", true},
 };
 
 struct TradeUniqueOption {
@@ -89,6 +94,8 @@ struct TradeDraft {
     std::optional<UniqueItemName> unique_name{};
     std::optional<TradeUniqueNames> unique_names{};
     std::optional<TradeGem> gem{};
+    TradeNameMatch name_match = TradeNameMatch::term;
+    std::string item_class{};
 };
 
 struct TradeStatFilter {
@@ -104,7 +111,7 @@ struct TradeSearch {
     std::vector<TradeStatFilter> stats;
     std::map<ItemStatus, bool> status_filters{};
     std::optional<UniqueItemName> unique_name{};
-    std::optional<std::string> unnamed_base_type{};
+    std::optional<std::string> base_type{};
     std::string unique_discriminator{};
     std::optional<TradeGemSearch> gem{};
 };
@@ -122,8 +129,10 @@ public:
 private:
     void refresh(std::stop_token stop);
     void resolve_gem(TradeDraft& draft) const;
+    void resolve_base(TradeDraft& draft) const;
     TradeRequest request_;
     std::map<std::string, std::vector<TradeUniqueOption>> bases_;
+    std::vector<std::string> equipment_types_;
     std::vector<TradeGemType> gems_;
     std::chrono::steady_clock::time_point refresh_at_{};
 };
@@ -140,6 +149,7 @@ private:
     std::pair<TradeEffect, std::size_t> resolve_effect(std::span<const TradeEffect> lines, std::stop_token stop) const;
     std::optional<TradeEffect> match(std::span<const TradeEffect> lines, std::stop_token stop) const;
     std::optional<TradeEffect> match_stat(TradeEffect effect, bool allow_reduction) const;
+    void resolve_fracture(TradeEffect& effect) const;
 
     TradeRequest request_;
     std::vector<Entry> entries_;

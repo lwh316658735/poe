@@ -3,18 +3,26 @@
 #include "browser.hpp"
 #include "trade_item_preview.hpp"
 #include "trade_price_layout.hpp"
+#include "trade_window_input.hpp"
 
 namespace poe {
 
 class TradePriceWindow {
 public:
-    TradePriceWindow(HINSTANCE instance, const DesktopApp& app, std::function<void()> on_dismiss,
-                     std::function<void(const Json&)> on_search, std::function<void()> on_more);
+    enum class Focus { preserve, return_to_game };
+    struct Callbacks {
+        std::function<void(Focus)> dismiss;
+        std::function<void(const Json&)> search;
+        std::function<void()> more;
+        std::function<void(TradeMouseWatch)> watch;
+    };
+
+    TradePriceWindow(HINSTANCE instance, const DesktopApp& app, Callbacks callbacks);
     ~TradePriceWindow();
     void anchor(const TradeItemTarget& target);
     void update(Json state);
     void poll();
-    void hide();
+    void hide(Focus focus = Focus::preserve);
     void close();
     bool focused() const;
 
@@ -28,14 +36,12 @@ private:
     void update_height(const Json& params);
     void preview(const Json& params);
     void receive(const Json& request);
-    void dismiss();
     void failed(std::string_view message);
 
     HINSTANCE instance_;
     const DesktopApp& app_;
-    std::function<void()> on_dismiss_;
-    std::function<void(const Json&)> on_search_;
-    std::function<void()> on_more_;
+    Callbacks callbacks_;
+    TradeMouseWatch mouse_watch_;
     TradeItemPreview item_preview_;
     HWND window_ = nullptr;
     std::unique_ptr<Browser> browser_;

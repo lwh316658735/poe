@@ -1,4 +1,6 @@
 #include "config.hpp"
+#include "flask.hpp"
+#include "ocr_settings.hpp"
 #include "trade_settings.hpp"
 #include "flow_graph.hpp"
 #include "resolution.hpp"
@@ -41,10 +43,11 @@ fs::path filename(std::string_view name) {
 }
 
 Json defaults() {
-    return {
+    Json documents = {
         {"settings", {
             {"log_level", 3}, {"window_topmost", false}, {"left_hotkey", "f1"},
             {"right_hotkey", "f2"}, {"task_control_hotkey", ""}, {"reforge_hotkey", ""},
+            {ocr::hotkey_setting, ocr::default_hotkey},
             {"show_task_panel", true},
             {"task_panel_x", 10}, {"task_panel_y", 10}, {"task_panel_transparency", 0}, {"task_startup_delay", 500},
             {"timing_task_requires_poe_foreground", true}, {"prompt_on_close", true},
@@ -56,6 +59,8 @@ Json defaults() {
         {"reforge", {{"task_counter", 0}, {"tasks", Json::object()}}},
         {"inventory", {{"cell_size", 30}, {"width", 12}, {"height", 5}, {"first_slot_x", -1}, {"first_slot_y", -1}}},
     };
+    documents["settings"].update(flask::defaults());
+    return documents;
 }
 
 Json read_json(const fs::path& file) {
@@ -314,6 +319,7 @@ const Json& ConfigStore::update_settings(const Json& changes) {
     }
     auto settings = documents_.at("settings");
     settings.update(changes);
+    if (flask::changes_settings(changes)) flask::load(settings);
     if (settings != documents_.at("settings")) save("settings", std::move(settings));
     return documents_.at("settings");
 }

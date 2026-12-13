@@ -150,7 +150,7 @@ std::optional<ItemStatus> item_status_line(std::string_view line) {
     if (line == "已腐化" || line == "Corrupted") return ItemStatus::corrupted;
     if (line == "二次腐化" || line == "双倍腐化" || line == "Twice Corrupted") return ItemStatus::twice_corrupted;
     if (line == "分裂" || line == "Split") return ItemStatus::split;
-    if (line == "分裂之物" || line == "Fractured Item") return ItemStatus::fractured;
+    if (line == "破碎物品" || line == "破碎之物" || line == "分裂之物" || line == "Fractured Item") return ItemStatus::fractured;
     if (line == "忆境物品" || line == "Synthesised Item") return ItemStatus::synthesised;
     return std::nullopt;
 }
@@ -216,9 +216,11 @@ Item parse_item(std::string_view content) {
         } else if (item_rarity_field(line)) {
             item.name.clear();
             item.unique_name.reset();
+            item.has_base_line = false;
             remaining_name_lines = name_line_limit;
         } else if (remaining_name_lines > 0 && line.find(':') == line.npos && line.find("：") == line.npos) {
-            if (unique && !item.name.empty()) {
+            item.has_base_line = !item.name.empty();
+            if (unique && item.has_base_line) {
                 item.unique_name = UniqueItemName{item.name, line};
                 item.name += ' ';
                 item.name += line;

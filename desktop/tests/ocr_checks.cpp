@@ -375,16 +375,18 @@ void automatic_checks() {
 struct Fixture {
     Json settings = {{"legacy", 42}};
     Json last;
-    std::atomic<bool> foreground{false}, resized{false}, fail{false};
+    std::atomic<bool> foreground{false}, resized{false}, replaced{false}, missing{false}, fail{false};
     std::atomic<int> origin{game.x}, captured{0}, last_x{0};
     std::atomic<int> sends{0};
     std::atomic<bool> low{false}, reject_input{false};
     std::atomic<bool> delay_input{false}, pending_input{false}, cancelled_input{false};
     Monitor monitor{[this] {
+        if (missing) return WindowInfo{};
         auto target = game;
         target.foreground = foreground;
         target.x = origin;
         if (resized) target.width += 200;
+        if (replaced) ++target.handle;
         return target;
     }, [this](const Json& changes) { settings.update(changes); },
        [this](const Json& value) { last = value; },
@@ -446,12 +448,47 @@ void monitor_checks(const Profile& profile) {
     f.foreground = false;
     f.until([&] { return f.last.at("readings").empty(); });
     f.resized = true;
-    f.until([&] { return text(f.last, "mode") == "idle"; });
+    f.until([&] { return text(f.last, "message").find(game.resolution()) != std::string::npos; });
+    check(f.monitor.active() && f.last.at("mode") == "paused", "resolution change disabled flasks");
     check(f.command("ocr.profile").at("missing") == utf8(alphabet), "wrong resolution calibration reused");
+    f.monitor.toggle(f.settings);
+    check(f.last.at("readings").empty() && f.last.at("mode") == "idle" && !f.monitor.active(),
+          "toggle failed to stop a paused session");
+}
+
+void flask_focus_checks(const Profile& profile) {
+    Fixture f;
+    f.settings[setting][game.resolution()] = store_profile({}, profile);
+    f.settings["flask_interval_ms"] = 500;
+    f.foreground = f.low = true;
+    f.monitor.toggle(f.settings);
+    const auto reading = [&] { return f.last.at("readings").size() == 2; };
+    f.until(reading);
+    const auto before = f.captured.load();
+    f.foreground = false;
+    f.until([&] { return f.last.at("mode") == "paused"; });
+    check(f.monitor.active() && panel::ocr_state(f.last).at("readings").empty(), "background kept readings");
+    f.missing = true;
+    f.foreground = true;
+    f.replaced = true;
+    f.missing = false;
+    f.until([&] { return text(f.last, "message").find("原 POE") != std::string::npos; });
+    f.resized = true;
+    f.replaced = false;
+    f.until([&] { return text(f.last, "message").find(game.resolution()) != std::string::npos; });
+    check(f.captured == before && f.sends == 0, "read or sent to a changed target");
     f.resized = false;
-    f.monitor.toggle(f.settings);
-    f.monitor.toggle(f.settings);
-    check(f.last.at("readings").empty() && f.last.at("mode") == "idle", "stop retained values");
+    f.until(reading);
+    check(f.last["readings"][0]["action"] == "确认中" && f.sends == 0, "reused confirmations after pause");
+    f.until([&] { return f.sends == 2; });
+    f.missing = true;
+    f.until([&] { return f.last.at("mode") == "paused"; });
+    check(f.monitor.active() && f.last.at("readings").empty(), "temporary disappearance stopped flasks");
+    f.missing = false;
+    f.until(reading);
+    check(f.last["readings"][0]["cooldownMs"] > 0, "pause cleared cooldown");
+    f.command("ocr.stop");
+    check(!f.monitor.active() && !reading(), "manual stop failed after resuming");
 }
 
 void flask_monitor_checks(const Profile& profile) {
@@ -477,8 +514,11 @@ void flask_monitor_checks(const Profile& profile) {
     check(f.last.at("readings").empty() && f.sends == 2, "interrupt did not stop monitor");
     f.reject_input = true;
     f.monitor.toggle(f.settings);
-    f.until([&] { return f.last.at("mode") == "idle"; });
-    check(f.last.at("message") == "模拟输入失败" && f.sends == 2 && !f.monitor.active(), "input failure ignored");
+    f.until([&] { return f.last.at("mode") == "paused"; });
+    check(text(f.last, "message").find("模拟输入失败") != std::string::npos && f.sends == 2 && f.monitor.active(),
+          "input failure disabled the monitor or lost the reason");
+    f.monitor.stop();
+    f.reject_input = false;
     f.settings["flask_interval_ms"] = 5000;
     f.monitor.toggle(f.settings);
     f.until([&] { return f.last.at("readings").size() == 2; });
@@ -558,6 +598,7 @@ int main() {
         comma_checks(profile);
         config_checks(profile);
         monitor_checks(profile);
+        flask_focus_checks(profile);
         flask_monitor_checks(profile);
         cancel_input_checks(profile);
         calibration_checks();

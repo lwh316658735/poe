@@ -255,7 +255,7 @@ int Shell::run() {
     }
     coordinate_capture_.discard();
     hotkeys_.reset();
-    app_.stop();
+    app_.stop(StopScope::all);
     return failed_ ? 1 : static_cast<int>(message.wParam);
 }
 
@@ -427,7 +427,7 @@ void Shell::failure(const std::string& error) {
     failed_ = true;
     coordinate_capture_.discard();
     app_.diagnostic(error);
-    app_.stop();
+    app_.stop(StopScope::all);
     if (!app_.smoke) {
         const auto message = wide(error + "\n\n是否打开微软 WebView2 运行时下载页面？");
         if (MessageBoxW(main_.handle, message.c_str(), title, MB_ICONERROR | MB_YESNO) == IDYES) {
@@ -659,7 +659,7 @@ void Shell::resume_trade_lookup() {
 }
 
 void Shell::dispatch_hotkeys() {
-    for (const auto& [event, interrupt] : shortcuts_.take()) {
+    for (const auto& [event, interrupt, scope] : shortcuts_.take()) {
         if (interrupt.stop_requested()) continue;
         if (event.contains("capture")) {
             main_.browser.send({{"v", 1}, {"event", "shell.hotkeyCapture"}, {"data", event.at("capture")}});
@@ -673,7 +673,7 @@ void Shell::dispatch_hotkeys() {
         if (coordinate_capture_.active() && action != "stop" && action != Hotkeys::trade_action) continue;
         try {
             if (action == "stop") {
-                app_.stop();
+                app_.stop(scope);
                 cancel_trade_lookup(TradePriceWindow::Focus::return_to_game);
                 if (hotkeys_ && !hotkeys_->available()) {
                     app_.diagnostic("全局快捷键监听已终止，请重启程序");

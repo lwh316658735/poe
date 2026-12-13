@@ -204,7 +204,7 @@ export function DigitOcrPage({game, initial, settingsVersion, settings, change, 
           ? <span>游戏内启停　<kbd>{shortcut}</kbd></span>
           : <span>请在「应用设置 → 全局快捷键」绑定自动药剂启停键</span>}
         {active && <button className="danger" disabled={busy} onClick={() => void command('ocr.stop')}>
-          {state.mode === 'running' ? '停止自动药剂' : '取消校准'}</button>}
+          {state.mode === 'calibrating' ? '取消校准' : '停止自动药剂'}</button>}
       </div>
     </div>
     {error && <div className="section-heading error" role="alert">{error}

@@ -61,7 +61,10 @@ public:
     }
     void hotkey(const Json& params, std::stop_token interrupt);
     void log(std::string_view message);
-    void stop() { ocr_.stop(); engine_.stop_all(); }
+    void stop(StopScope scope) {
+        if (scope == StopScope::all || ocr_.calibrating()) ocr_.stop();
+        engine_.stop_all();
+    }
     WindowInfo prepare_coordinate_capture(std::string_view expected) const {
         if (ocr_.active()) throw std::runtime_error("请先停止自动药剂或校准");
         return engine_.prepare_coordinate_capture(expected);
@@ -349,7 +352,7 @@ Json Runtime::invoke(std::string_view method, const Json& params, HWND owner) {
         selected_task_ = text(params, "id");
         emit("task.selection", selected_task_);
     } else if (method == "task.stop") engine_.stop(text(params, "kind"), text(params, "id"));
-    else if (method == "task.stopAll") stop();
+    else if (method == "task.stopAll") stop(StopScope::all);
     else throw std::runtime_error("未授权的应用命令");
     return Json::object();
 }
@@ -373,7 +376,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             options.directory, options.profile,
             [&](auto method, const auto& params, HWND window) { return runtime.invoke(method, params, window); },
             [&](const auto& event, auto interrupt) { runtime.hotkey(event, interrupt); },
-            [&] { return runtime.take_events(); }, [&] { runtime.stop(); },
+            [&] { return runtime.take_events(); }, [&](StopScope scope) { runtime.stop(scope); },
             [&](auto message) { runtime.log(message); },
             [&](auto expected) { return runtime.prepare_coordinate_capture(expected); },
             [&](const auto& target, auto point, auto name) { return runtime.capture_coordinate(target, point, name); },

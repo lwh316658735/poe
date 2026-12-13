@@ -677,6 +677,34 @@ void shortcut_checks() {
     expect(!queue.take().front().interrupt.stop_requested(), "emergency blocked future starts");
 }
 
+void flask_shortcut_checks() {
+    ShortcutQueue queue;
+    queue.push({{"action", ocr::toggle_action}});
+    queue.push({{"action", "timing"}});
+    const auto active = queue.take();
+    queue.push({{"action", "reforge"}});
+    queue.push({{"action", ocr::toggle_action}});
+    queue.push({{"action", ShortcutQueue::escape_action}});
+    queue.push({{"action", ShortcutQueue::escape_action}});
+    const auto pending = queue.take();
+    expect(!active.front().interrupt.stop_requested() && active.back().interrupt.stop_requested(),
+           "Esc did not isolate the running flask monitor");
+    expect(pending.size() == 2 && text(pending.front().event, "action") == ocr::toggle_action &&
+           !pending.front().interrupt.stop_requested(), "Esc dropped pending flask toggle");
+    expect(text(pending.back().event, "action") == "stop" && pending.back().scope == StopScope::except_flasks,
+           "Esc requested a full stop");
+    queue.cancel();
+    expect(active.front().interrupt.stop_requested() && pending.front().interrupt.stop_requested(),
+           "Stop All did not cancel flasks");
+    queue.push({{"action", ocr::toggle_action}});
+    const auto restarted = queue.take();
+    queue.push({{"action", "stop"}});
+    queue.push({{"action", ShortcutQueue::escape_action}});
+    const auto stopped = queue.take();
+    expect(restarted.front().interrupt.stop_requested() && stopped.front().scope == StopScope::all,
+           "Esc weakened a queued emergency stop");
+}
+
 void cleanup_checks() {
     FakePlatform platform;
     {
@@ -724,6 +752,7 @@ int main() {
         automation_checks();
         deadline_checks();
         shortcut_checks();
+        flask_shortcut_checks();
         cleanup_checks();
         std::cout << "C++ workflow, parsing, configuration and cleanup checks passed\n";
         return 0;

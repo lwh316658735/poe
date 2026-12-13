@@ -186,8 +186,10 @@ void Monitor::work(std::stop_token stop) {
         } catch (const std::exception& error) {
             std::lock_guard guard(mutex_);
             if (active_ == job) {
-                auto failure = status("idle", error.what());
-                failure["startFailed"] = true;
+                // 输入异常可能发生在按下与释放之间，保留暂停原因，禁止后台自动重试。
+                auto failure = job->calibration ? status("idle", error.what()) :
+                    status("paused", std::string("已暂停，") + error.what() + "。请停止后重新开启");
+                if (job->calibration) failure["startFailed"] = true;
                 pending_ = Update{std::move(failure), {}};
             }
         }
@@ -227,17 +229,20 @@ void Monitor::run(std::stop_token stop, const std::shared_ptr<Job>& job) {
 }
 
 Monitor::Update Monitor::sample(const Job& job, Session& session, const WindowInfo& game) const {
-    if (game.available() && !same_target(game, job.target)) {
-        return {status("idle", "窗口或分辨率已变化，请重新开始"), {}};
-    }
-    auto paused = [&]() -> Update {
+    auto paused = [&](std::string_view message) -> Update {
         session.samples.clear();
         session.last_window.reset();
         session.controller.reset_confirmations();
         return {job.calibration ? status("calibrating", "请切回游戏并保持数值稳定") :
-            status("running", "已暂停，等待 POE 回到前台"), {}};
+            status("paused", message), {}};
     };
-    if (!game.available() || !game.foreground) return paused();
+    if (game.available() && !same_target(game, job.target)) {
+        if (job.calibration) return {status("idle", "窗口或分辨率已变化，请重新校准"), {}};
+        // 窗口切换和调整尺寸时只暂停，不把原区域应用到另一个窗口或分辨率。
+        if (game.handle != job.target.handle) return paused("已暂停，等待原 POE 窗口。切换客户端请停止后重新开启");
+        return paused("已暂停，等待恢复 " + job.target.resolution() + " 分辨率");
+    }
+    if (!game.available() || !game.foreground) return paused("已暂停，等待 POE 回到前台");
     if (session.last_window && game != session.last_window) {
         session.samples.clear();
         session.controller.reset_confirmations();
@@ -252,7 +257,7 @@ Monitor::Update Monitor::sample(const Job& job, Session& session, const WindowIn
             readings[i] = read_region(game, job.profile, i, session.capture);
         }
     }
-    if (game_() != game || job.cancel.stop_requested()) return paused();
+    if (game_() != game || job.cancel.stop_requested()) return paused("已暂停，等待游戏窗口稳定");
     if (!job.calibration) return {process(job, session, game, readings, captured), {}};
     if (session.samples.size() == sample_count) {
         auto profile = calibrate(job.profile, *job.calibration, job.label, session.samples);
@@ -268,7 +273,12 @@ Json Monitor::process(const Job& job, Session& session, const WindowInfo& game, 
         if (job.cancel.stop_requested() || game_() != game) return false;
         return press_(key, game, job.cancel.get_token(), expires);
     });
-    if (Clock::now() >= expires || game_() != game) {
+    if (game_() != game) {
+        session.last_window.reset();
+        session.controller.reset_confirmations();
+        return status("paused", "已暂停，等待游戏窗口稳定");
+    }
+    if (Clock::now() >= expires) {
         session.controller.reset_confirmations();
         return status("running", "读数失效，等待重新采集");
     }

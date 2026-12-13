@@ -210,7 +210,7 @@ function App() {
       <div className="brand"><img src={gameIcon} alt="" className="brand-icon"/><h1>流放之路工具</h1></div>
       <nav aria-label="主导航">{pages.map(([key,name]) => <button key={key} aria-current={page === key ? 'page' : undefined}
         onClick={() => {setPage(key);setError('')}}>{name}</button>)}</nav>
-      <div className="sidebar-footer">{state.shortcutsAvailable ? <><kbd>Esc</kbd><span>停止所有任务</span></> : <span>快捷键不可用，已禁止启动</span>}</div>
+      <div className="sidebar-footer">{state.shortcutsAvailable ? <><kbd>Esc</kbd><span>停止任务，不停药剂</span></> : <span>快捷键不可用，已禁止启动</span>}</div>
     </aside>
     <main className="workspace">
       <header className="workspace-header">

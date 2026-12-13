@@ -28,6 +28,7 @@ public:
     void poll(const Json& settings);
     void toggle(const Json& settings, std::stop_token interrupt = {});
     bool active() const { return active_ != nullptr; }
+    bool calibrating() const { return active_ && active_->calibration.has_value(); }
     void stop();
 
 private:

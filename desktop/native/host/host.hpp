@@ -3,6 +3,7 @@
 #include "../config.hpp"
 #include "../coordinate_capture.hpp"
 #include "../engine.hpp"
+#include "shortcut_queue.hpp"
 
 #include <windows.h>
 #include <filesystem>
@@ -17,7 +18,7 @@ struct DesktopApp {
     Command command;
     std::function<void(const Json&, std::stop_token)> hotkey;
     std::function<Json()> take_events;
-    std::function<void()> stop;
+    std::function<void(StopScope)> stop;
     std::function<void(std::string_view)> diagnostic;
     CoordinateCapture::Prepare prepare_coordinate_capture;
     CoordinateCapture::Read capture_coordinate;

@@ -17,7 +17,7 @@ export interface OcrReading {
   score?: number | null
 }
 export interface OcrState {
-  mode: 'idle' | 'calibrating' | 'running'
+  mode: 'idle' | 'calibrating' | 'running' | 'paused'
   startFailed?: boolean
   message: string
   timestamp: number

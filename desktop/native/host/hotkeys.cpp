@@ -248,7 +248,7 @@ bool Hotkeys::State::incoming(WPARAM event, const KBDLLHOOKSTRUCT& data) {
     if (!down.insert(key).second) return captured_down.contains(key);
     if (key == VK_ESCAPE) {
         trade_key_down.reset();
-        notify("stop", "toggle");
+        notify(ShortcutQueue::escape_action, "toggle");
     }
     if (!coordinate_session.empty()) {
         if (key != VK_ESCAPE) {

@@ -202,8 +202,10 @@ bool WindowsPlatform::press_if(std::string_view key, const std::function<bool()>
     const auto code = static_cast<WORD>(virtual_key(key));
     std::lock_guard lock(input_mutex_);
     // Recheck the target and cancellation after any wait for another input session.
-    verify(false);
-    if (held_.contains(code) || (GetAsyncKeyState(code) & 0x8000) || modifiers_pressed() || !ready()) return false;
+    // 药剂在屏幕角落禁止发送。离开后由控制器重新确认两次读数。
+    if (failsafe() || held_.contains(code) || (GetAsyncKeyState(code) & 0x8000) || modifiers_pressed() || !ready()) {
+        return false;
+    }
     pair_events(keyboard(code), keyboard(code, KEYEVENTF_KEYUP));
     return true;
 }

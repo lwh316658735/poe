@@ -12,7 +12,7 @@ type CaptureResult = {session: string; shortcut: string; error: string}
 type HotkeyProps = {settings: Fields; change: (key: string, value: string) => void; report: (error: unknown) => void; lockedKey?: string}
 
 export function HotkeyHelp({id}: {id: string}) {
-  return <p className="muted" id={id}>聚焦输入框后按下单键或组合键。Tab 可切换焦点，Esc 停止所有任务并退出录入。</p>
+  return <p className="muted" id={id}>聚焦输入框后按下单键或组合键。Tab 可切换焦点，Esc 退出录入并停止其他任务，自动药剂保持开启。</p>
 }
 
 export function HotkeyFields({settings, change, report, bindings, helpId, lockedKey}: HotkeyProps & {

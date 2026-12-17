@@ -103,7 +103,7 @@ private:
     void dispatch();
     void forward_events();
     void forward_trade_auth();
-    void start_trade_lookup(std::stop_token interrupt);
+    void start_item_lookup(ItemLookupMode mode, std::stop_token interrupt);
     void search_trade(const Json& params);
     void start_trade_request(TradeLookupRequest request);
     void forward_trade_lookup();
@@ -264,7 +264,7 @@ void Shell::configure_hotkeys() {
         queue_key_event({{"action", key}, {"phase", phase}});
     }, [this](std::string_view session, std::string_view shortcut, std::string_view error) {
         queue_key_event({{"capture", {{"session", session}, {"shortcut", shortcut}, {"error", error}}}});
-    }, app_.diagnostic);
+    }, app_.diagnostic, app_.cached_game_at_cursor);
 }
 
 void Shell::queue_key_event(Json event) {
@@ -393,7 +393,7 @@ Json Shell::coordinate_capture_command(Window& origin, std::string_view method, 
         return Json::object();
     }
     if (coordinate_capture_.active()) throw std::runtime_error("已有坐标正在采集");
-    if (trade_lookup_.capturing()) throw std::runtime_error("正在读取查价物品，请稍后采集坐标");
+    if (trade_lookup_.capturing()) throw std::runtime_error("正在读取物品，请稍后采集坐标");
     if (hidden_ || !IsWindowVisible(main_.handle) || IsIconic(main_.handle)) {
         throw std::runtime_error("请先打开主窗口，再采集坐标");
     }
@@ -586,7 +586,7 @@ void Shell::forward_trade_auth() {
     }
 }
 
-void Shell::start_trade_lookup(std::stop_token interrupt) {
+void Shell::start_item_lookup(ItemLookupMode mode, std::stop_token interrupt) {
     if (trade_lookup_.busy() || trade_lookup_recovery_) return;
     const auto target = app_.trade_target();
     if (!target) return;
@@ -600,7 +600,7 @@ void Shell::start_trade_lookup(std::stop_token interrupt) {
         std::stop_callback emergency(interrupt, [&] { cancellation.request_stop(); });
         std::stop_callback shutdown(stop, [&] { cancellation.request_stop(); });
         return app_.copy_trade_item(target, cancellation.get_token());
-    });
+    }, mode);
 }
 
 void Shell::search_trade(const Json& params) {
@@ -682,7 +682,11 @@ void Shell::dispatch_hotkeys() {
                 continue;
             }
             if (!hotkeys_ || !hotkeys_->available()) continue;
-            if (action == Hotkeys::trade_action) { start_trade_lookup(interrupt); continue; }
+            if (action == Hotkeys::trade_action || action == Hotkeys::map_analysis_action) {
+                const auto mode = action == Hotkeys::map_analysis_action ? ItemLookupMode::map_analysis : ItemLookupMode::trade;
+                start_item_lookup(mode, interrupt);
+                continue;
+            }
             if (trade_price_window_.focused() && action != Hotkeys::toggle_window_action) continue;
             if (action != Hotkeys::toggle_window_action) app_.hotkey(event, interrupt);
             else if (hidden_ || IsIconic(main_.handle)) restore();

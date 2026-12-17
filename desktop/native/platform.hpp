@@ -34,6 +34,7 @@ class Platform {
 public:
     virtual ~Platform() = default;
     virtual WindowInfo game() const = 0;
+    virtual std::uintptr_t cached_game_at_cursor() const { return 0; }
     virtual std::pair<int, int> cursor() const = 0;
     virtual bool failsafe() const = 0;
     virtual bool modifiers_pressed() const { return false; }

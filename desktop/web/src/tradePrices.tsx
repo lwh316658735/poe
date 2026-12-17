@@ -1,5 +1,6 @@
 import {useEffect, useId, useRef, useState, type ReactNode} from 'react'
 import {invoke, subscribe} from './bridge'
+import {MapAnalysisTable, type MapAnalysis} from './mapAnalysis'
 import {rarityNames, type Rarity} from './model'
 import {TradeResults, type PriceResult} from './tradeResults'
 import {TradeUniqueName, type UniqueNames} from './tradeUniqueName'
@@ -19,9 +20,10 @@ type Draft = {
   uniqueNames?: UniqueNames
   gem?: Gem
 }
-type TradePriceState = (Draft | PriceResult |
+type TradePriceState = (Draft | PriceResult | MapAnalysis |
   {status: 'catalog'; item: string; catalogNames?: boolean} |
-  {status: 'searching' | 'restoring'; item: string} | {status: 'error'; message: string}) & {layoutId: string}
+  {status: 'searching' | 'restoring'; item: string} |
+  {status: 'error' | 'mapAnalysisError'; message: string}) & {layoutId: string}
 type EffectInput = {min: string; max: string}
 type ModifierInput = {selected: boolean; fractured?: boolean; effects: EffectInput[]}
 type EffectBounds = {min?: number; max?: number}
@@ -242,7 +244,7 @@ function ModifierEffectRow({effect, toggleId, input, disabled, change, children}
 
 function observePopupHeight(popup: HTMLElement, layoutId: string) {
   const filters = popup.querySelector<HTMLElement>('.trade-price-filters')
-  const details = popup.querySelector<HTMLElement>('.trade-price-details')
+  const details = popup.querySelector<HTMLElement>('.trade-price-details, .map-analysis-list')
   const results = popup.querySelector<HTMLElement>('.trade-price-result-pane')
   let frame = 0
   let lastHeight = 0
@@ -298,7 +300,7 @@ export function TradePricePopup() {
         setDraft(next)
         lastSearch.current = undefined
       }
-      if (!next || next.status === 'catalog') {
+      if (!next || next.status === 'catalog' || next.status === 'mapAnalysis' || next.status === 'mapAnalysisError') {
         setDraft(undefined)
         lastSearch.current = undefined
         setMessage('')
@@ -337,7 +339,9 @@ export function TradePricePopup() {
 
   const search = (params: SearchParams) => requestPrice({kind: 'search', params})
   const busy = operation !== undefined || state?.status === 'restoring' || (state?.status === 'result' && !!state.morePending)
-  const title = state && 'item' in state ? state.item : draft?.item ?? '查价器'
+  const mapAnalysis = state?.status === 'mapAnalysis' || state?.status === 'mapAnalysisError'
+  const label = mapAnalysis ? '地图词缀分析' : '查价'
+  const title = state && 'item' in state ? state.item || label : draft?.item ?? (mapAnalysis ? label : '查价器')
   const pending = state?.status === 'catalog' ? (state.catalogNames ? '正在读取交易站物品目录…' : '正在匹配交易站词缀…')
     : state?.status === 'restoring' ? '正在恢复交易站登录…'
     : operation === 'search' || state?.status === 'searching' ? '正在查询挂牌价格…' : ''
@@ -348,13 +352,14 @@ export function TradePricePopup() {
   return <main ref={popup} className="trade-price-popup" aria-labelledby="trade-prices-heading">
     <header className="trade-price-header">
       <h1 id="trade-prices-heading">{title}</h1>
-      <button type="button" className="quiet" aria-label="关闭查价浮窗" onClick={() => {
+      <button type="button" className="quiet" aria-label={'关闭' + label + '浮窗'} onClick={() => {
         void invoke('trade.price.close').catch(() => setMessage('按 Esc 可关闭查价浮窗。'))
       }}>×</button>
     </header>
     {message && <p className="error" role="alert">{message}</p>}
-    {state?.status === 'error' && !busy && !message && <p className="error" role="alert">{state.message}</p>}
-    {draft ? <div className="trade-price-body" data-has-results={!!result}>
+    {(state?.status === 'error' || state?.status === 'mapAnalysisError') && !busy && !message &&
+      <p className="error" role="alert">{state.message}</p>}
+    {state?.status === 'mapAnalysis' ? <MapAnalysisTable analysis={state}/> : draft && !mapAnalysis ? <div className="trade-price-body" data-has-results={!!result}>
       <TradeFilters key={draft.id} draft={draft} busy={busy} pending={pending} submit={search}/>
       {result && <div className="trade-price-result-pane">
         <TradeResults result={result} searchSeason={searchSeason} busy={busy}

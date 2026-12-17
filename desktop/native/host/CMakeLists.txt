@@ -44,7 +44,7 @@ if(BUILD_TESTING)
     add_executable(poe_trade_checks
         ../../tests/trade_checks.cpp ../../tests/trade_gem_checks.cpp
         ../../tests/trade_name_checks.cpp ../../tests/trade_window_checks.cpp
-        ../../tests/trade_fracture_checks.cpp
+        ../../tests/trade_fracture_checks.cpp ../../tests/map_analysis_checks.cpp
         hotkeys.cpp trade_item.cpp trade_item_catalog.cpp trade_lookup.cpp trade_market.cpp
     )
     target_link_libraries(poe_trade_checks PRIVATE poe_core)

@@ -184,14 +184,18 @@ void trade_settings_checks(const fs::path& scratch) {
     ConfigStore settings(dir);
     expect(text(settings.documents().at("settings"), "trade_league") == "standard" &&
         text(settings.documents().at("settings"), "trade_hotkey") == "alt+d", "legacy trade defaults missing");
+    expect(text(settings.documents().at("settings"), "map_analysis_hotkey") == "ctrl+f", "legacy map shortcut default missing");
     settings.update_settings({{"trade_league", "season"}, {"trade_hotkey", "ctrl+d"}});
     const ConfigStore reloaded(dir);
     expect(text(reloaded.documents().at("settings"), "trade_league") == "season" &&
         text(reloaded.documents().at("settings"), "trade_hotkey") == "ctrl+d" &&
         text(reloaded.documents().at("settings"), "未知设置") == "保留", "trade settings did not persist");
     expect_rejected([&] { settings.update_settings({{"trade_league", "invalid"}}); }, "查价区服无效");
-    settings.update_settings({{"trade_hotkey", ""}});
+    settings.update_settings({{"trade_hotkey", ""}, {"map_analysis_hotkey", "ctrl+shift+f"}});
     expect(text(ConfigStore(dir).documents().at("settings"), "trade_hotkey", "alt+d").empty(), "clearing trade shortcut did not persist");
+    expect(text(ConfigStore(dir).documents().at("settings"), "map_analysis_hotkey") == "ctrl+shift+f", "map shortcut did not persist");
+    settings.update_settings({{"map_analysis_hotkey", ""}});
+    expect(text(ConfigStore(dir).documents().at("settings"), "map_analysis_hotkey", "ctrl+f").empty(), "map shortcut was not cleared");
 }
 
 void size_limit_checks(const fs::path& scratch) {

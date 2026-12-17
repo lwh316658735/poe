@@ -9,6 +9,7 @@ void check_gem_lookup();
 void check_trade_names(const poe::TradeRequest& request);
 void check_trade_fractures(const poe::TradeRequest& request);
 void check_trade_window();
+void check_map_analysis();
 
 namespace {
 
@@ -982,6 +983,7 @@ int main() {
         unique_jewel_modifier_parsing();
         item_descriptions();
         lookup_lifecycle();
+        check_map_analysis();
         std::cout << "Trade query, shortcut settings and lookup lifecycle checks passed\n";
         return 0;
     } catch (const std::exception& error) {

@@ -1,4 +1,5 @@
 #include "trade_lookup.hpp"
+#include "../map_analysis.hpp"
 #include "../task_execution.hpp"
 
 namespace poe {
@@ -12,27 +13,37 @@ Json failure(std::string_view message, bool more = false) {
 
 TradeLookup::TradeLookup(TradeRequest request) : market_(request), catalog_(request), items_catalog_(std::move(request)) {}
 
-void TradeLookup::capture(Capture copy) {
+void TradeLookup::capture(Capture copy, ItemLookupMode mode) {
     if (busy_) return;
     draft_.reset();
     ++draft_id_;
-    start_worker([this, copy = std::move(copy)](std::stop_token stop) {
+    start_worker([this, copy = std::move(copy), mode](std::stop_token stop) {
         const auto content = copy(stop);
         wait_for(stop, 0);
-        auto draft = read_trade_item(content);
-        if (draft.kind == TradeItemKind::unavailable) {
-            publish({{}, true, {}, {}, {}});
+        if (mode == ItemLookupMode::trade) {
+            resolve_trade_item(content, stop);
             return;
         }
-        const bool needs_items = draft.unique_names || draft.gem || draft.name_match == TradeNameMatch::needs_catalog;
-        if (!draft.modifiers.empty() || needs_items) {
-            publish({{{"status", "catalog"}, {"item", draft.item}, {"catalogNames", needs_items}}, false, {}, {}, {}});
-        }
-        catalog_.resolve(draft, stop);
-        if (needs_items) items_catalog_.resolve(draft, stop);
+        auto state = analyze_map_item(content);
         wait_for(stop, 0);
-        publish({{}, true, {}, {}, std::move(draft)});
-    }, true);
+        publish({std::move(state), true, {}, {}, {}});
+    }, true, mode);
+}
+
+void TradeLookup::resolve_trade_item(std::string_view content, std::stop_token stop) {
+    auto draft = read_trade_item(content);
+    if (draft.kind == TradeItemKind::unavailable) {
+        publish({{}, true, {}, {}, {}});
+        return;
+    }
+    const bool needs_items = draft.unique_names || draft.gem || draft.name_match == TradeNameMatch::needs_catalog;
+    if (!draft.modifiers.empty() || needs_items) {
+        publish({{{"status", "catalog"}, {"item", draft.item}, {"catalogNames", needs_items}}, false, {}, {}, {}});
+    }
+    catalog_.resolve(draft, stop);
+    if (needs_items) items_catalog_.resolve(draft, stop);
+    wait_for(stop, 0);
+    publish({{}, true, {}, {}, std::move(draft)});
 }
 
 TradeSearch TradeLookup::prepare_search(std::string league, const Json& params) const {
@@ -47,12 +58,16 @@ void TradeLookup::search(TradeLookupRequest request, TradeSession session, bool 
     }, false);
 }
 
-void TradeLookup::start_worker(std::function<void(std::stop_token)> work, bool capturing) {
+void TradeLookup::start_worker(std::function<void(std::stop_token)> work, bool capturing, ItemLookupMode mode) {
     if (busy_) return;
-    worker_ = std::jthread([this, work = std::move(work)](std::stop_token stop) {
+    worker_ = std::jthread([this, work = std::move(work), mode](std::stop_token stop) {
         try { work(stop); }
         catch (const Cancelled&) { publish({{}, true, {}, {}, {}}); }
-        catch (const std::exception& error) { publish({failure(error.what()), true, {}, {}, {}}); }
+        catch (const std::exception& error) {
+            auto state = failure(error.what());
+            if (mode == ItemLookupMode::map_analysis) state["status"] = "mapAnalysisError";
+            publish({std::move(state), true, {}, {}, {}});
+        }
     });
     busy_ = true;
     capturing_ = capturing;

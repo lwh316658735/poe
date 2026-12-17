@@ -31,6 +31,7 @@ public:
     void shutdown();
     Json state() const;
     WindowInfo game_window() const;
+    std::uintptr_t cached_game_at_cursor() const;
     bool press_flask(std::string_view key, const WindowInfo& target, std::stop_token stop,
                      std::chrono::steady_clock::time_point expires);
     Json window_status() const;

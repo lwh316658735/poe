@@ -20,10 +20,10 @@
       },
       "regions": {
         "0": {
-          "height": 33,
-          "width": 196,
-          "x": 106,
-          "y": 1022
+          "height": 27,
+          "width": 189,
+          "x": 111,
+          "y": 1026
         },
         "1": {
           "height": 36,
@@ -37,13 +37,13 @@
   "flask_interval_ms": 100,
   "game_resource_directory": "I:\\WeGameApps\\rail_apps\\流放之路(511)",
   "left_hotkey": "f1",
-  "life_flask_cooldown_ms": 1000,
+  "life_flask_cooldown_ms": 3000,
   "life_flask_key": "1",
   "life_flask_percent": 0,
-  "life_flask_value": 1500,
+  "life_flask_value": 2000,
   "log_level": 0,
   "mana_flask_cooldown_ms": 100,
-  "mana_flask_key": "1",
+  "mana_flask_key": "2",
   "mana_flask_percent": null,
   "mana_flask_value": null,
   "minimize_to_tray_on_close": true,

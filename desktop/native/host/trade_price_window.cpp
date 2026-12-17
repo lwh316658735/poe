@@ -8,6 +8,7 @@ namespace {
 constexpr wchar_t window_class[] = L"PoeTradePrices";
 constexpr int minimum_content_height = 80;
 constexpr int maximum_reported_height = 32'768;
+constexpr SIZE map_analysis_size{450, 180};
 
 }
 
@@ -48,6 +49,8 @@ void TradePriceWindow::update(Json state) {
     if (status == "ready") {
         preferred_size_ = trade_price_draft_size;
         if (member(state, "modifiers").empty()) preferred_size_.cx = trade_price_compact_width;
+    } else if (status == "mapAnalysis") {
+        preferred_size_ = map_analysis_size;
     } else if (status == "result") {
         preferred_size_.cx = trade_price_results_width;
     } else if (status == "restoringMore" || status == "moreError") {

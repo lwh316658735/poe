@@ -1,5 +1,6 @@
 #include "config.hpp"
 #include "flask.hpp"
+#include "map_analysis.hpp"
 #include "ocr_settings.hpp"
 #include "trade_settings.hpp"
 #include "flow_graph.hpp"
@@ -48,6 +49,7 @@ Json defaults() {
             {"log_level", 3}, {"window_topmost", false}, {"left_hotkey", "f1"},
             {"right_hotkey", "f2"}, {"task_control_hotkey", ""}, {"reforge_hotkey", ""},
             {ocr::hotkey_setting, ocr::default_hotkey},
+            {map_analysis_hotkey_setting, default_map_analysis_hotkey},
             {"show_task_panel", true},
             {"task_panel_x", 10}, {"task_panel_y", 10}, {"task_panel_transparency", 0}, {"task_startup_delay", 500},
             {"timing_task_requires_poe_foreground", true}, {"prompt_on_close", true},

@@ -9,6 +9,8 @@
 
 namespace poe {
 
+enum class ItemLookupMode { trade, map_analysis };
+
 struct MoreTradeListings {};
 using TradeLookupRequest = std::variant<TradeSearch, MoreTradeListings>;
 
@@ -25,7 +27,7 @@ public:
     using Capture = std::function<std::string(std::stop_token)>;
     explicit TradeLookup(TradeRequest request);
 
-    void capture(Capture copy);
+    void capture(Capture copy, ItemLookupMode mode = ItemLookupMode::trade);
     TradeSearch prepare_search(std::string league, const Json& params) const;
     void search(TradeLookupRequest request, TradeSession session, bool can_recover = true);
     void report(std::string_view message, bool more);
@@ -35,7 +37,8 @@ public:
     std::vector<TradeLookupUpdate> take_updates();
 
 private:
-    void start_worker(std::function<void(std::stop_token)> work, bool capturing);
+    void start_worker(std::function<void(std::stop_token)> work, bool capturing, ItemLookupMode mode = ItemLookupMode::trade);
+    void resolve_trade_item(std::string_view content, std::stop_token stop);
     void run_search(TradeLookupRequest request, const TradeSession& session, bool can_recover, std::stop_token stop);
     void publish(TradeLookupUpdate update);
 

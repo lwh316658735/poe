@@ -1,5 +1,6 @@
 #include "hotkeys.hpp"
 #include "shortcut_queue.hpp"
+#include "../map_analysis.hpp"
 #include "../ocr_settings.hpp"
 #include "../platform.hpp"
 #include "../trade_settings.hpp"
@@ -12,6 +13,7 @@
 #include <mutex>
 #include <set>
 #include <thread>
+#include <utility>
 
 namespace poe {
 namespace {
@@ -36,6 +38,7 @@ unsigned modifier(unsigned key) {
 
 struct Binding { std::string action; unsigned key; unsigned modifiers; bool momentary; };
 struct Capture { HWND owner; std::string session; };
+struct ItemShortcut { unsigned key; const char* action; HWND game = nullptr; };
 struct Definition { const char* action; const char* setting; const char* fallback; const char* label; };
 constexpr std::array definitions{
     Definition{"left", "left_hotkey", "f1", "左键连点"},
@@ -46,6 +49,7 @@ constexpr std::array definitions{
     Definition{"next", nullptr, "ctrl+down", "下一个任务"},
     Definition{Hotkeys::trade_action, trade_hotkey_setting, default_trade_hotkey, "查价"},
     Definition{ocr::toggle_action, ocr::hotkey_setting, ocr::default_hotkey, "自动药剂启停"},
+    Definition{Hotkeys::map_analysis_action, map_analysis_hotkey_setting, default_map_analysis_hotkey, "地图词缀分析"},
 };
 
 std::string configured_key(const Definition& definition, const Json& settings) {
@@ -87,6 +91,7 @@ Binding checked_binding(const Definition& definition, const std::string& shortcu
     if (window_toggle_key(binding.key, binding.modifiers)) throw std::runtime_error(reserved_home_message);
     if (binding.action == Hotkeys::trade_action && modifier(binding.key)) throw std::runtime_error("查价快捷键需要一个普通按键");
     if (binding.action == ocr::toggle_action && modifier(binding.key)) throw std::runtime_error("自动药剂快捷键需要一个普通按键");
+    if (binding.action == Hotkeys::map_analysis_action && modifier(binding.key)) throw std::runtime_error("地图词缀分析快捷键需要一个普通按键");
     return binding;
 }
 
@@ -108,12 +113,13 @@ struct Hotkeys::State {
     Notify notify;
     CaptureNotify capture_notify;
     std::function<void(std::string_view)> log;
+    GameAtCursor game_at_cursor;
     std::mutex mutex;
     std::vector<Binding> bindings;
     std::set<unsigned> down;
     std::set<unsigned> captured_down;
     std::map<unsigned, std::string> momentary;
-    std::optional<unsigned> trade_key_down;
+    std::optional<ItemShortcut> item_shortcut;
     std::string trade_warning;
     std::optional<Capture> capture;
     std::string coordinate_session;
@@ -123,12 +129,14 @@ struct Hotkeys::State {
     HHOOK mouse_hook = nullptr;
     std::jthread listener;
 
-    State(Notify send, CaptureNotify send_capture, std::function<void(std::string_view)> report)
-        : notify(std::move(send)), capture_notify(std::move(send_capture)), log(std::move(report)) {}
+    State(Notify send, CaptureNotify send_capture, std::function<void(std::string_view)> report, GameAtCursor game)
+        : notify(std::move(send)), capture_notify(std::move(send_capture)), log(std::move(report)),
+          game_at_cursor(std::move(game)) {}
     void run(std::promise<DWORD> ready);
     void watch_trade_window(TradeMouseWatch watch);
     bool incoming(WPARAM event, const KBDLLHOOKSTRUCT& data);
     bool release_key(unsigned key);
+    bool begin_map_shortcut(unsigned key);
     unsigned modifiers_down(unsigned except = 0) const;
     void cancel_capture();
     bool capture_key(unsigned key, unsigned modifiers);
@@ -234,11 +242,20 @@ bool Hotkeys::State::release_key(unsigned key) {
         notify(active->second, "up");
         momentary.erase(active);
     }
-    if (trade_key_down && !down.contains(*trade_key_down) && !modifiers_down()) {
-        trade_key_down.reset();
-        if (!capture) notify(Hotkeys::trade_action, "toggle");
+    if (item_shortcut && !down.contains(item_shortcut->key) && !modifiers_down()) {
+        const auto shortcut = *std::exchange(item_shortcut, std::nullopt);
+        if (!capture && (!shortcut.game || GetForegroundWindow() == shortcut.game)) notify(shortcut.action, "toggle");
     }
     return captured_down.erase(key) != 0;
+}
+
+bool Hotkeys::State::begin_map_shortcut(unsigned key) {
+    const auto game = reinterpret_cast<HWND>(game_at_cursor());
+    if (!game) return false;
+    // Ctrl+F 会聚焦游戏内的搜索框，影响接下来的物品复制。
+    captured_down.insert(key);
+    item_shortcut = ItemShortcut{key, Hotkeys::map_analysis_action, game};
+    return true;
 }
 
 bool Hotkeys::State::incoming(WPARAM event, const KBDLLHOOKSTRUCT& data) {
@@ -247,7 +264,7 @@ bool Hotkeys::State::incoming(WPARAM event, const KBDLLHOOKSTRUCT& data) {
     if (event == WM_KEYUP || event == WM_SYSKEYUP) return release_key(key);
     if (!down.insert(key).second) return captured_down.contains(key);
     if (key == VK_ESCAPE) {
-        trade_key_down.reset();
+        item_shortcut.reset();
         notify(ShortcutQueue::escape_action, "toggle");
     }
     if (!coordinate_session.empty()) {
@@ -255,7 +272,7 @@ bool Hotkeys::State::incoming(WPARAM event, const KBDLLHOOKSTRUCT& data) {
             const auto modifiers = modifiers_down(key);
             if (std::ranges::any_of(bindings, [&](const auto& binding) {
                 return binding.action == Hotkeys::trade_action && binding.key == key && binding.modifiers == modifiers;
-            })) trade_key_down = key;
+            })) item_shortcut = ItemShortcut{key, Hotkeys::trade_action};
             return false;
         }
         captured_down.insert(key);
@@ -282,8 +299,9 @@ bool Hotkeys::State::incoming(WPARAM event, const KBDLLHOOKSTRUCT& data) {
         if (allow_clicker_fallback && binding.momentary) matched = &binding;
     }
     if (!matched) return false;
+    if (matched->action == Hotkeys::map_analysis_action) return begin_map_shortcut(key);
     if (matched->action == Hotkeys::trade_action) {
-        trade_key_down = key;
+        item_shortcut = ItemShortcut{key, Hotkeys::trade_action};
         return false;
     }
     if (matched->momentary) momentary[key] = matched->action;
@@ -291,8 +309,8 @@ bool Hotkeys::State::incoming(WPARAM event, const KBDLLHOOKSTRUCT& data) {
     return false;
 }
 
-Hotkeys::Hotkeys(Notify notify, CaptureNotify capture_notify, std::function<void(std::string_view)> log)
-    : state_(std::make_unique<State>(std::move(notify), std::move(capture_notify), std::move(log))) {
+Hotkeys::Hotkeys(Notify notify, CaptureNotify capture_notify, std::function<void(std::string_view)> log, GameAtCursor game_at_cursor)
+    : state_(std::make_unique<State>(std::move(notify), std::move(capture_notify), std::move(log), std::move(game_at_cursor))) {
     std::promise<DWORD> ready;
     auto result = ready.get_future();
     state_->listener = std::jthread([state = state_.get(), promise = std::move(ready)]() mutable { state->run(std::move(promise)); });
@@ -317,7 +335,7 @@ void Hotkeys::begin_capture(HWND owner, std::string session) {
     if (!available()) throw std::runtime_error("全局快捷键监听不可用");
     if (!state_->coordinate_session.empty()) throw std::runtime_error("请先完成坐标采集");
     if (GetForegroundWindow() != owner) throw std::runtime_error("请将主窗口切到前台后采集快捷键");
-    state_->trade_key_down.reset();
+    state_->item_shortcut.reset();
     state_->capture = Capture{owner, std::move(session)};
 }
 
@@ -330,7 +348,7 @@ void Hotkeys::begin_coordinate_capture(std::string_view session) {
     const std::lock_guard lock(state_->mutex);
     if (!available()) throw std::runtime_error("无法监听 Esc，请重新启动应用后再采集坐标");
     if (state_->capture) state_->cancel_capture();
-    state_->trade_key_down.reset();
+    state_->item_shortcut.reset();
     state_->coordinate_session = session;
 }
 
@@ -356,13 +374,13 @@ void Hotkeys::configure(const Json& settings, const Json& previous) {
             bindings.push_back(std::move(binding));
         } catch (const std::exception& error) {
             if (std::string_view(definition.action) == trade_action) trade_warning = error.what();
-            state_->log(error.what());
+            state_->log(std::string(definition.label) + "：" + error.what());
         }
     }
     std::lock_guard lock(state_->mutex);
     state_->bindings = std::move(bindings);
     state_->trade_warning = std::move(trade_warning);
-    state_->trade_key_down.reset();
+    state_->item_shortcut.reset();
 }
 
 void Hotkeys::validate_changes(const Json& settings, const Json& changes) {

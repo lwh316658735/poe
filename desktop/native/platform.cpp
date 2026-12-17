@@ -89,6 +89,7 @@ class WindowsPlatform final : public Platform {
 public:
     ~WindowsPlatform() override;
     WindowInfo game() const override;
+    std::uintptr_t cached_game_at_cursor() const override;
     std::pair<int, int> cursor() const override;
     bool failsafe() const override;
     bool modifiers_pressed() const override;
@@ -103,6 +104,7 @@ public:
     std::string read_clipboard(std::optional<std::uint32_t> after_sequence) override;
 
 private:
+    WindowInfo describe_game() const;
     void verify(bool game_only) const;
     mutable std::mutex window_mutex_;
     mutable WindowMatch target_;
@@ -126,6 +128,20 @@ WindowInfo WindowsPlatform::game() const {
         target_ = discover();
         next_discovery_ = now + discovery_interval;
     }
+    return describe_game();
+}
+
+std::uintptr_t WindowsPlatform::cached_game_at_cursor() const {
+    // 键盘钩子只读取已发现的窗口，避免等待进程枚举。
+    const std::unique_lock lock(window_mutex_, std::try_to_lock);
+    if (!lock || !target_.window || target_.window != GetForegroundWindow()) return 0;
+    const auto window = describe_game();
+    POINT point{};
+    return window.foreground && GetCursorPos(&point) &&
+        window.contains(static_cast<int>(point.x), static_cast<int>(point.y)) ? window.handle : 0;
+}
+
+WindowInfo WindowsPlatform::describe_game() const {
     DWORD owner = 0;
     if (!target_.window || !GetWindowThreadProcessId(target_.window, &owner) ||
         owner != target_.pid || !IsWindowVisible(target_.window) || IsIconic(target_.window)) return {};

@@ -164,7 +164,7 @@ void Engine::launch(std::string kind, std::string id, Json snapshot, bool delaye
     std::vector<std::shared_ptr<std::atomic<bool>>> previous;
     {
         std::lock_guard lock(impl_->jobs_mutex);
-        if (impl_->copying_trade_item) throw std::runtime_error("正在读取查价物品，请稍后启动任务");
+        if (impl_->copying_trade_item) throw std::runtime_error("正在读取物品，请稍后启动任务");
         for (auto it = impl_->jobs.begin(); it != impl_->jobs.end();) {
             if (*(*it)->done) {
                 retired.push_back(std::move(*it));
@@ -212,6 +212,8 @@ void Engine::stop_all() {
 Json Engine::state() const { return impl_->state(); }
 
 WindowInfo Engine::game_window() const { return impl_->platform->game(); }
+
+std::uintptr_t Engine::cached_game_at_cursor() const { return impl_->platform->cached_game_at_cursor(); }
 
 bool Engine::press_flask(std::string_view key, const WindowInfo& target, std::stop_token stop,
                          std::chrono::steady_clock::time_point expires) {
@@ -261,7 +263,7 @@ std::string Engine::copy_trade_item(const TradeItemTarget& target, std::stop_tok
     {
         std::lock_guard lock(impl_->jobs_mutex);
         if (impl_->copying_trade_item || std::ranges::any_of(impl_->jobs, [](const auto& job) { return !*job->done; })) {
-            throw std::runtime_error("请先停止正在运行的任务和连点，再查价");
+            throw std::runtime_error("请先停止正在运行的任务和连点，再读取物品");
         }
         impl_->copying_trade_item = true;
     }
@@ -272,13 +274,13 @@ std::string Engine::copy_trade_item(const TradeItemTarget& target, std::stop_tok
     auto& platform = *impl_->platform;
     const auto check_target = [&] {
         wait_for(stop, 0);
-        // 触发时的坐标只用于定位浮窗，查价内容以这次 Ctrl+C 取得的文本为准。
+        // 触发时的坐标只用于定位浮窗，内容以这次 Ctrl+C 取得的文本为准。
         const auto current = platform.game();
         const auto& original = target.window;
         if (!current.available() || !current.foreground || current.handle != original.handle ||
             current.x != original.x || current.y != original.y ||
             current.width != original.width || current.height != original.height) {
-            throw std::runtime_error("游戏窗口已变化或不在前台，请重新查价");
+            throw std::runtime_error("游戏窗口已变化或不在前台，请重新读取物品");
         }
     };
     const auto deadline = std::chrono::steady_clock::now() + modifier_release_timeout;

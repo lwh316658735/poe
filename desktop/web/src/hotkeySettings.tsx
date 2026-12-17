@@ -5,6 +5,7 @@ import {str, type Fields} from './model'
 const taskBindings = [
   ['left_hotkey', '左键连点'], ['right_hotkey', '右键连点'], ['task_control_hotkey', '全部定时任务'],
   ['reforge_hotkey', '洗练任务启停'], ['ocr_hotkey', '自动药剂启停'],
+  ['map_analysis_hotkey', '地图词缀分析'],
 ] as const
 
 type Capture = {key: string; session: string; input: HTMLInputElement}

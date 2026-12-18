@@ -1,5 +1,6 @@
 import {affixCountEnabled, affixCountSummary} from './affixCount'
-import {itemDetectionCheckLabels, keyboardActions, num, object, rarities, rarityNames, str, type Fields, type Step, type Task} from './model'
+import {defaultTextMatchCount, itemDetectionCheckLabels, keyboardActions, num, object, rarities, rarityNames, str,
+  type Fields, type Step, type Task} from './model'
 
 export interface NodeSummaryContext {
   task: Pick<Task, 'loop_count' | 'start_position'>
@@ -82,6 +83,7 @@ export function nodeSummary({type, params}: Step, context: NodeSummaryContext): 
       return labels.join(' / ') || '仅检测物品'
     }
     case 'item_detection_branch_start': return rarities(params.rarities).map(rarity => rarityNames[rarity]).join(' / ') || '未指定稀有度'
+    case 'text_detection': return `至少命中 ${num(params.min_matches, defaultTextMatchCount)} 条`
     case 'reforge_item': return reforgeSummary(params)
     case 'reference_task': return context.taskNames.get(str(params.task_id)) || str(params.task_name) || str(params.task_id) || '未选择子任务'
     case 'move_to_inventory_start': {

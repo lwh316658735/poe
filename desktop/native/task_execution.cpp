@@ -15,7 +15,7 @@ constexpr auto clipboard_open_timeout = std::chrono::milliseconds(250);
 constexpr double clipboard_poll_seconds = 0.005;
 constexpr auto item_copy_timeout = std::chrono::milliseconds(80);
 constexpr double item_copy_retry_gap_seconds = 0.01;
-constexpr int item_detection_copy_attempts = 3;
+constexpr int detection_copy_attempts = 3;
 constexpr auto item_confirmation_timeout = std::chrono::milliseconds(500);
 
 bool has_text(const std::string& value) {
@@ -228,6 +228,7 @@ Flow TaskExecution::run(std::string_view id, bool subtask) {
                 log("步骤 " + std::to_string(step.number) + " · 连用物品", 4);
                 use_item(step.params, current, check, clear_before_copy);
             },
+            [this] { return copy_text_for_detection(); },
         };
         return run_cycles(current, [&] { return execute_graph(graph, actions, current.round); });
     }
@@ -516,16 +517,29 @@ TaskExecution::ItemSnapshot TaskExecution::copy_confirmed_item(bool clear_before
     throw std::runtime_error("连续复制未读到一致的物品信息，无法确认洗练结果");
 }
 
+std::string TaskExecution::copy_item_with_retries(bool clear_before_copy) {
+    for (int attempt = 0; attempt < detection_copy_attempts; ++attempt) {
+        const double before = attempt == 0 ? 0 : item_copy_retry_gap_seconds;
+        auto value = copy_item(before, {}, item_copy_timeout, clear_before_copy);
+        if (has_text(value)) return value;
+    }
+    return {};
+}
+
+std::string TaskExecution::copy_text_for_detection() {
+    try {
+        return copy_item_with_retries(false);
+    } catch (const std::exception& error) {
+        require_game(true);
+        log(std::string("文本检测失败：") + error.what(), 2);
+        return {};
+    }
+}
+
 ItemDetection TaskExecution::detect(ItemDetectionChecks checks) {
     require_game(true);
     try {
-        std::string value;
-        for (int attempt = 0; attempt < item_detection_copy_attempts; ++attempt) {
-            const double before = attempt == 0 ? 0 : item_copy_retry_gap_seconds;
-            value = copy_item(before, {}, item_copy_timeout, checks.clear_clipboard_before_copy);
-            if (has_text(value)) break;
-        }
-        return parse_item_detection(value, checks);
+        return parse_item_detection(copy_item_with_retries(checks.clear_clipboard_before_copy), checks);
     } catch (const std::exception& error) {
         // 窗口失效时让上层停止；剪贴板读取失败只跳过检测块。
         require_game(true);

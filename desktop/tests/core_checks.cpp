@@ -37,7 +37,7 @@ Json step(std::string type, Json params = Json::object()) {
     return {{"type", std::move(type)}, {"params", std::move(params)}, {"enabled", true}};
 }
 
-Json round_end_graph() {
+Json round_end_graph(Json branch = step("move_to_inventory_start", {{"round", 1}})) {
     const auto node = [](std::string_view id, Json action) {
         return Json{{"id", id}, {"x", 0}, {"y", 0}, {"step", std::move(action)}};
     };
@@ -45,7 +45,7 @@ Json round_end_graph() {
         return Json{{"from", from}, {"port", port}, {"to", to}};
     };
     return {{"version", 2}, {"nodes", Json::array({
-        node("start", step("start")), node("branch", step("move_to_inventory_start", {{"round", 1}})),
+        node("start", step("start")), node("branch", std::move(branch)),
         node("first", step("keyboard", {{"key", "a"}})), node("later", step("keyboard", {{"key", "b"}})),
         node("end-first", step("end")), node("end-later", step("end")),
     })}, {"edges", Json::array({
@@ -116,6 +116,24 @@ void parser_checks() {
     criterion["exclude_affixes"] = {"更多圣甲虫 >= 50"};
     expect(!matches_reforge(item, criterion), "excluded map property");
     expect(parse_item("Item Class: Stackable Currency\nRarity: Currency\nChaos Orb\n--------\nStack Size: 1,002 / 2,000").quantity == 1002, "currency stack");
+}
+
+void text_match_checks() {
+    constexpr auto clipboard = "稀有度：稀有\r\n已腐化\r\n已腐化\r\nMap [T16]";
+    expect(matches_clipboard_text(clipboard, "\t稀有度：稀有 \r\n \t\r\n腐化\n不存在", 2), "literal text threshold");
+    expect(!matches_clipboard_text(clipboard, "已腐化\n\n不存在", 2), "one line counted multiple occurrences");
+    expect(matches_clipboard_text(clipboard, "已腐化\n已腐化", 2), "repeated rules should count separately");
+    expect(matches_clipboard_text(clipboard, "[T16]", 1), "punctuation should match literally");
+    expect(!matches_clipboard_text(clipboard, "map", 1), "text match should respect case");
+    expect(!matches_clipboard_text(clipboard, " \t\n\r\n", 1), "blank rules should not match");
+    expect(!matches_clipboard_text("", "已腐化", 1), "empty clipboard should not match");
+
+    for (const auto& count : Json::array({0, -1, 1.5, "2", 2147483648LL, nullptr})) {
+        const auto graph = round_end_graph(step("text_detection", {{"min_matches", count}}));
+        expect_rejected([&] { compile_graph(graph); }, "最少命中条数");
+    }
+    const auto graph = round_end_graph(step("text_detection", {{"match_text", Json::array()}}));
+    expect_rejected([&] { compile_graph(graph); }, "匹配文本格式");
 }
 
 void resolution_persistence_checks(ConfigStore& config) {
@@ -314,9 +332,13 @@ void persistence_checks() {
     resolution_persistence_checks(target);
     auto tasks = target.documents().at("reforge");
     tasks["tasks"]["3"] = {{"name", "多个结束本轮"}, {"flow_graph", round_end_graph()}};
+    const auto text_graph = round_end_graph(step("text_detection", {{"match_text", "稀有度：稀有\n\n已腐化"}, {"min_matches", 2}}));
+    tasks["tasks"]["4"] = {{"name", "检测物品文本"}, {"flow_graph", text_graph}};
     target.save("reforge", tasks);
     ConfigStore reloaded(scratch / "new");
     expect(reloaded.documents() == target.documents(), "migration does not round trip");
+    expect(reloaded.documents().at("reforge").at("tasks").at("4").at("flow_graph") == text_graph,
+        "text detection graph did not survive save and reload");
     expect(reloaded.load_main_window_size() == window_size && !source.load_main_window_size(),
         "window size was not restored or affected another config directory");
     expect(ConfigStore(scratch / "new" / "").load_main_window_size() == window_size,
@@ -504,6 +526,64 @@ void round_end_checks() {
         expect(execution.run("task") == Flow::proceed, "round-end graph stopped the task early");
         expect(platform.pressed == std::vector<std::string>{"a", "b", "b"}, "round-end nodes counted the wrong number of rounds");
     }
+}
+
+void text_detection_execution_checks() {
+    struct Scenario { bool enabled; int copy_succeeds_on; int min_matches; bool hit; int copies; };
+    const Scenario scenarios[] = {{true, 1, 0, true, 1}, {true, 2, 2, true, 2}, {true, 1, 3, false, 1},
+        {true, 0, 2, false, 3}, {false, 1, 2, false, 0}};
+    for (const auto [enabled, copy_succeeds_on, min_matches, hit, copies] : scenarios) {
+        Json params = {{"match_text", "稀有度：稀有\n腐化"}};
+        if (min_matches > 0) params["min_matches"] = min_matches;
+        auto branch = step("text_detection", std::move(params));
+        branch["enabled"] = enabled;
+        auto graph = round_end_graph(std::move(branch));
+        graph["nodes"].push_back({{"id", "prepare"}, {"x", 0}, {"y", 0}, {"step", step("keyboard", {{"key", "x"}})}});
+        graph["edges"][0]["to"] = "prepare";
+        graph["edges"].push_back({{"from", "prepare"}, {"port", "next"}, {"to", "branch"}});
+        const Json documents = {{"reforge", {{"tasks", {{"task", {{"flow_graph", graph}}}}}}}};
+        FakePlatform platform;
+        int attempts = 0;
+        platform.on_press = [&](auto key, bool game_only) {
+            if (key == "c") expect(game_only && !platform.held.empty() && platform.held.back() == "ctrl",
+                "copy did not target the game with Ctrl");
+            if (key == "x" || (key == "c" && ++attempts == copy_succeeds_on)) {
+                ++platform.clipboard_version;
+                platform.clipboard_text = key == "c" && min_matches == 0 ? "稀有度：稀有" : "稀有度：稀有\r\n已腐化";
+            }
+        };
+        std::mutex clipboard;
+        TaskExecution execution(platform, clipboard, documents, {}, [](const auto&, const auto&) {});
+        expect(execution.run("task") == Flow::proceed, "text detection stopped the task");
+        expect(!platform.pressed.empty() && platform.pressed.back() == (hit ? "a" : "b"), "text detection took the wrong branch");
+        expect(attempts == copies && platform.clears == 1 && platform.held == platform.released,
+            "text detection did not reuse the copy retries or clean up Ctrl");
+    }
+}
+
+void text_detection_failure_checks() {
+    const auto graph = round_end_graph(step("text_detection", {{"match_text", "已腐化"}}));
+    const Json documents = {{"reforge", {{"tasks", {{"task", {{"flow_graph", graph}}}}}}}};
+    FakePlatform platform;
+    std::mutex clipboard;
+    std::stop_source stop;
+    std::vector<std::string> logs;
+    TaskExecution execution(platform, clipboard, documents, stop.get_token(), [&](const std::string& event, const Json& body) {
+        if (event == "log.batch") logs.push_back(body.at("messages").at(0).get<std::string>());
+    });
+    platform.on_read = [] { throw std::runtime_error("模拟剪贴板读取失败"); };
+    expect(execution.run("task") == Flow::proceed && platform.pressed == std::vector<std::string>{"c", "b"} &&
+        logs == std::vector<std::string>{"文本检测失败：模拟剪贴板读取失败"}, "copy failure should log and take the miss branch");
+    platform.on_press = [&](auto, bool) { platform.target.foreground = false; };
+    expect_rejected([&] { execution.run("task"); }, "POE 窗口不可用或不在前台");
+    platform.target.foreground = true;
+    platform.on_press = [&](auto, bool) { stop.request_stop(); };
+    try {
+        execution.run("task");
+        throw std::runtime_error("text detection ignored cancellation");
+    } catch (const Cancelled&) {}
+    expect(platform.pressed == std::vector<std::string>{"c", "b", "c", "c"} && platform.held == platform.released,
+        "cancelled or failed text copy did not release Ctrl or executed a branch");
 }
 
 void coordinate_capture_checks() {
@@ -743,12 +823,15 @@ int main() {
     try {
         sequence_checks();
         parser_checks();
+        text_match_checks();
         persistence_checks();
         flask_input_checks();
         trade_capture_checks();
         trade_copy_cleanup_checks();
         place_item_checks();
         round_end_checks();
+        text_detection_execution_checks();
+        text_detection_failure_checks();
         coordinate_capture_checks();
         coordinate_session_checks();
         coordinate_task_guard_checks();

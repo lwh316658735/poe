@@ -2,7 +2,7 @@ import portDefinitions from '../../workflow-ports.json'
 import {affixCountEnabled, affixCountIssue} from './affixCount'
 import {isEdgeDelay} from './flowDelay'
 import {nodeSummary} from './flowNodeSummary'
-import {defaultUseItemIntervalMs, flowInputPort, maxUseItemIntervalMs, rarityNames, str, typeNames,
+import {defaultTextMatchCount, defaultUseItemIntervalMs, flowInputPort, maxTextMatchCount, maxUseItemIntervalMs, rarityNames, str, typeNames,
   type FlowEdge, type FlowGraph, type FlowInputPort, type FlowNode, type Step, type Task} from './model'
 
 const definitions: Record<string, {required: string[]; optional?: string[]; affix_count?: string[]; removed?: string}> = portDefinitions
@@ -22,6 +22,7 @@ const defaults: Record<string, Step['params']> = {
   keyboard: {key: 'a', action: 'press'}, loop_start: {loop_count: 1, interval: 0},
   item_detection: {rarity_check_enabled: false, unidentified_check_enabled: false, corruption_check_enabled: false,
     affix_count_check_enabled: false, clear_clipboard_before_copy: false},
+  text_detection: {match_text: '', min_matches: defaultTextMatchCount},
   reforge_item: {include_affixes: {and_affixes: [], or_affixes: [], or_min_count: 1}, exclude_affixes: [],
     clear_clipboard_before_copy: true},
   move_to_inventory_start: {condition_enabled: true, comparison: '=', round: 1},
@@ -254,6 +255,15 @@ function checkNodes(nodes: FlowNode[], exits: Map<string, Map<string, string>>, 
     if (type === 'item_detection' && enabled !== false && params.legacy_empty !== true) {
       const message = affixCountIssue(params)
       if (message) return {message, nodeId: node.id}
+    }
+    if (type === 'text_detection') {
+      if (params.match_text !== undefined && typeof params.match_text !== 'string') {
+        return {message: '文本检测的匹配文本格式无效。', nodeId: node.id}
+      }
+      const count = params.min_matches === undefined ? defaultTextMatchCount : params.min_matches
+      if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > maxTextMatchCount) {
+        return {message: '文本检测的最少命中条数须为正整数。', nodeId: node.id}
+      }
     }
     const required = [...definition.required, ...(definition.affix_count ?? [])]
     const port = required.find(key => executionPortActive(node, key) && !routes?.has(key))

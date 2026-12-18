@@ -259,6 +259,18 @@ void validate_item_detection(FlowNode& node) {
     }
 }
 
+void validate_text_detection(const Json& params, const std::string& id) {
+    if (params.contains("match_text") && !params.at("match_text").is_string()) {
+        invalid("文本检测的匹配文本格式无效（" + id + "）");
+    }
+    if (!params.contains("min_matches")) return;
+    const auto& count = params.at("min_matches");
+    const auto value = count.is_number() ? count.get<double>() : 0;
+    if (value < 1 || value > std::numeric_limits<int>::max() || std::trunc(value) != value) {
+        invalid("文本检测的最少命中条数须为正整数（" + id + "）");
+    }
+}
+
 void validate_controls(const NodeIndex& index, const std::set<std::string>& reachable, bool legacy, FlowGraph& result) {
     for (auto& node : result.nodes) {
         if (!reachable.contains(node.id)) continue;
@@ -271,6 +283,7 @@ void validate_controls(const NodeIndex& index, const std::set<std::string>& reac
         if (step.type == "move_to_inventory_start") validate_inventory_start_exits(node);
         if (step.type == "use_item" && step.enabled) validate_use_item(node, result);
         if (step.type == "item_detection") validate_item_detection(node);
+        if (step.type == "text_detection") validate_text_detection(step.params, node.id);
         for (const auto& port : ports().at(step.type).at("required")) {
             const auto& name = port.get_ref<const std::string&>();
             if (execution_port_active(step, name) && !node.outputs.contains(name)) invalid("存在未连接的出口（" + node.id + "）");
@@ -475,11 +488,19 @@ struct Round {
         return move ? "hit" : "miss";
     }
 
+    std::string_view text_detection_port(const Step& step) {
+        if (!step.enabled) return "miss";
+        const auto clipboard = actions.copy_text_for_detection();
+        const auto min_matches = integer(step.params, "min_matches", 1);
+        return matches_clipboard_text(clipboard, text(step.params, "match_text"), min_matches) ? "hit" : "miss";
+    }
+
     std::string_view advance(std::size_t index, const FlowNode& node) {
         const auto& step = node.step;
         const auto& type = step.type;
         if (type == "loop_start") return loop_port(index, step);
         if (type == "item_detection") return detect_port(node);
+        if (type == "text_detection") return text_detection_port(step);
         if (type == "move_to_inventory_start") return inventory_start_port(node);
         if (type == "reforge_item") return step.enabled && actions.match_affixes(step.params, {}) ? "match" : "miss";
         if (type == "item_detection_branch_start") return step.enabled ? "next" : "skip";

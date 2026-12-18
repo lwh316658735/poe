@@ -71,6 +71,8 @@ private:
     void move_relative(int x, int y);
     bool find_quantity(const std::string& item);
     ItemDetection detect(ItemDetectionChecks checks);
+    std::string copy_text_for_detection();
+    std::string copy_item_with_retries(bool clear_before_copy);
     void clear_task_clipboard(const Task& task);
     std::string copy_item(double before = 0.05, const std::function<void()>& verify_target = {},
         std::chrono::milliseconds response_timeout = std::chrono::milliseconds(250), bool clear_before_copy = true);

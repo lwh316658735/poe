@@ -280,6 +280,7 @@ button.flow-palette-node:active { cursor: grabbing; }
 .flow-node[data-type=loop_start] { background: #654e02; border-color: #ab8f43; }
 .flow-node[data-type=loop_break] { background: #483901; border-color: #977e26; }
 .flow-node[data-type=item_detection] { background: #3c458b; border-color: #7b8ae3; }
+.flow-node[data-type=text_detection] { background: #1a4f67; border-color: #5693ad; }
 .flow-node[data-type=rarity_switch] { background: #503c55; }
 .flow-node[data-type=item_detection_branch_start] { background: #024458; border-color: #2e8cad; }
 .flow-node[data-type=reforge_item] { background: #703160; border-color: #af619a; }

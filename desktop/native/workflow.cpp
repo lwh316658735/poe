@@ -236,6 +236,19 @@ Flow execute_steps(const std::vector<Step>& steps, const Execution& actions, boo
     return Flow::proceed;
 }
 
+bool matches_clipboard_text(std::string_view clipboard, std::string_view match_text, int min_matches) {
+    if (clipboard.empty()) return false;
+    int matches = 0;
+    while (!match_text.empty()) {
+        const auto end = match_text.find_first_of("\r\n");
+        const auto line = trim(match_text.substr(0, end));
+        if (!line.empty() && clipboard.find(line) != std::string_view::npos && ++matches == min_matches) return true;
+        if (end == std::string_view::npos) break;
+        match_text.remove_prefix(end + 1);
+    }
+    return false;
+}
+
 ItemDetection parse_item_detection(std::string_view clipboard, ItemDetectionChecks checks) {
     if (clipboard.starts_with("\xef\xbb\xbf")) clipboard.remove_prefix(3);
     if (trim(clipboard).empty()) return {};

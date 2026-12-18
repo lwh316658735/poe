@@ -1,7 +1,8 @@
 import {useEffect, useRef, type KeyboardEventHandler, type PointerEvent, type ReactNode} from 'react'
 import {affixCountEnabled, affixCountMetrics, affixCountOperators, maxAffixCount} from './affixCount'
 import {CoordinateCaptureButton} from './coordinateCapture'
-import {itemDetectionCheckLabels, keyboardActions, list, num, object, str, type Fields, type Inventory, type Task} from './model'
+import {defaultTextMatchCount, itemDetectionCheckLabels, keyboardActions, list, maxTextMatchCount, num, object, str,
+  type Fields, type Inventory, type Task} from './model'
 
 function positionModal(dialog: HTMLDialogElement, left: number, top: number) {
   const {width, height} = dialog.getBoundingClientRect()
@@ -251,6 +252,13 @@ export function StepFields({type, params, change, items, tasks, expectedResoluti
       </select></Field>
     </div>
     case 'clear_clipboard': return <p className="muted">清空 Windows 剪贴板的当前内容，完成后沿「下一步」继续。</p>
+    case 'text_detection': return <div className="stack">
+      <Field label="匹配文本（每行一条）"><textarea rows={5} value={str(params.match_text)}
+        onChange={event => set('match_text', event.target.value)}/></Field>
+      <NumField label="最少命中条数" min={1} max={maxTextMatchCount} value={params.min_matches ?? defaultTextMatchCount}
+        change={value => set('min_matches', value)}/>
+      <p className="muted">自动复制鼠标下的物品，检查文本是否包含填写的内容。</p>
+    </div>
     case 'item_detection': {
       const count = affixCountEnabled(params)
       return <div className="stack">

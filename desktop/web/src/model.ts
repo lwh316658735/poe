@@ -115,10 +115,12 @@ export const itemDetectionCheckLabels = {
 export const keyboardActions: Record<string, string> = {press: '完整按键', keydown: '按住', keyup: '松开'}
 export const defaultUseItemIntervalMs = 50
 export const maxUseItemIntervalMs = 2147483647
+export const defaultTextMatchCount = 1
+export const maxTextMatchCount = 2147483647
 export const typeNames: Record<string, string> = {
   mouse_move: '鼠标移动', use_item: '使用物品', click: '鼠标点击', keyboard: '键盘操作',
   clear_clipboard: '清空剪贴板', place_item: '放置物品', loop_start: '循环', item_detection: '物品检测',
-  item_detection_branch_start: '稀有度分支', reforge_item: '洗练条件', reference_task: '引用子任务',
+  text_detection: '文本检测', item_detection_branch_start: '稀有度分支', reforge_item: '洗练条件', reference_task: '引用子任务',
   move_to_inventory_start: '移动到起始位置', move_inventory_cells: '移动单元格',
   start: '开始', end: '结束本轮', stop: '停止任务', continue: '继续流程', loop_break: '退出循环', delay: '延迟',
 }

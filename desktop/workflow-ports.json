@@ -20,6 +20,7 @@
   "loop_break": {"required": ["next"]},
   "item_detection": {"required": ["found", "miss"], "optional": ["corrupted", "unidentified", "normal", "magic", "rare", "unique"],
     "affix_count": ["affix_match", "affix_miss", "affix_skip"]},
+  "text_detection": {"required": ["hit", "miss"]},
   "rarity_switch": {"required": ["miss"], "optional": ["normal", "magic", "rare", "unique"], "removed": "稀有度分流"},
   "item_detection_branch_start": {"required": ["next", "skip"]},
   "reforge_item": {"required": ["match", "miss"]}

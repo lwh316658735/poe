@@ -58,6 +58,7 @@ struct Execution {
 Json migrate_steps(const Json& legacy);
 std::vector<Step> compile_steps(const Json& sequence);
 Flow execute_steps(const std::vector<Step>& steps, const Execution& actions, bool in_loop = false);
+bool matches_clipboard_text(std::string_view clipboard, std::string_view match_text, int min_matches);
 ItemDetection parse_item_detection(std::string_view clipboard, ItemDetectionChecks checks);
 std::optional<std::string_view> item_rarity_field(std::string_view line);
 std::optional<std::string> item_rarity(std::string_view clipboard);

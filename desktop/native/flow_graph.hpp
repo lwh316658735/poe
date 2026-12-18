@@ -37,6 +37,7 @@ struct FlowActions {
     std::function<void()> guard;
     std::function<bool(const Json&, const ReadReforgeItem&)> match_affixes;
     std::function<void(const Step&, const ContinuousItemCheck&, bool clear_before_copy)> use_continuously;
+    std::function<std::string()> copy_text_for_detection;
 };
 
 FlowGraph compile_graph(const Json& graph);

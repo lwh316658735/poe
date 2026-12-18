@@ -1,5 +1,5 @@
 {
-  "task_counter": 47,
+  "task_counter": 48,
   "tasks": {
     "46": {
       "description": "",
@@ -578,6 +578,111 @@
       "loop_count": 60,
       "name": "卖一包",
       "resolution": "2560x1369",
+      "running": false,
+      "start_position": [
+        0,
+        0
+      ],
+      "status": "已停止"
+    },
+    "48": {
+      "description": "",
+      "execution_steps": [],
+      "flow_graph": {
+        "edges": [
+          {
+            "from": "b4bcc4dd-1842-4de5-9633-cb6a46d1b38c",
+            "port": "next",
+            "to": "859e65e9-9257-48b5-ad09-344408f19703"
+          },
+          {
+            "from": "4bcbedea-a12b-4c6d-a60f-9131b2f810a3",
+            "port": "hit",
+            "to": "5c2d0b3c-7631-4db7-bcc9-f5595f71078a"
+          },
+          {
+            "delay_ms": 30,
+            "from": "4bcbedea-a12b-4c6d-a60f-9131b2f810a3",
+            "port": "miss",
+            "target_port": "bottom",
+            "to": "859e65e9-9257-48b5-ad09-344408f19703"
+          },
+          {
+            "delay_ms": 100,
+            "from": "859e65e9-9257-48b5-ad09-344408f19703",
+            "port": "next",
+            "to": "4bcbedea-a12b-4c6d-a60f-9131b2f810a3"
+          }
+        ],
+        "max_steps": 5000,
+        "nodes": [
+          {
+            "id": "b4bcc4dd-1842-4de5-9633-cb6a46d1b38c",
+            "step": {
+              "description": "开始",
+              "enabled": true,
+              "params": {},
+              "type": "start"
+            },
+            "x": 40,
+            "y": 40
+          },
+          {
+            "id": "5c2d0b3c-7631-4db7-bcc9-f5595f71078a",
+            "step": {
+              "description": "结束本轮",
+              "enabled": true,
+              "params": {},
+              "type": "end"
+            },
+            "x": 1227.7637935116772,
+            "y": 452.3529982740957
+          },
+          {
+            "id": "859e65e9-9257-48b5-ad09-344408f19703",
+            "step": {
+              "description": "使用物品",
+              "enabled": true,
+              "params": {
+                "continuous_use_enabled": false,
+                "interval_ms": 50,
+                "item_name": "远古石"
+              },
+              "type": "use_item"
+            },
+            "x": 353.71875,
+            "y": 160.53125
+          },
+          {
+            "id": "4bcbedea-a12b-4c6d-a60f-9131b2f810a3",
+            "step": {
+              "description": "文本检测",
+              "enabled": true,
+              "params": {
+                "match_text": "猎首\n法师之血",
+                "min_matches": 1
+              },
+              "type": "text_detection"
+            },
+            "x": 896.1504837702033,
+            "y": 138.9198331131004
+          }
+        ],
+        "version": 2
+      },
+      "id": "48",
+      "interval": 0,
+      "inventory_config": {
+        "cell_size": 66,
+        "first_slot_x": 1770,
+        "first_slot_y": 770,
+        "height": 5,
+        "width": 12
+      },
+      "is_subtask": false,
+      "loop_count": 1,
+      "name": "点法血/猎首",
+      "resolution": "",
       "running": false,
       "start_position": [
         0,
